@@ -20,6 +20,9 @@ import {
   Typewriter
 } from './utils.js';
 import { downloadStoryCard } from './story-card.js';
+import { parseClientMessage } from './protocol.js';
+
+const VALID_SEAL_IDS = DESTINY_SEALS.map(s => s.id);
 
 export const TV = {
   peer: null,
@@ -139,13 +142,14 @@ export const TV = {
     this.players.forEach(p => this.sendToPlayer(p, payload));
   },
 
-  handlePlayerMessage(conn, msg) {
-    if (!msg || !msg.type) return;
+  handlePlayerMessage(conn, rawMsg) {
+    const msg = parseClientMessage(rawMsg, VALID_SEAL_IDS);
+    if (!msg) return;
 
     const senderIdx = this.players.findIndex(p => p.conn === conn);
 
     if (msg.type === 'join') {
-      const cleanName = (msg.name || 'Viajante').trim().slice(0, 16) || 'Viajante';
+      const cleanName = msg.name;
       const existing = this.players.find(p => !p.isBot && p.name.toLowerCase() === cleanName.toLowerCase());
       if (existing) {
         if (existing.id !== conn.peer) {
@@ -256,7 +260,7 @@ export const TV = {
   syncSinglePlayer(idx) {
     const p = this.players[idx];
     if (!p || p.isBot) return;
-    if (this.phase === 'lobby') this.notifyLobbyReady();
+    if (this.phase === 'lobby') this.notifyLobbyReady(true);
     else if (this.phase === 'step1' && !p.submitted)
       this.sendToPlayer(p, { type: 'phase_step1', emojis: this.cards[idx].emojis, timeLeft: this.timeLeft });
     else if (this.phase === 'step2' && !p.submitted) {
@@ -307,11 +311,15 @@ export const TV = {
     btnStart.disabled = this.players.length < 4;
   },
 
-  notifyLobbyReady() {
-    this.players.forEach((p, idx) => this.sendToPlayer(p, {
-      type: 'lobby_update', count: this.players.length,
-      canStart: idx === 0 && this.players.length === 4
-    }));
+  notifyLobbyReady(force = false) {
+    const count = this.players.length;
+    this.players.forEach((p, idx) => {
+      const canStart = idx === 0 && count === 4;
+      const stateKey = `${count}:${canStart}`;
+      if (!force && p._lastLobbyKey === stateKey) return;
+      p._lastLobbyKey = stateKey;
+      this.sendToPlayer(p, { type: 'lobby_update', count, canStart });
+    });
   },
 
   showTvView(viewId) {
@@ -337,14 +345,16 @@ export const TV = {
     this.timeLeft = seconds;
     const el = document.getElementById('tv-timer-display');
     el.textContent = this.timeLeft;
-    this.broadcast({ type: 'timer_sync', timeLeft: this.timeLeft });
 
     this.timer = setInterval(() => {
       this.timeLeft--;
-      el.textContent = Math.max(0, this.timeLeft);
+      const safeLeft = Math.max(0, this.timeLeft);
+      el.textContent = safeLeft;
       if (this.timeLeft <= 5 && this.timeLeft > 0) SoundFX.playTick();
       if (this.timeLeft % 3 === 0 || this.timeLeft <= 5) {
-        this.broadcast({ type: 'timer_sync', timeLeft: Math.max(0, this.timeLeft) });
+        this.players.forEach(p => {
+          if (!p.submitted) this.sendToPlayer(p, { type: 'timer_sync', timeLeft: safeLeft });
+        });
       }
       if (this.timeLeft <= 0) {
         clearInterval(this.timer);
@@ -784,7 +794,8 @@ export const TV = {
     });
 
     this.showTvView('tv-view-results');
-    this.broadcast({ type: 'phase_gallery', readings });
+    // Envia apenas o delta de votos; celulares já possuem as leituras da fase de votação
+    this.broadcast({ type: 'phase_gallery', votes: readings.map(r => r.votes) });
   },
 
   newRound() {
