@@ -2,6 +2,7 @@ import { WITCH_CARDS, DESTINY_SEALS } from './data.js';
 import { SoundFX } from './sound.js';
 import { showToast, vibrateMobile, requestWakeLock, escapeHtml } from './utils.js';
 import { downloadStoryCard } from './story-card.js';
+import { parseHostMessage, applyVotesDelta } from './protocol.js';
 
 export const Phone = {
   peer: null,
@@ -10,6 +11,7 @@ export const Phone = {
   playerIdx: -1,
   playerName: '',
   selectedSealId: '',
+  lastReadings: [],
 
   openPhoneMode(prefillRoom = '') {
     document.getElementById('screen-landing').classList.add('hidden');
@@ -98,8 +100,9 @@ export const Phone = {
     if (this.conn && this.conn.open) this.conn.send(payload);
   },
 
-  handleHostMessage(msg) {
-    if (!msg || !msg.type) return;
+  handleHostMessage(rawMsg) {
+    const msg = parseHostMessage(rawMsg);
+    if (!msg) return;
     if (msg.type === 'error') {
       showToast(msg.message);
       const btn = document.getElementById('btn-join-room');
@@ -167,6 +170,7 @@ export const Phone = {
       this.showView('phone-view-wait');
     }
     if (msg.type === 'phase_vote') {
+      this.lastReadings = msg.readings;
       vibrateMobile(140);
       document.getElementById('phone-timer-pill').classList.add('hidden');
       const list = document.getElementById('phone-vote-list');
@@ -192,11 +196,13 @@ export const Phone = {
       this.showView('phone-view-vote');
     }
     if (msg.type === 'phase_gallery') {
+      const readings = msg.readings || applyVotesDelta(this.lastReadings, msg.votes);
+      this.lastReadings = readings;
       vibrateMobile(100);
       document.getElementById('phone-timer-pill').classList.add('hidden');
       const list = document.getElementById('phone-gallery-list');
       list.innerHTML = '';
-      msg.readings.forEach(r => {
+      readings.forEach(r => {
         const seal = DESTINY_SEALS.find(s => s.id === r.sealId) || DESTINY_SEALS[0];
         const card = document.createElement('div');
         card.className = 'xilo-card-tarot rounded-xl p-4';
