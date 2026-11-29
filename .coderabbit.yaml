@@ -1,0 +1,36 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: pt-BR
+
+reviews:
+  profile: assertive
+  request_changes_workflow: false
+  high_level_summary: true
+  poem: false
+  review_status: true
+  collapse_walkthrough: false
+  auto_review:
+    enabled: true
+    drafts: false
+    base_branches:
+      - main
+
+  path_instructions:
+    - path: "**/*.{html,css,js}"
+      instructions: |
+        Este projeto (Arcana) é uma central de jogos web otimizada para rodar em navegadores de Smart TVs (1080p/4K) com celulares como controles via PeerJS.
+        - Sempre explique brevemente o "porquê" das sugestões (este repo também é usado para aprendizado de boas práticas).
+        - Rejeite novas dependências externas ou CDNs (`https://...`) em HTML/CSS/JS sem aprovação explícita no PR.
+        - Sinalize efeitos CSS custosos em GPUs fracas de TV (`backdrop-filter`, animações em `filter: drop-shadow`, animações infinitas em SVGs grandes). Prefira `transform`/`opacity` e exija fallback `100vh` antes de `100dvh`.
+        - Verifique foco visível (`:focus-visible`) e suporte a teclas de controle remoto (`Arrow*`, `Enter`, `Escape`, `BrowserBack`, `XF86Back`).
+        - Verifique proteção contra XSS (`textContent` ou `escapeHtml`) ao exibir textos de jogadores.
+
+    - path: "games/**/js/**"
+      instructions: |
+        - Garanta separação clara entre tela da TV (Host, ex.: `tv-host.js`) e tela do jogador (Controller, ex.: `phone-controller.js`).
+        - Prefira ES Modules sem dependências circulares e sem poluir `window`.
+        - No tráfego P2P (PeerJS), aponte envios desnecessários de estado completo (prefira eventos/deltas mínimos) e cobre validação de payloads recebidos.
+        - Garanta limpeza de timers, conexões e áudio ao encerrar/sair do jogo.
+
+    - path: "tests/**"
+      instructions: |
+        - Garanta que toda lógica pura nova (estados, validações, utilitários, protocolo) tenha testes unitários claros com `node:test` e `node:assert/strict`, sem dependências externas.
