@@ -30,7 +30,9 @@ reviews:
         - Prefira ES Modules sem dependências circulares e sem poluir `window`.
         - No tráfego P2P (PeerJS), aponte envios desnecessários de estado completo (prefira eventos/deltas mínimos) e cobre validação de payloads recebidos.
         - Garanta limpeza de timers, conexões e áudio ao encerrar/sair do jogo.
+        - Exija testes unitários em `tests/` sempre que lógica pura nova (estados, validações, utilitários, protocolo) for adicionada ou alterada.
 
     - path: "tests/**"
       instructions: |
-        - Garanta que toda lógica pura nova (estados, validações, utilitários, protocolo) tenha testes unitários claros com `node:test` e `node:assert/strict`, sem dependências externas.
+        - Garanta que os testes usem `node:test` e `node:assert/strict`, sem dependências externas.
+        - Verifique se os testes cobrem casos felizes e casos de borda/erro de forma determinística e isolada.
