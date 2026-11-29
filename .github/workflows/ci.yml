@@ -21,6 +21,8 @@ jobs:
     steps:
       - name: Checkout do repositório
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Configurar Node.js
         uses: actions/setup-node@v4
@@ -30,5 +32,12 @@ jobs:
       - name: Validar catálogo, sintaxe, ESM e orçamento de TV
         run: npm run check
 
-      - name: Executar testes unitários
-        run: npm test
+      - name: Executar testes unitários com cobertura mínima
+        run: npm run test:coverage
+
+      - name: Verificar presença de testes para lógica alterada no PR
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: origin/${{ github.base_ref }}
+          PR_LABELS: ${{ toJson(github.event.pull_request.labels.*.name) }}
+        run: node scripts/pr-test-gate.js
