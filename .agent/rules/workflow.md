@@ -7,8 +7,10 @@
 - **Nunca faça merge automático na `main`:** pare no PR pronto com CI verde para aprovação humana.
 - Em tarefas autônomas (`/goal`, `/schedule` ou agente na nuvem), trabalhe apenas em Issues marcadas com a label `ready-for-ai`.
 - **Kanban (GitHub Projects — Arcana Roadmap #5):** mantenha os cards sincronizados com o estado real via `gh project item-edit` — mova para `In progress` ao iniciar a branch/implementação, para `In review` ao abrir o PR e confirme `Done` após o merge na `main` (se faltar permissão no `gh`, peça `gh auth refresh -s project`).
+- **Tags de release:** ao fechar uma versão ou marco estável na `main`, crie uma tag semântica anotada (`git tag -a vX.Y.Z -m "..."` e `git push origin vX.Y.Z`) para facilitar comparações, `git bisect` e rollback.
 
 ## 2. Validação obrigatória antes de abrir PR
+- Antes de alterar contratos P2P (`js/protocol.js`) ou máquinas de estado (`game-state.js`), mapeie **antes vs. depois + arquivos impactados** (TV, Celular e testes) para evitar alterações parciais.
 - Execute sempre `npm run ci` (`npm run check` + `npm run test:coverage`) e confirme 100% de aprovação.
 - Quando houver alteração visual, de navegação ou de fluxo de jogo, valide no navegador real em servidor HTTP local **sem cache** (`Cache-Control: no-store`) ou com reload forçado, confirmando **zero erros de console** e **zero HTTP 404**:
   - **TV (`1920×1080` e `1280×720`):** abrindo o jogo **dentro do iframe da Central Arcana** (verificando QR Code/link de convite, foco e botão `← Central`).

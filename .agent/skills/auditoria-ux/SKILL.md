@@ -11,6 +11,10 @@ description: >-
 
 Use este procedimento para auditar um jogo da central Arcana ponta a ponta antes de fechar uma versão, sem editar código precipitadamente.
 
+## Execução independente ("Client Agent")
+- Em fechamentos de versão ou após PRs grandes, rode esta auditoria preferencialmente em um **subagente ou sessão limpa** sem acesso ao diff nem ao racional de implementação.
+- Avalie apenas o jogo rodando no servidor local como um jogador final real (TV + Celular), evitando o viés de quem escreveu o código testar apenas o caminho feliz esperado.
+
 ## 1. Preparação
 1. Sincronize a `main` atualizada (`git checkout main && git pull --ff-only origin main`).
 2. Mapeie os arquivos do jogo em `games/<id>/` e leia os fluxos de TV (`tv-host.js`), Celular (`phone-controller.js`), protocolo (`protocol.js`), CSS (`<id>.css`) e ponto de entrada (`index.html` / `main.js`).
