@@ -46,21 +46,26 @@ Adicione uma entrada válida em `games.json` (sem IDs duplicados):
 
 ## 3. Regras obrigatórias de TV, Rede e Integração
 
-1. **Integração com o Launcher (`arcana:close`):**
-   - Forneça botão `← Central` e trate `Escape`, `BrowserBack` e `XF86Back` enviando `window.parent.postMessage({ type: 'arcana:close' }, targetOrigin)`.
+1. **Integração com o Launcher (`arcana:close`) e QR Code em iframe:**
+   - Forneça botão `← Central` (inclusive na Landing quando aberto em iframe) e trate `Escape`, `BrowserBack` e `XF86Back` enviando `window.parent.postMessage({ type: 'arcana:close' }, targetOrigin)`.
+   - Para links de convite/QR Code quando aberto dentro do iframe da Central (mesma origem HTTP/HTTPS), gere a URL usando `location.origin + location.pathname` — **não** dependa de `document.referrer` (que aponta para a raiz da Central) e restrinja prompts de URL manual a `file://` ou embeds externos (`googleusercontent.com` / `gstatic.com`).
    - Limpe `setInterval`, `setTimeout`, conexões PeerJS e áudio ao sair para não vazar memória na TV.
 2. **Performance 60fps em Smart TVs:**
    - **Zero CDN:** não adicione `<script src="https://...">` nem `<link href="https://...">` (o CI bloqueia).
    - Evite `backdrop-filter`, animações em `filter: drop-shadow(...)` e animações infinitas em SVGs grandes. Prefira `transform` e `opacity`, com suporte a `@media (prefers-reduced-motion: reduce)`.
    - Use `defer` em eventuais bibliotecas vendorizadas em `games/<id>/vendor/`.
+   - Se usar CSS pré-compilado sem etapa de build (ex.: `tailwind.local.css`), não introduza classes não compiladas; escreva estilos novos em CSS puro no `<id>.css`.
 3. **Controle remoto:**
-   - Destaque `:focus-visible` nítido (outline visível à distância de sofá) e dê foco inicial automático no botão principal da TV.
+   - Além de `:focus-visible`, estilize **`:focus` visível** à distância de sofá, trate setas (`Arrow*`) + `Enter` e dê foco automático no botão principal (CTA) a cada mudança de tela/fase.
 4. **Rede P2P (quando multiplayer):**
    - Separe estritamente Host (`tv-host.js`) e Controller (`phone-controller.js`).
    - Valide e sanitize todos os payloads em `js/protocol.js` e trafegue apenas eventos/deltas mínimos.
    - Sempre use `textContent` ou `escapeHtml` ao renderizar texto de jogadores (prevenção de XSS).
+   - Traduza erros técnicos do PeerJS para mensagens amigáveis ao jogador, permita sair do lobby liberando o assento na TV, detecte queda do host com botão de reconectar e suporte reconexão por nome caso o celular recarregue durante a partida.
 5. **Modo Teste Rápido com Bots:**
    - Inclua opção de preencher com bots no lobby da TV para permitir validação rápida sem múltiplos celulares.
+6. **Ergonomia Mobile (uso com uma mão):**
+   - Garanta alvos de toque `>= 44px`, zero overflow horizontal em `390px`, layout funcional em `390×480` (teclado virtual aberto, com `min-height` em campos e CTA `sticky`) e confirmação em duas etapas para ações irreversíveis (ex.: voto).
 
 ## 4. Testes e Validação obrigatória
 
@@ -70,5 +75,5 @@ Adicione uma entrada válida em `games.json` (sem IDs duplicados):
    npm run ci
    ```
    Verifique que `scripts/ci-check.js` (catálogo, orçamento do launcher, zero-CDN, sintaxe JS e ESM) e `npm run test:coverage` (piso mínimo de cobertura) passam 100%.
-3. Valide o jogo rodando em servidor HTTP local (`python3 -m http.server 4174`), testando abertura pelo launcher, fluxo da TV com bots, zero erros de console e zero HTTP 404.
-4. Abra o Pull Request usando o fluxo GitHub Flow (`feat/<id>`) referenciando a Issue (`Closes #<num>`).
+3. Valide o jogo rodando em servidor HTTP local **sem cache** (`Cache-Control: no-store`), testando abertura pelo iframe da Central em TV (`1920×1080` e `1280×720`) e Celular (`390×844` e `390×480`), fluxo com bots, zero erros de console e zero HTTP 404.
+4. Abra o Pull Request usando o fluxo GitHub Flow (`feat/<id>`) referenciando a Issue (`Closes #<num>`) e atualize o card no Kanban.

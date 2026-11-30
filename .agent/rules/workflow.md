@@ -6,18 +6,22 @@
 - Abra o Pull Request padronizado via `gh pr create` referenciando a Issue (`Closes #<num>`) quando aplicável.
 - **Nunca faça merge automático na `main`:** pare no PR pronto com CI verde para aprovação humana.
 - Em tarefas autônomas (`/goal`, `/schedule` ou agente na nuvem), trabalhe apenas em Issues marcadas com a label `ready-for-ai`.
+- **Kanban (GitHub Projects — Arcana Roadmap #5):** mantenha os cards sincronizados com o estado real via `gh project item-edit` — mova para `In progress` ao iniciar a branch/implementação, para `In review` ao abrir o PR e confirme `Done` após o merge na `main` (se faltar permissão no `gh`, peça `gh auth refresh -s project`).
 
 ## 2. Validação obrigatória antes de abrir PR
 - Execute sempre `npm run ci` (`npm run check` + `npm run test:coverage`) e confirme 100% de aprovação.
-- Quando houver alteração visual, de navegação ou de fluxo de jogo, valide no navegador real em servidor HTTP local confirmando **zero erros de console** e **zero HTTP 404**.
+- Quando houver alteração visual, de navegação ou de fluxo de jogo, valide no navegador real em servidor HTTP local **sem cache** (`Cache-Control: no-store`) ou com reload forçado, confirmando **zero erros de console** e **zero HTTP 404**:
+  - **TV (`1920×1080` e `1280×720`):** abrindo o jogo **dentro do iframe da Central Arcana** (verificando QR Code/link de convite, foco e botão `← Central`).
+  - **Celular (`390×844` e `390×480` simulando teclado virtual):** garantindo zero overflow horizontal e CTA principal visível.
 
 ## 3. Testes unitários
 - Toda alteração em arquivos JS de lógica (`launcher.js`, `games/**/*.js` exceto `vendor/`, `scripts/**/*.js`) deve incluir ou atualizar testes em `tests/*.test.js` usando `node:test` e `node:assert/strict` (zero dependências externas).
 - Só utilize a label `no-tests-needed` para exceções justificadas (ex.: ajuste puramente visual/CSS ou texto).
 
-## 4. Segurança e Controle Remoto (TV)
+## 4. Segurança, Controle Remoto (TV) e UX Mobile
 - Valide e sanitize todos os payloads recebidos via P2P (`js/protocol.js`) e previna XSS usando `textContent` ou `escapeHtml` ao renderizar textos de jogadores.
-- Mantenha `:focus-visible` nítido à distância de sofá e suporte às teclas de controle remoto (`Arrow*`, `Enter`, `Escape`, `BrowserBack`, `XF86Back`).
+- Além de `:focus-visible`, garanta **`:focus` visível** nos botões da TV/Landing (foco programático nem sempre aciona `:focus-visible`), suporte às teclas de controle remoto (`Arrow*`, `Enter`, `Escape`, `BrowserBack`, `XF86Back`) e foco automático no CTA principal a cada transição de fase.
+- **UX Mobile e resiliência P2P:** mantenha alvos de toque `>= 44px`, confirmação em duas etapas para ações irreversíveis (ex.: voto), mensagens amigáveis para erros de rede/PeerJS (sem expor códigos técnicos), saída limpa do lobby liberando assento na TV e reconexão por nome ao recarregar o celular no meio da partida.
 
 ## 5. Idioma e Didática
 - Escreva respostas, comentários de código, commits, Issues e PRs em **português do Brasil (pt-BR)**.
