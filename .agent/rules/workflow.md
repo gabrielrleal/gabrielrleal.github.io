@@ -26,3 +26,8 @@
 ## 5. Idioma e Didática
 - Escreva respostas, comentários de código, commits, Issues e PRs em **português do Brasil (pt-BR)**.
 - Ao tomar decisões técnicas relevantes, explique brevemente o **porquê** e os **trade-offs** escolhidos.
+
+## 6. Melhoria Contínua (Retrospectiva Opcional)
+- Ao concluir uma Issue ou PR, só sugira ajustes em `.agent/` se tiver ocorrido retrabalho real, bug não óbvio ou correção do usuário cujo aprendizado seja **reutilizável** em tarefas/jogos futuros e ainda não esteja coberto. **Se nada passar nesse critério, não sugira nada.**
+- Prefira sempre a menor mudança de maior sinal: (1) 1 linha em regra existente (`workflow.md` ou `performance.md`), (2) ajuste em skill existente, e só por último criar uma nova skill (para fluxos multi-etapas repetíveis).
+- Nunca misture edições em `.agent/` dentro de um PR de feature/fix; apresente a sugestão em 1–2 linhas ao final e, se aprovada, abra um commit/PR `chore(agent): ...` separado.
