@@ -4,17 +4,27 @@ import { showToast, vibrateMobile, randomItem, getPublicInviteUrl } from './util
 import { TV } from './tv-host.js';
 import { Phone } from './phone-controller.js';
 
+function closeToCentral() {
+  if (window.parent && window.parent !== window) {
+    const targetOrigin = window.location.origin === 'null' ? '*' : window.location.origin;
+    window.parent.postMessage({ type: 'kukukaya:close' }, targetOrigin);
+  } else {
+    document.getElementById('screen-tv').classList.add('hidden');
+    document.getElementById('screen-phone').classList.add('hidden');
+    document.getElementById('screen-landing').classList.remove('hidden');
+  }
+}
+
 window.addEventListener('DOMContentLoaded', () => {
+  const btnLandingBack = document.getElementById('btn-landing-back');
+  if (window.parent && window.parent !== window) {
+    btnLandingBack?.classList.remove('hidden');
+  }
+  btnLandingBack?.addEventListener('click', closeToCentral);
+
   document.getElementById('btn-choose-tv').addEventListener('click', () => TV.startHost());
   document.getElementById('btn-choose-phone').addEventListener('click', () => Phone.openPhoneMode());
-  document.getElementById('btn-back-central').addEventListener('click', () => {
-    if (window.parent !== window) window.parent.postMessage({ type: 'kukukaya:close' }, '*');
-    else {
-      document.getElementById('screen-tv').classList.add('hidden');
-      document.getElementById('screen-phone').classList.add('hidden');
-      document.getElementById('screen-landing').classList.remove('hidden');
-    }
-  });
+  document.getElementById('btn-back-central').addEventListener('click', closeToCentral);
   document.getElementById('btn-fill-bots').addEventListener('click', () => TV.fillWithBots());
   document.getElementById('btn-start-ritual').addEventListener('click', () => TV.startRound());
   document.getElementById('btn-new-round').addEventListener('click', () => TV.newRound());
@@ -64,6 +74,12 @@ window.addEventListener('DOMContentLoaded', () => {
     document.getElementById('screen-phone').classList.add('hidden');
     document.getElementById('screen-landing').classList.remove('hidden');
   });
+  document.getElementById('btn-phone-leave').addEventListener('click', () => Phone.leaveRoom());
+  document.getElementById('btn-phone-reconnect').addEventListener('click', () => {
+    document.getElementById('btn-phone-reconnect').classList.add('hidden');
+    Phone.joinRoom();
+  });
+  document.getElementById('btn-confirm-vote').addEventListener('click', () => Phone.confirmVote());
   document.getElementById('btn-phone-start-ritual').addEventListener('click', () => Phone.send({ type: 'host_start_from_phone' }));
   document.getElementById('btn-roll-question').addEventListener('click', () => {
     vibrateMobile(40);
@@ -76,6 +92,7 @@ window.addEventListener('DOMContentLoaded', () => {
     if (!question) return showToast('Escreva ou sorteie sua pergunta secreta!');
     vibrateMobile(60);
     Phone.send({ type: 'submit_step1', cardName, question });
+    document.getElementById('btn-phone-reconnect').classList.add('hidden');
     document.getElementById('phone-wait-title').textContent = 'Presságio Enviado!';
     document.getElementById('phone-wait-sub').textContent = 'Aguardando os outros jogadores do círculo...';
     Phone.showView('phone-view-wait');
@@ -85,6 +102,7 @@ window.addEventListener('DOMContentLoaded', () => {
     if (!startText) return showToast('Escreva uma frase inicial sobre a carta!');
     vibrateMobile(60);
     Phone.send({ type: 'submit_step2', startText });
+    document.getElementById('btn-phone-reconnect').classList.add('hidden');
     document.getElementById('phone-wait-title').textContent = 'Início Enviado!';
     document.getElementById('phone-wait-sub').textContent = 'A Bruxa já vai baixar a Ponte...';
     Phone.showView('phone-view-wait');
@@ -94,9 +112,17 @@ window.addEventListener('DOMContentLoaded', () => {
     if (!endText) return showToast('Escreva o fechamento após a Ponte!');
     vibrateMobile(60);
     Phone.send({ type: 'submit_step3', endText, sealId: Phone.selectedSealId || null });
+    document.getElementById('btn-phone-reconnect').classList.add('hidden');
     document.getElementById('phone-wait-title').textContent = 'Destino Selado!';
     document.getElementById('phone-wait-sub').textContent = 'Prepare-se e olhe para a TV!';
     Phone.showView('phone-view-wait');
+  });
+
+  document.getElementById('screen-phone').addEventListener('focusin', event => {
+    const target = event.target;
+    if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) {
+      setTimeout(() => target.scrollIntoView({ block: 'center', behavior: 'smooth' }), 300);
+    }
   });
 
   const params = new URLSearchParams(window.location.search);
@@ -112,15 +138,36 @@ window.addEventListener('DOMContentLoaded', () => {
   }
 
   window.addEventListener('keydown', event => {
+    if (event.key === 'ArrowUp' || event.key === 'ArrowDown' || event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      const activeTag = document.activeElement?.tagName;
+      const phoneScreen = document.getElementById('screen-phone');
+      if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || (phoneScreen && !phoneScreen.classList.contains('hidden'))) {
+        return;
+      }
+      const tvScreen = document.getElementById('screen-tv');
+      const root = !modalUrl.classList.contains('hidden')
+        ? modalUrl
+        : (tvScreen && !tvScreen.classList.contains('hidden') ? tvScreen : document.getElementById('screen-landing'));
+      const focusables = Array.from(root.querySelectorAll('button:not([disabled]), input, textarea'))
+        .filter(el => el.offsetParent !== null);
+      if (!focusables.length) return;
+      event.preventDefault();
+      const currentIndex = focusables.indexOf(document.activeElement);
+      if (currentIndex === -1) {
+        focusables[0].focus();
+        return;
+      }
+      const delta = (event.key === 'ArrowRight' || event.key === 'ArrowDown') ? 1 : -1;
+      focusables[(currentIndex + delta + focusables.length) % focusables.length].focus();
+      return;
+    }
+
     if (event.key !== 'Escape' && event.key !== 'BrowserBack' && event.key !== 'XF86Back') return;
     if (!modalUrl.classList.contains('hidden')) {
       modalUrl.classList.add('hidden');
       return;
     }
-    if (window.parent && window.parent !== window) {
-      const targetOrigin = window.location.origin === 'null' ? '*' : window.location.origin;
-      window.parent.postMessage({ type: 'kukukaya:close' }, targetOrigin);
-    }
+    closeToCentral();
   });
 
   window.addEventListener('message', event => {

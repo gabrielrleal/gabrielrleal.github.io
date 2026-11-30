@@ -50,40 +50,55 @@ export function escapeHtml(str) {
     .replace(/"/g, '&quot;');
 }
 
-// Detector Inteligente de URL (GitHub Pages / Netlify / Vercel vs Google Sites iframe / file://)
+// Detector de ambiente sem URL pública direta (Google Sites iframe / file://)
+export function needsManualPublicUrl(loc) {
+  const host = (loc && loc.hostname) || '';
+  return (loc && loc.protocol === 'file:') || host.includes('googleusercontent.com') || host.includes('gstatic.com');
+}
+
+export function buildInviteUrl({ roomCode, location, savedUrl = '', referrer = '' }) {
+  const q = `?sala=${encodeURIComponent(roomCode)}`;
+  if (!needsManualPublicUrl(location)) {
+    return `${location.origin}${location.pathname}${q}`;
+  }
+  const clean = u => u.split('?')[0].split('#')[0];
+  if (savedUrl && savedUrl.trim()) return clean(savedUrl.trim()) + q;
+  if (referrer && !referrer.includes('googleusercontent.com')) return clean(referrer) + q;
+  return clean(location.href) + q;
+}
+
 export function isEmbeddedOrLocal() {
-  let inIframe = false;
-  try { inIframe = window.self !== window.top; } catch (e) { inIframe = true; }
-  const host = window.location.hostname || '';
-  const isGoogleEmbed = host.includes('googleusercontent.com') || host.includes('gstatic.com');
-  const isFile = window.location.protocol === 'file:';
-  return inIframe || isGoogleEmbed || isFile;
+  return needsManualPublicUrl(window.location);
 }
 
 export function getPublicInviteUrl(roomCode) {
-  const savedUrl = (() => {
-    try { return (localStorage.getItem('kukukaya_public_url') || '').trim(); } catch (e) { return ''; }
-  })();
+  let savedUrl = '';
+  try {
+    savedUrl = (localStorage.getItem('kukukaya_public_url') || '').trim();
+  } catch (e) {}
+  return buildInviteUrl({
+    roomCode,
+    location: window.location,
+    savedUrl,
+    referrer: document.referrer
+  });
+}
 
-  if (!isEmbeddedOrLocal()) {
-    // GitHub Pages, Netlify, Vercel, servidor próprio: 100% automático
-    const cleanBase = window.location.origin + window.location.pathname;
-    return `${cleanBase}?sala=${encodeURIComponent(roomCode)}`;
+export function peerErrorMessage(type) {
+  switch (type) {
+    case 'peer-unavailable':
+      return 'Sala não encontrada. Confira o código de 4 letras na TV.';
+    case 'network':
+    case 'server-error':
+    case 'socket-error':
+    case 'socket-closed':
+    case 'disconnected':
+      return 'Sem conexão com o servidor. Verifique o Wi-Fi e tente de novo.';
+    case 'browser-incompatible':
+      return 'Este navegador não suporta o jogo. Use Chrome ou Safari atualizados.';
+    default:
+      return 'Não foi possível conectar à TV. Tente novamente.';
   }
-
-  if (savedUrl) {
-    const cleanSaved = savedUrl.split('?')[0].split('#')[0];
-    return `${cleanSaved}?sala=${encodeURIComponent(roomCode)}`;
-  }
-
-  // Tenta usar referrer se vier de um domínio real (ex: sites.google.com)
-  if (document.referrer && !document.referrer.includes('googleusercontent.com')) {
-    const refBase = document.referrer.split('?')[0].split('#')[0];
-    return `${refBase}?sala=${encodeURIComponent(roomCode)}`;
-  }
-
-  const fallbackBase = window.location.href.split('?')[0].split('#')[0];
-  return `${fallbackBase}?sala=${encodeURIComponent(roomCode)}`;
 }
 
 /* =========================================================================
