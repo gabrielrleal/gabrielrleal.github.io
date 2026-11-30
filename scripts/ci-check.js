@@ -9,6 +9,29 @@ const { pathToFileURL } = require('node:url');
 const ROOT = path.resolve(__dirname, '..');
 const LAUNCHER_BUDGET_BYTES = 30 * 1024; // 30 KB max for ultra-light TV launcher
 const LAUNCHER_FILES = ['index.html', 'launcher.css', 'launcher.js', 'games.json'];
+const CORE_PURE_FILES = new Set(['game-state.js', 'protocol.js']);
+const IMPURE_GAME_MODULES = new Set([
+  'tv-host.js',
+  'phone-controller.js',
+  'main.js',
+  'sound.js',
+  'story-card.js',
+  'utils.js'
+]);
+const REGEX_PREV_CHAR_RE = /[(\[{,;=!:&|?+\-*%~^<>\n]/;
+const REGEX_PREV_KEYWORDS = new Set([
+  'return',
+  'throw',
+  'case',
+  'in',
+  'of',
+  'typeof',
+  'void',
+  'delete',
+  'await',
+  'yield',
+  'else'
+]);
 
 const errors = [];
 
@@ -21,7 +44,12 @@ function fail(msg) {
   console.error(`✖ ${msg}`);
 }
 
+function toPosix(filePath) {
+  return String(filePath || '').replace(/\\/g, '/');
+}
+
 function checkGamesCatalog() {
+  const beforeErrors = errors.length;
   const catalogPath = path.join(ROOT, 'games.json');
   let games;
   try {
@@ -63,7 +91,7 @@ function checkGamesCatalog() {
     }
   }
 
-  if (errors.length === 0) {
+  if (errors.length === beforeErrors) {
     pass(`Catálogo games.json válido (${games.length} jogo(s))`);
   }
   return games;
@@ -90,6 +118,7 @@ function checkLauncherBudget() {
 }
 
 function checkNoExternalCdns(games) {
+  const beforeErrors = errors.length;
   const htmlFiles = [
     'index.html',
     ...games.map(g => g.path.replace(/^\.\//, ''))
@@ -107,7 +136,7 @@ function checkNoExternalCdns(games) {
     }
   }
 
-  if (errors.length === 0) {
+  if (errors.length === beforeErrors) {
     pass(`Guardrail zero-CDN validado em ${htmlFiles.length} arquivo(s) HTML`);
   }
 }
@@ -129,6 +158,7 @@ function collectJsFiles(dir, result = []) {
 }
 
 function checkJsSyntax() {
+  const beforeErrors = errors.length;
   const files = [
     path.join(ROOT, 'launcher.js'),
     ...collectJsFiles(path.join(ROOT, 'games')),
@@ -144,27 +174,350 @@ function checkJsSyntax() {
     }
   }
 
-  pass(`Sintaxe JS validada em ${files.length} arquivo(s)`);
+  if (errors.length === beforeErrors) {
+    pass(`Sintaxe JS validada em ${files.length} arquivo(s)`);
+  }
 }
 
-async function checkEsmImports() {
-  const esmDir = path.join(ROOT, 'games', 'kukukaya', 'js');
-  if (!fs.existsSync(esmDir)) return;
+function collectGameDirectories(rootDir, games = []) {
+  const dirs = new Set();
 
-  const files = fs.readdirSync(esmDir)
-    .filter(f => f.endsWith('.js') && f !== 'main.js')
-    .map(f => path.join(esmDir, f));
-
-  for (const file of files) {
-    try {
-      await import(pathToFileURL(file).href);
-    } catch (err) {
-      const rel = path.relative(ROOT, file);
-      fail(`Falha ao importar módulo ESM ${rel}: ${err.message}`);
+  for (const game of games) {
+    if (game && typeof game.path === 'string') {
+      dirs.add(path.dirname(path.resolve(rootDir, game.path)));
     }
   }
 
-  pass(`Imports ESM validados em ${files.length} módulo(s)`);
+  const gamesRoot = path.join(rootDir, 'games');
+  if (fs.existsSync(gamesRoot)) {
+    for (const entry of fs.readdirSync(gamesRoot, { withFileTypes: true })) {
+      if (entry.isDirectory() && !entry.name.startsWith('.')) {
+        dirs.add(path.join(gamesRoot, entry.name));
+      }
+    }
+  }
+
+  return Array.from(dirs).sort();
+}
+
+async function checkEsmImports(games = []) {
+  const beforeErrors = errors.length;
+  const gameDirs = collectGameDirectories(ROOT, games);
+  let totalModules = 0;
+  let checkedGames = 0;
+
+  for (const gameDir of gameDirs) {
+    const esmDir = path.join(gameDir, 'js');
+    if (!fs.existsSync(esmDir)) continue;
+
+    const files = collectJsFiles(esmDir)
+      .filter(f => toPosix(path.relative(esmDir, f)) !== 'main.js')
+      .sort();
+
+    if (files.length === 0) continue;
+    checkedGames += 1;
+
+    for (const file of files) {
+      totalModules += 1;
+      try {
+        await import(pathToFileURL(file).href);
+      } catch (err) {
+        const rel = toPosix(path.relative(ROOT, file));
+        fail(`Falha ao importar módulo ESM ${rel}: ${err.message}`);
+      }
+    }
+  }
+
+  if (errors.length === beforeErrors) {
+    pass(`Imports ESM validados em ${totalModules} módulo(s) de ${checkedGames} jogo(s)`);
+  }
+}
+
+/**
+ * Remove comentários JS (`//` e `/* ... *\/`), preservando strings,
+ * templates, literais regex e quebras de linha.
+ */
+function stripJsComments(source) {
+  const input = String(source || '').replace(/\r\n?/g, '\n');
+  let out = '';
+  let i = 0;
+  const len = input.length;
+  let lastNonWs = '';
+  let lastWord = '';
+
+  const canStartRegex = () =>
+    lastNonWs === '' ||
+    REGEX_PREV_CHAR_RE.test(lastNonWs) ||
+    REGEX_PREV_KEYWORDS.has(lastWord);
+
+  while (i < len) {
+    const ch = input[i];
+    const next = input[i + 1];
+
+    if (ch === "'" || ch === '"' || ch === '`') {
+      const quote = ch;
+      out += ch;
+      i += 1;
+      while (i < len) {
+        const c = input[i];
+        out += c;
+        i += 1;
+        if (c === '\\' && i < len) {
+          out += input[i];
+          i += 1;
+          continue;
+        }
+        if (c === quote) break;
+      }
+      lastNonWs = quote;
+      lastWord = '';
+      continue;
+    }
+
+    if (ch === '/' && next === '/') {
+      i += 2;
+      while (i < len && input[i] !== '\n') {
+        i += 1;
+      }
+      continue;
+    }
+
+    if (ch === '/' && next === '*') {
+      out += ' ';
+      i += 2;
+      while (i < len) {
+        if (input[i] === '*' && input[i + 1] === '/') {
+          i += 2;
+          break;
+        }
+        if (input[i] === '\n') {
+          out += '\n';
+          lastNonWs = '\n';
+        }
+        i += 1;
+      }
+      lastWord = '';
+      continue;
+    }
+
+    if (ch === '/' && next !== '/' && next !== '*' && canStartRegex()) {
+      out += ch;
+      i += 1;
+      let inClass = false;
+      while (i < len) {
+        const c = input[i];
+        out += c;
+        i += 1;
+        if (c === '\\' && i < len) {
+          out += input[i];
+          i += 1;
+          continue;
+        }
+        if (c === '[') inClass = true;
+        else if (c === ']') inClass = false;
+        else if (c === '/' && !inClass) break;
+        else if (c === '\n') break;
+      }
+      lastNonWs = '/';
+      lastWord = '';
+      continue;
+    }
+
+    out += ch;
+    if (ch === '\n') {
+      lastNonWs = '\n';
+      lastWord = '';
+    } else if (!/\s/.test(ch)) {
+      lastNonWs = ch;
+      if (/[$\w]/.test(ch)) {
+        lastWord += ch;
+      } else {
+        lastWord = '';
+      }
+    } else if (lastWord) {
+      // keep lastWord across horizontal whitespace until punctuation or new word
+      if (i + 1 < len && /[$\w]/.test(input[i + 1])) {
+        lastWord = '';
+      }
+    }
+    i += 1;
+  }
+
+  return out;
+}
+
+/**
+ * Extrai os specifiers de módulos ESM (`import ... from`, `import '...'`,
+ * `export ... from` e `import('...')`) ignorando comentários.
+ */
+function extractModuleSpecifiers(source) {
+  const cleaned = stripJsComments(source);
+  const specifiers = [];
+  const patterns = [
+    /(?:^|[;\n])\s*import\s+(?:[^;={}'"`]+|\{[^}]*\})+?\s+from\s*['"]([^'"]+)['"]/g,
+    /(?:^|[;\n])\s*import\s*['"]([^'"]+)['"]/g,
+    /(?:^|[;\n])\s*export\s+(?:\*(?:\s+as\s+[$\w]+)?|\{[^}]*\})\s+from\s*['"]([^'"]+)['"]/g,
+    /\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)/g
+  ];
+
+  for (const pattern of patterns) {
+    pattern.lastIndex = 0;
+    let match;
+    while ((match = pattern.exec(cleaned)) !== null) {
+      specifiers.push(match[1]);
+    }
+  }
+
+  return specifiers;
+}
+
+function canonicalCycleKey(cycleNodes) {
+  const nodes = cycleNodes.slice(0, -1);
+  if (nodes.length === 0) return '';
+  let minIdx = 0;
+  for (let i = 1; i < nodes.length; i += 1) {
+    if (nodes[i] < nodes[minIdx]) minIdx = i;
+  }
+  const rotated = [...nodes.slice(minIdx), ...nodes.slice(0, minIdx)];
+  return rotated.join(' -> ');
+}
+
+/**
+ * Analisa fronteiras arquiteturais e dependências circulares nos módulos JS de `games/`.
+ */
+function analyzeArchitectureGraph(rootDir, files) {
+  const resolvedRoot = path.resolve(rootDir);
+  const rawFiles = Array.isArray(files)
+    ? files.map(f => (path.isAbsolute(f) ? f : path.resolve(resolvedRoot, f)))
+    : collectJsFiles(path.join(resolvedRoot, 'games'));
+
+  const checkedFiles = Array.from(
+    new Set(
+      rawFiles
+        .map(f => toPosix(path.relative(resolvedRoot, f)))
+        .filter(rel =>
+          rel.startsWith('games/') &&
+          rel.endsWith('.js') &&
+          !rel.includes('/vendor/') &&
+          !rel.endsWith('/tailwind.config.js')
+        )
+    )
+  ).sort();
+
+  const violations = [];
+  const adjacency = new Map(checkedFiles.map(file => [file, []]));
+
+  for (const relPath of checkedFiles) {
+    const absPath = path.join(resolvedRoot, relPath);
+    if (!fs.existsSync(absPath)) {
+      violations.push(`Arquivo não encontrado para análise arquitetural: ${relPath}`);
+      continue;
+    }
+
+    const content = fs.readFileSync(absPath, 'utf8');
+    const specifiers = extractModuleSpecifiers(content);
+    const sourceGameMatch = relPath.match(/^games\/([^/]+)\//);
+    const sourceGame = sourceGameMatch ? sourceGameMatch[1] : '';
+    const sourceBase = path.basename(relPath);
+    const neighbors = adjacency.get(relPath);
+
+    for (const specifier of specifiers) {
+      if (/^https?:\/\//i.test(specifier)) {
+        violations.push(`Import externo/CDN não permitido em ${relPath}: "${specifier}"`);
+        continue;
+      }
+
+      if (!specifier.startsWith('./') && !specifier.startsWith('../')) {
+        violations.push(`Import não relativo não permitido em ${relPath}: "${specifier}"`);
+        continue;
+      }
+
+      const targetAbs = path.resolve(resolvedRoot, path.dirname(relPath), specifier);
+      const targetRel = toPosix(path.relative(resolvedRoot, targetAbs));
+
+      if (!fs.existsSync(targetAbs) || !fs.statSync(targetAbs).isFile()) {
+        violations.push(`Import aponta para arquivo inexistente em ${relPath}: "${specifier}"`);
+        continue;
+      }
+
+      const targetGameMatch = targetRel.match(/^games\/([^/]+)\//);
+      if (!targetGameMatch || targetGameMatch[1] !== sourceGame) {
+        violations.push(
+          `Isolamento entre jogos violado em ${relPath}: "${specifier}" resolve para "${targetRel}"`
+        );
+        continue;
+      }
+
+      const targetBase = path.basename(targetRel);
+      if (
+        (sourceBase === 'tv-host.js' && targetBase === 'phone-controller.js') ||
+        (sourceBase === 'phone-controller.js' && targetBase === 'tv-host.js')
+      ) {
+        violations.push(
+          `Separação TV/Celular violada: ${relPath} não pode importar ${targetRel}`
+        );
+      }
+
+      if (CORE_PURE_FILES.has(sourceBase) && IMPURE_GAME_MODULES.has(targetBase)) {
+        violations.push(
+          `Pureza de módulo violada: ${relPath} não pode importar ${targetRel}`
+        );
+      }
+
+      if (!neighbors.includes(targetRel)) {
+        neighbors.push(targetRel);
+      }
+    }
+  }
+
+  const visitState = new Map(); // 0/undefined: unvisited, 1: visiting, 2: visited
+  const stack = [];
+  const seenCycles = new Set();
+
+  function dfs(node) {
+    visitState.set(node, 1);
+    stack.push(node);
+
+    const neighbors = adjacency.get(node) || [];
+    for (const next of neighbors) {
+      const state = visitState.get(next);
+      if (state === 1) {
+        const startIdx = stack.indexOf(next);
+        const cycle = [...stack.slice(startIdx), next];
+        const key = canonicalCycleKey(cycle);
+        if (!seenCycles.has(key)) {
+          seenCycles.add(key);
+          violations.push(`Dependência circular detectada: ${cycle.join(' -> ')}`);
+        }
+      } else if (!state && adjacency.has(next)) {
+        dfs(next);
+      }
+    }
+
+    stack.pop();
+    visitState.set(node, 2);
+  }
+
+  for (const file of checkedFiles) {
+    if (!visitState.get(file)) {
+      dfs(file);
+    }
+  }
+
+  return { checkedFiles, violations };
+}
+
+function checkArchitectureBoundaries() {
+  const { checkedFiles, violations } = analyzeArchitectureGraph(ROOT);
+  if (violations.length > 0) {
+    for (const violation of violations) {
+      fail(violation);
+    }
+    return;
+  }
+  pass(
+    `Fronteiras arquiteturais e grafo acíclico validados em ${checkedFiles.length} arquivo(s) de jogos`
+  );
 }
 
 async function main() {
@@ -173,7 +526,8 @@ async function main() {
   checkLauncherBudget();
   checkNoExternalCdns(games);
   checkJsSyntax();
-  await checkEsmImports();
+  await checkEsmImports(games);
+  checkArchitectureBoundaries();
 
   console.log('');
   if (errors.length > 0) {
@@ -183,7 +537,19 @@ async function main() {
   console.log('Quality Gate aprovado com sucesso!');
 }
 
-main().catch(err => {
-  console.error(err);
-  process.exit(1);
-});
+if (require.main === module) {
+  main().catch(err => {
+    console.error(err);
+    process.exit(1);
+  });
+}
+
+module.exports = {
+  CORE_PURE_FILES,
+  IMPURE_GAME_MODULES,
+  collectJsFiles,
+  collectGameDirectories,
+  stripJsComments,
+  extractModuleSpecifiers,
+  analyzeArchitectureGraph
+};
