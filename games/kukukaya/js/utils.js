@@ -1,6 +1,48 @@
 import { REALMS } from './data.js';
 import { SoundFX } from './sound.js';
 
+const loadedScriptsByDoc = new WeakMap();
+
+/**
+ * Carrega um script clássico sob demanda uma única vez por documento,
+ * deduplicando chamadas concorrentes e permitindo nova tentativa após erro.
+ */
+export function loadScriptOnce(src, doc = document) {
+  let cache = loadedScriptsByDoc.get(doc);
+  if (!cache) {
+    cache = new Map();
+    loadedScriptsByDoc.set(doc, cache);
+  }
+  if (cache.has(src)) return cache.get(src);
+
+  const existing = doc.querySelector?.(`script[data-dynamic-src="${src}"]`);
+  if (existing && existing.dataset?.loaded === 'true') {
+    const resolved = Promise.resolve();
+    cache.set(src, resolved);
+    return resolved;
+  }
+
+  const promise = new Promise((resolve, reject) => {
+    const script = doc.createElement('script');
+    script.src = src;
+    script.async = true;
+    script.dataset.dynamicSrc = src;
+    script.addEventListener('load', () => {
+      script.dataset.loaded = 'true';
+      resolve();
+    }, { once: true });
+    script.addEventListener('error', () => {
+      cache.delete(src);
+      script.remove?.();
+      reject(new Error(`Falha ao carregar script: ${src}`));
+    }, { once: true });
+    (doc.head || doc.documentElement || doc.body).appendChild(script);
+  });
+
+  cache.set(src, promise);
+  return promise;
+}
+
 export function showToast(msg, duration = 3500) {
   const container = document.getElementById('toast-container');
   const div = document.createElement('div');

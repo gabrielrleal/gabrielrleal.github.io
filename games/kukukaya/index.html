@@ -4,13 +4,13 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Kukukaya: O Jogo da Bruxa</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23090b14'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-size='38'%3E%F0%9F%94%AE%3C/text%3E%3C/svg%3E">
 
   <!-- Estilos locais compilados para o módulo; sem CDN nem fontes externas -->
   <link rel="stylesheet" href="./tailwind.local.css">
 
-  <!-- PeerJS & QRCode locais: sem CDN e sem bloquear a renderização inicial -->
+  <!-- PeerJS local sem bloquear a renderização inicial; QRCode é carregado sob demanda pela TV -->
   <script src="./vendor/peerjs.min.js" defer></script>
-  <script src="./vendor/qrcode.min.js" defer></script>
 
   <link rel="stylesheet" href="./kukukaya.css">
 </head>
@@ -445,11 +445,11 @@
         <h2 class="font-serif-drama text-2xl text-amber-300 font-bold mb-1">Entrar na Mesa</h2>
         <p class="text-xs text-[#f4ecd8]/70 mb-5">Digite o código de 4 letras exibido na TV.</p>
 
-        <label class="block text-xs font-mono-code uppercase text-amber-200/85 mb-1">Código da Sala</label>
+        <label for="input-room-code" class="block text-xs font-mono-code uppercase text-amber-200/85 mb-1">Código da Sala</label>
         <input id="input-room-code" type="text" maxlength="4" placeholder="Ex: KUKU"
           class="w-full rounded-xl bg-[#090b14] border border-amber-500/40 px-4 py-3 text-center font-mono-code text-2xl uppercase tracking-[0.25em] text-amber-300 focus:outline-none focus:border-amber-300 mb-4">
 
-        <label class="block text-xs font-mono-code uppercase text-amber-200/85 mb-1">Seu Nome</label>
+        <label for="input-player-name" class="block text-xs font-mono-code uppercase text-amber-200/85 mb-1">Seu Nome</label>
         <input id="input-player-name" type="text" maxlength="16" placeholder="Como a Bruxa te chama?"
           class="w-full rounded-xl bg-[#090b14] border border-amber-500/40 px-4 py-3 text-base text-[#f4ecd8] focus:outline-none focus:border-amber-300 mb-5">
 
@@ -489,13 +489,14 @@
       <div class="xilo-card-tarot rounded-2xl p-4 text-center mb-4">
         <p class="text-[11px] font-mono-code uppercase text-amber-200/70">Seus Emojis dos 5 Reinos</p>
         <div id="phone-s1-emojis" class="text-6xl my-2 tracking-widest">🐕🔥</div>
+        <label for="input-card-name" class="sr-only">Nome da Carta</label>
         <input id="input-card-name" type="text" maxlength="32" placeholder="Batize esta carta (ex: O Cachorro em Brasa)"
           class="w-full rounded-xl bg-[#090b14] border border-amber-500/40 px-3 py-2.5 text-center text-sm text-[#f4ecd8] focus:outline-none focus:border-amber-300 mt-1">
       </div>
 
       <div class="xilo-card-witch rounded-2xl p-4 mb-4">
         <div class="flex items-center justify-between mb-2">
-          <label class="text-xs font-mono-code uppercase text-amber-200 font-bold">Pergunta Secreta à Bruxa</label>
+          <label for="input-secret-question" class="text-xs font-mono-code uppercase text-amber-200 font-bold">Pergunta Secreta à Bruxa</label>
           <button id="btn-roll-question" type="button" class="bg-[#090b14]/70 hover:bg-[#090b14] text-amber-300 border border-amber-400/50 px-2.5 py-1 rounded-lg text-xs font-mono-code cursor-pointer">
             🎲 Sortear
           </button>
@@ -524,7 +525,7 @@
         <h3 id="phone-s2-name" class="font-tarot font-bold text-xl text-amber-300 uppercase">O Olho Cogumelo</h3>
       </div>
 
-      <label class="text-xs font-mono-code uppercase text-amber-200/85 mb-1.5">
+      <label for="input-start-text" class="text-xs font-mono-code uppercase text-amber-200/85 mb-1.5">
         Escreva uma frase livre sobre esta carta:
       </label>
       <textarea id="input-start-text" rows="3" maxlength="110" placeholder="Ex: O olho cogumelo ficou encarando tua janta..."
@@ -562,7 +563,7 @@
         </div>
       </div>
 
-      <label class="text-xs font-mono-code uppercase text-amber-200/85 mb-1">
+      <label for="input-end-text" class="text-xs font-mono-code uppercase text-amber-200/85 mb-1">
         Complete o desfecho após a Ponte:
       </label>
       <textarea id="input-end-text" rows="2" maxlength="120" placeholder="...a maré devolveu a faca e levou teu chinelo."
