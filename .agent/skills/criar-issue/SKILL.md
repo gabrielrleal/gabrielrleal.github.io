@@ -19,6 +19,7 @@ Use este procedimento para transformar ideias brutas, relatos de bug ou notas de
    - `perf` — otimização de performance em TV (60fps, bundle) ou rede P2P (PeerJS)
    - `refactor` — melhoria interna de arquitetura/testabilidade sem mudar comportamento
    - `chore` — CI, docs, skills, regras ou manutenção
+   - `ready-for-ai` — adicione também esta label se a Issue puder ser executada de forma autônoma (`/goal`, `/schedule` ou agente na nuvem)
 2. **Agrupar vs. separar:**
    - Ajustes rápidos de polimento na mesma área (ex.: 3–6 retoques de UI/texto de um playtest) → **agrupe em 1 única Issue** (ex.: `fix(kukukaya): polimento pós-playtest #1`).
    - Bugs críticos independentes ou features maiores → **separe em Issues distintas** (1 Issue = 1 PR pequeno e revisável).
@@ -50,8 +51,9 @@ Use este procedimento para transformar ideias brutas, relatos de bug ou notas de
    ```bash
    gh issue list --state open --limit 20
    ```
-2. Crie a Issue com a label correspondente (o workflow *Auto-add* do GitHub Projects colocará o card automaticamente no Kanban):
+2. Crie a Issue com a label correspondente (o workflow *Auto-add* do GitHub Projects colocará o card automaticamente no Kanban; prefira `--body-file` ou aspas simples `--body '...'` para evitar que o `zsh` execute crases como subshell):
    ```bash
-   gh issue create --title "<título>" --label <label> --body "<corpo>"
+   gh issue create --title '<título>' --label <label> --body '<corpo>'
    ```
-3. Retorne ao usuário o(s) link(s) da(s) Issue(s) criada(s) e, se for o caso, pergunte se deseja iniciar a implementação em uma nova branch (`<tipo>/<slug>`) fechando a Issue com `Closes #<num>`.
+3. Atualize o card no Kanban **Arcana Roadmap** (Project `#5`) via `gh project item-edit` conforme o andamento (`In progress` ao iniciar a branch/implementação, `In review` ao abrir o PR e `Done` após o merge). Se o `gh` acusar falta de escopo de projeto, peça `gh auth refresh -s project`.
+4. Retorne ao usuário o(s) link(s) da(s) Issue(s) criada(s) e, se for o caso, pergunte se deseja iniciar a implementação em uma nova branch (`<tipo>/<slug>`) fechando a Issue com `Closes #<num>`.
