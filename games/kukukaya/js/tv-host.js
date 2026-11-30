@@ -72,6 +72,7 @@ export const TV = {
     this.renderQRCode();
     this.renderLobbySlots();
     this.initPeer();
+    document.getElementById('btn-fill-bots')?.focus();
   },
 
   initPeer() {
@@ -104,8 +105,28 @@ export const TV = {
     this.peer.on('connection', (conn) => {
       conn.on('data', (msg) => this.handlePlayerMessage(conn, msg));
       conn.on('close', () => {
-        const p = this.players.find(pl => pl.conn === conn);
-        if (p) showToast(`${p.name} desconectou momentaneamente.`);
+        const idx = this.players.findIndex(pl => !pl.isBot && pl.conn === conn);
+        if (idx < 0) return;
+        const p = this.players[idx];
+        if (this.phase === 'lobby') {
+          this.players.splice(idx, 1);
+          this.players.forEach((pl, newIdx) => {
+            if (!pl.isBot) {
+              this.sendToPlayer(pl, {
+                type: 'joined',
+                playerIdx: newIdx,
+                name: pl.name,
+                isLeader: newIdx === 0,
+                roomCode: this.roomCode
+              });
+            }
+          });
+          this.renderLobbySlots();
+          this.notifyLobbyReady(true);
+          showToast(`${p.name} saiu da mesa.`);
+        } else {
+          showToast(`${p.name} desconectou momentaneamente.`);
+        }
       });
     });
   },
@@ -152,10 +173,11 @@ export const TV = {
       const cleanName = msg.name;
       const existing = this.players.find(p => !p.isBot && p.name.toLowerCase() === cleanName.toLowerCase());
       if (existing) {
-        if (existing.id !== conn.peer) {
+        if (this.phase === 'lobby' && existing.conn && existing.conn.open && existing.id !== conn.peer) {
           conn.send({ type: 'error', message: 'Este nome já está sendo usado na mesa.' });
           return;
         }
+        existing.id = conn.peer;
         existing.conn = conn;
         const idx = this.players.indexOf(existing);
         this.sendToPlayer(existing, {
@@ -309,6 +331,7 @@ export const TV = {
     const btnStart = document.getElementById('btn-start-ritual');
     btnStart.textContent = `🕯️ Começar Ritual (${this.players.length}/4)`;
     btnStart.disabled = this.players.length < 4;
+    if (this.players.length === 4 && this.phase === 'lobby') btnStart?.focus();
   },
 
   notifyLobbyReady(force = false) {
@@ -567,6 +590,7 @@ export const TV = {
     });
 
     this.renderRevealState();
+    document.getElementById('btn-reveal-next')?.focus();
   },
 
   advanceReveal() {
@@ -796,6 +820,7 @@ export const TV = {
     this.showTvView('tv-view-results');
     // Envia apenas o delta de votos; celulares já possuem as leituras da fase de votação
     this.broadcast({ type: 'phase_gallery', votes: readings.map(r => r.votes) });
+    document.getElementById('btn-new-round')?.focus();
   },
 
   newRound() {

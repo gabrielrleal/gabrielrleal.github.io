@@ -1,6 +1,6 @@
 import { WITCH_CARDS, DESTINY_SEALS } from './data.js';
 import { SoundFX } from './sound.js';
-import { showToast, vibrateMobile, requestWakeLock, escapeHtml } from './utils.js';
+import { showToast, vibrateMobile, requestWakeLock, escapeHtml, peerErrorMessage } from './utils.js';
 import { downloadStoryCard } from './story-card.js';
 import { parseHostMessage, applyVotesDelta } from './protocol.js';
 
@@ -11,6 +11,8 @@ export const Phone = {
   playerIdx: -1,
   playerName: '',
   selectedSealId: '',
+  selectedVoteIdx: null,
+  leaving: false,
   lastReadings: [],
 
   openPhoneMode(prefillRoom = '') {
@@ -71,6 +73,8 @@ export const Phone = {
     if (code.length !== 4) return showToast('Digite o código de 4 letras exibido na TV.');
     if (!name) return showToast('Digite seu nome para entrar na mesa.');
 
+    this.leaving = false;
+    try { this.peer?.destroy(); } catch (e) {}
     this.roomCode = code;
     this.playerName = name;
     try { localStorage.setItem('kukukaya_name', name); } catch (e) {}
@@ -83,17 +87,63 @@ export const Phone = {
       this.conn = this.peer.connect('kukukaya-' + code, { reliable: true });
       this.conn.on('open', () => this.conn.send({ type: 'join', name }));
       this.conn.on('data', msg => this.handleHostMessage(msg));
-      this.conn.on('error', () => {
-        showToast('Erro de conexão com a TV. Confira o código.');
-        btn.disabled = false;
-        btn.textContent = '🔮 Entrar no Ritual';
+      this.conn.on('close', () => this.handleHostDisconnect());
+      this.conn.on('error', err => {
+        if (this.playerIdx >= 0) {
+          this.handleHostDisconnect();
+        } else {
+          showToast(peerErrorMessage(err?.type));
+          btn.disabled = false;
+          btn.textContent = '🔮 Entrar no Ritual';
+        }
       });
     });
     this.peer.on('error', err => {
-      showToast('Sala não encontrada (' + err.type + '). Confira o código na TV.');
-      btn.disabled = false;
-      btn.textContent = '🔮 Entrar no Ritual';
+      if (this.playerIdx >= 0) {
+        this.handleHostDisconnect();
+      } else {
+        showToast(peerErrorMessage(err?.type));
+        btn.disabled = false;
+        btn.textContent = '🔮 Entrar no Ritual';
+      }
     });
+  },
+
+  handleHostDisconnect() {
+    if (this.leaving) return;
+    document.getElementById('phone-timer-pill').classList.add('hidden');
+    document.getElementById('phone-wait-title').textContent = 'Conexão com a TV perdida';
+    document.getElementById('phone-wait-sub').textContent = 'Confira se a TV ainda está com a sala aberta e toque em Reconectar.';
+    document.getElementById('btn-phone-reconnect').classList.remove('hidden');
+    this.showView('phone-view-wait');
+  },
+
+  leaveRoom() {
+    this.leaving = true;
+    try { this.conn?.close(); } catch (e) {}
+    try { this.peer?.destroy(); } catch (e) {}
+    this.conn = null;
+    this.peer = null;
+    this.playerIdx = -1;
+    const btn = document.getElementById('btn-join-room');
+    btn.disabled = false;
+    btn.textContent = '🔮 Entrar no Ritual';
+    document.getElementById('phone-player-badge').textContent = 'Conectando...';
+    document.getElementById('phone-host-start-wrap').classList.add('hidden');
+    document.getElementById('btn-phone-reconnect').classList.add('hidden');
+    this.showView('phone-view-join');
+  },
+
+  confirmVote() {
+    if (this.selectedVoteIdx === null) return;
+    const cardIdx = this.selectedVoteIdx;
+    this.selectedVoteIdx = null;
+    vibrateMobile(60);
+    this.send({ type: 'submit_vote', cardIdx });
+    document.getElementById('btn-phone-reconnect').classList.add('hidden');
+    document.getElementById('phone-wait-title').textContent = 'Voto Registrado!';
+    document.getElementById('phone-wait-sub').textContent = 'Olhe para a TV para ver o resultado!';
+    this.showView('phone-view-wait');
   },
 
   send(payload) {
@@ -110,9 +160,11 @@ export const Phone = {
       btn.textContent = '🔮 Entrar no Ritual';
       return;
     }
+    const hideReconnect = () => document.getElementById('btn-phone-reconnect').classList.add('hidden');
     if (msg.type === 'joined') {
       this.playerIdx = msg.playerIdx;
       this.playerName = msg.name;
+      hideReconnect();
       document.getElementById('phone-player-badge').textContent = `${msg.name} • Sala ${msg.roomCode}`;
       vibrateMobile(80);
       this.showView('phone-view-lobby');
@@ -130,6 +182,7 @@ export const Phone = {
       document.getElementById('phone-timer-val').textContent = msg.timeLeft;
     }
     if (msg.type === 'phase_step1') {
+      hideReconnect();
       vibrateMobile([90, 60, 90]);
       document.getElementById('phone-s1-emojis').textContent = `${msg.emojis[0]} ${msg.emojis[1]}`;
       document.getElementById('input-card-name').value = '';
@@ -139,6 +192,7 @@ export const Phone = {
       this.showView('phone-view-step1');
     }
     if (msg.type === 'phase_step2') {
+      hideReconnect();
       vibrateMobile([90, 60, 90]);
       document.getElementById('phone-s2-emojis').textContent = `${msg.emojis[0]} ${msg.emojis[1]}`;
       document.getElementById('phone-s2-name').textContent = msg.cardName;
@@ -148,6 +202,7 @@ export const Phone = {
       this.showView('phone-view-step2');
     }
     if (msg.type === 'phase_step3') {
+      hideReconnect();
       vibrateMobile([120, 60, 120]);
       const bridge = WITCH_CARDS.find(w => w.id === msg.bridgeId) || WITCH_CARDS[0];
       document.getElementById('phone-s3-emojis').textContent = `${msg.emojis[0]} ${msg.emojis[1]}`;
@@ -164,31 +219,44 @@ export const Phone = {
       this.showView('phone-view-step3');
     }
     if (msg.type === 'phase_wait') {
+      hideReconnect();
       document.getElementById('phone-timer-pill').classList.add('hidden');
       document.getElementById('phone-wait-title').textContent = msg.title || 'Olhe para a TV!';
       document.getElementById('phone-wait-sub').textContent = msg.sub || '';
       this.showView('phone-view-wait');
     }
     if (msg.type === 'phase_vote') {
+      hideReconnect();
       this.lastReadings = msg.readings;
+      this.selectedVoteIdx = null;
       vibrateMobile(140);
       document.getElementById('phone-timer-pill').classList.add('hidden');
+      const btnConfirm = document.getElementById('btn-confirm-vote');
+      btnConfirm.disabled = true;
+      btnConfirm.textContent = '🗳️ Confirmar Voto';
       const list = document.getElementById('phone-vote-list');
       list.innerHTML = '';
       msg.readings.forEach(r => {
         const isMine = r.endAuthorIdx === msg.myIdx;
         const seal = DESTINY_SEALS.find(s => s.id === r.sealId) || DESTINY_SEALS[0];
         const btn = document.createElement('button');
+        btn.type = 'button';
         btn.disabled = isMine;
+        btn.setAttribute('aria-pressed', 'false');
         btn.className = `text-left rounded-2xl p-4 border ${isMine ? 'bg-[#101322] border-amber-500/15 opacity-50 cursor-not-allowed' : 'xilo-card-tarot hover:border-amber-300 cursor-pointer active:scale-[0.98]'}`;
         btn.innerHTML = `<div class="flex justify-between items-center text-xs font-mono-code text-amber-300"><span class="truncate">${escapeHtml(r.targetName)}</span><span class="text-lg">${r.emojis[0]}${r.emojis[1]} ${seal.icon}</span></div><p class="text-xs italic text-[#f4ecd8]/65 mb-1.5">“${escapeHtml(r.question)}”</p><p class="font-serif-drama text-sm text-[#f4ecd8] leading-snug">“${escapeHtml(r.startText)} <strong class="text-amber-300">${escapeHtml(r.bridge.word)}</strong> ${escapeHtml(r.endText)}”</p>${isMine ? '<div class="text-[11px] font-mono-code text-amber-400/75 mt-2">🔒 Você fechou esta profecia</div>' : ''}`;
         if (!isMine) {
           btn.onclick = () => {
-            vibrateMobile(60);
-            this.send({ type: 'submit_vote', cardIdx: r.idx });
-            document.getElementById('phone-wait-title').textContent = 'Voto Registrado!';
-            document.getElementById('phone-wait-sub').textContent = 'Olhe para a TV para ver o resultado!';
-            this.showView('phone-view-wait');
+            vibrateMobile(30);
+            list.querySelectorAll('button').forEach(b => {
+              b.classList.remove('vote-selected');
+              b.setAttribute('aria-pressed', 'false');
+            });
+            btn.classList.add('vote-selected');
+            btn.setAttribute('aria-pressed', 'true');
+            this.selectedVoteIdx = r.idx;
+            btnConfirm.disabled = false;
+            btnConfirm.textContent = `🗳️ Confirmar voto em ${r.targetName}`;
           };
         }
         list.appendChild(btn);
@@ -196,6 +264,7 @@ export const Phone = {
       this.showView('phone-view-vote');
     }
     if (msg.type === 'phase_gallery') {
+      hideReconnect();
       const readings = msg.readings || applyVotesDelta(this.lastReadings, msg.votes);
       this.lastReadings = readings;
       vibrateMobile(100);

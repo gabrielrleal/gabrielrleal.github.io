@@ -163,7 +163,9 @@ body {
 /* Foco visível para navegação por controle remoto (TV) */
 button:focus-visible,
 input:focus-visible,
-textarea:focus-visible {
+textarea:focus-visible,
+#screen-landing button:focus,
+#screen-tv button:focus {
   outline: 3px solid var(--bone);
   outline-offset: 4px;
 }
@@ -296,7 +298,7 @@ textarea:focus-visible {
 #tv-view-reveal {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr) 210px;
+  grid-template-rows: auto minmax(0, 1fr) auto;
   height: 100%;
   min-width: 0;
   gap: clamp(6px, 1vh, 12px);
@@ -364,12 +366,12 @@ textarea:focus-visible {
   #screen-tv { padding: 10px 14px; }
   #screen-tv > header { padding-bottom: 6px; }
   #screen-tv > header h1 { font-size: 18px; }
-  #tv-view-reveal { gap: 5px; grid-template-rows: auto minmax(0, 1fr) 165px; }
+  #tv-view-reveal { gap: 5px; grid-template-rows: auto minmax(0, 1fr) auto; }
   #tv-view-reveal .tarot-slot { max-height: 224px; }
   #tv-view-reveal .tarot-face { padding: 8px 7px; }
   #tv-view-reveal > div:nth-child(1) .xilo-frame { padding-top: 6px; padding-bottom: 6px; }
   #tv-view-reveal > div:last-child .xilo-frame { min-height: 0; padding-top: 6px; padding-bottom: 6px; }
-  #tv-interpretation-box { font-size: 16px; line-height: 1.25; -webkit-line-clamp: 2; line-clamp: 2; }
+  #tv-interpretation-box { font-size: 16px; line-height: 1.25; -webkit-line-clamp: 3; line-clamp: 3; }
   #tv-view-reveal > div:last-child > div:last-child { padding-top: 5px; }
   #tv-view-reveal > div:last-child button { padding-top: 8px; padding-bottom: 8px; }
   #tv-view-voting, #tv-view-results { padding-top: 4px; padding-bottom: 4px; }
@@ -405,13 +407,48 @@ textarea:focus-visible {
 }
 
 #screen-phone {
+  width: 100%;
+  max-width: 28rem;
   height: 100dvh;
+  overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
 
 #screen-phone [id^="phone-view-"] {
   min-height: 0;
+}
+
+#screen-phone [id^="phone-view-"] > * {
+  flex-shrink: 0;
+}
+
+#screen-phone textarea {
+  min-height: 3.5rem;
+}
+
+#input-end-text {
+  min-height: 4.5rem;
+}
+
+#btn-submit-step1,
+#btn-submit-step2,
+#btn-submit-step3,
+#btn-confirm-vote {
+  position: sticky;
+  bottom: calc(8px + env(safe-area-inset-bottom));
+  z-index: 5;
+  margin-top: auto;
+}
+
+.vote-selected {
+  border-color: var(--gold) !important;
+  box-shadow: 0 0 0 3px var(--gold), 0 0 18px rgba(212, 175, 55, 0.45);
+}
+
+#btn-roll-question,
+#btn-phone-back {
+  min-height: 44px;
 }
 
 .hidden { display: none !important; }

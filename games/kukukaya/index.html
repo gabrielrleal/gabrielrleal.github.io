@@ -52,6 +52,11 @@
   ========================================================== -->
   <main id="screen-landing" class="relative z-10 min-h-screen flex flex-col items-center justify-center p-5">
     <div class="max-w-xl w-full text-center anim-fade">
+      <div class="flex justify-end mb-4">
+        <button id="btn-landing-back" class="hidden btn-ghost px-3 py-1.5 rounded-lg text-sm cursor-pointer" title="Voltar à central">
+          <span aria-hidden="true">←</span> Central
+        </button>
+      </div>
       <div class="inline-flex items-center gap-2 px-4 py-1 rounded-full border border-amber-500/40 bg-amber-500/10 text-amber-300 text-xs tracking-[0.22em] uppercase mb-4 font-mono-code">
         <span>🌙</span> Tarô de Improviso • 4 Jogadores
       </div>
@@ -470,6 +475,9 @@
           🔥 Começar Ritual (4/4 Prontos)
         </button>
       </div>
+      <button id="btn-phone-leave" class="btn-ghost w-full py-3 rounded-xl text-sm mt-4 cursor-pointer">
+        ← Sair da mesa / trocar nome
+      </button>
     </div>
 
     <!-- PHONE VIEW 3: PASSO 1 (PRESSÁGIO + PERGUNTA SECRETA) -->
@@ -520,7 +528,7 @@
         Escreva uma frase livre sobre esta carta:
       </label>
       <textarea id="input-start-text" rows="3" maxlength="110" placeholder="Ex: O olho cogumelo ficou encarando tua janta..."
-        class="w-full rounded-xl bg-[#131629] border border-amber-500/40 px-4 py-3 text-base text-[#f4ecd8] focus:outline-none focus:border-amber-300 resize-none mb-2"></textarea>
+        class="w-full rounded-xl bg-[#131729] border border-amber-500/40 px-4 py-3 text-base text-[#f4ecd8] focus:outline-none focus:border-amber-300 resize-none mb-2"></textarea>
       <p class="text-xs text-[#f4ecd8]/60 mb-4">
         Não precisa terminar a história — a Bruxa vai puxar uma Ponte depois!
       </p>
@@ -583,6 +591,9 @@
       <p id="phone-wait-sub" class="text-sm text-[#f4ecd8]/75 mt-2 max-w-xs">
         A Bruxa está preparando a mesa...
       </p>
+      <button id="btn-phone-reconnect" class="hidden btn-gold w-full py-3.5 rounded-xl text-base mt-6 cursor-pointer">
+        🔄 Reconectar
+      </button>
     </div>
 
     <!-- PHONE VIEW 7: VOTAÇÃO -->
@@ -590,12 +601,18 @@
       <div class="text-xs font-mono-code uppercase tracking-widest text-amber-300 mb-1">
         Votação Final
       </div>
-      <h2 class="font-serif-drama text-xl text-[#f4ecd8] font-bold mb-3">
+      <h2 class="font-serif-drama text-xl text-[#f4ecd8] font-bold mb-1">
         Qual foi a melhor profecia?
       </h2>
+      <p class="text-xs text-[#f4ecd8]/70 mb-3">
+        Toque numa profecia para selecionar e depois confirme seu voto.
+      </p>
       <div id="phone-vote-list" class="flex flex-col gap-3 flex-1 overflow-y-auto pb-4">
         <!-- Votos via JS -->
       </div>
+      <button id="btn-confirm-vote" disabled class="btn-gold w-full py-3.5 rounded-xl text-base cursor-pointer">
+        🗳️ Confirmar Voto
+      </button>
     </div>
 
     <!-- PHONE VIEW 8: GALERIA 9:16 -->
