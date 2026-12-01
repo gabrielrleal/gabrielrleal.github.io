@@ -191,6 +191,11 @@ export function formatBridgeWord(word) {
   return String(word || '').trim().replace(/[.…]+$/, '').trim();
 }
 
+export function formatBotStart(template, cardName) {
+  const safeCard = String(cardName || '').trim() || 'Essa carta';
+  return String(template || '').replace(/\{carta\}/g, safeCard);
+}
+
 export function buildStep2Starters(cardName) {
   const name = String(cardName || '').trim() || 'Essa carta';
   return [

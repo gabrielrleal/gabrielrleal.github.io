@@ -22,6 +22,7 @@ import {
   cleanStartText,
   cleanEndText,
   formatBridgeWord,
+  formatBotStart,
   ensureEndPunctuation
 } from './utils.js';
 import { parseClientMessage } from './protocol.js';
@@ -342,6 +343,12 @@ export const TV = {
     const btnStart = document.getElementById('btn-start-ritual');
     btnStart.textContent = `🕯️ Começar Ritual (${this.players.length}/4)`;
     btnStart.disabled = this.players.length < 4;
+    const btnFillBots = document.getElementById('btn-fill-bots');
+    if (btnFillBots) {
+      const lobbyFull = this.players.length >= 4;
+      btnFillBots.disabled = lobbyFull;
+      btnFillBots.classList.toggle('hidden', lobbyFull);
+    }
     if (this.players.length === 4 && this.phase === 'lobby') btnStart?.focus();
   },
 
@@ -507,7 +514,7 @@ export const TV = {
       if (p.isBot) {
         setTimeout(() => {
           if (this.phase !== 'step2' || p.submitted) return;
-          c.startText = BOT_STARTS[(idx + this.round) % BOT_STARTS.length];
+          c.startText = formatBotStart(BOT_STARTS[(idx + this.round) % BOT_STARTS.length], c.cardName);
           p.submitted = true;
           this.updateWritingStatusUI();
           this.checkAllSubmitted(() => this.startStep3());
@@ -526,7 +533,8 @@ export const TV = {
       this.players.forEach((p, idx) => {
         if (!p.submitted) {
           const cardIdx = (idx + 3) % 4;
-          this.cards[cardIdx].startText = randomItem(BOT_STARTS);
+          const card = this.cards[cardIdx];
+          card.startText = formatBotStart(randomItem(BOT_STARTS), card.cardName);
           p.submitted = true;
         }
       });
@@ -789,13 +797,18 @@ export const TV = {
 
     const sb = document.getElementById('tv-scoreboard');
     sb.innerHTML = '';
-    [...this.players].sort((a, b) => b.score - a.score).forEach((p, rank) => {
+    const sortedPlayers = [...this.players].sort((a, b) => b.score - a.score);
+    const topScore = sortedPlayers[0]?.score ?? 0;
+    let currentRank = 1;
+    sortedPlayers.forEach((p, idx) => {
+      if (idx > 0 && p.score < sortedPlayers[idx - 1].score) currentRank = idx + 1;
+      const isLeader = p.score === topScore;
       const card = document.createElement('div');
       card.className = `rounded-xl p-3 text-center border ${
-        rank === 0 ? 'bg-amber-500/15 border-amber-400' : 'bg-[#121629] border-amber-500/25'
+        isLeader ? 'bg-amber-500/15 border-amber-400' : 'bg-[#121629] border-amber-500/25'
       }`;
       card.innerHTML = `
-        <div class="text-xs font-mono-code text-amber-300/80">#${rank + 1}</div>
+        <div class="text-xs font-mono-code text-amber-300/80">#${currentRank}</div>
         <div class="font-serif-drama font-bold text-base truncate text-[#f4ecd8]">${escapeHtml(p.name)}</div>
         <div class="font-mono-code text-xl font-bold text-amber-300 mt-1">${p.score} pts</div>
       `;

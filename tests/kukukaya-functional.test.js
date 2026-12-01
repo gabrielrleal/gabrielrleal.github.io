@@ -169,9 +169,13 @@ test('TDD: todas as classes CSS usadas nos Passos 2 e 3 de index.html existem no
     }
   }
 
+  const escapeRegExp = str => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const missing = [...usedClasses].filter(cls => {
     const escaped = cls.replace(/([:/[\]#%.])/g, '\\$1');
-    return !combined.includes(`.${cls}`) && !combined.includes(`.${escaped}`);
+    const re = new RegExp(
+      `\\.(?:${escapeRegExp(cls)}|${escapeRegExp(escaped)})(?=$|[\\s,{:>~+.[#])`
+    );
+    return !re.test(combined);
   });
 
   assert.deepEqual(missing, []);
@@ -491,6 +495,69 @@ test('TDD funcional: simulação completa de 4 jogadores na TV (lobby até placa
     TV.round = prevState.round;
     TV.minWritingPhaseMs = prevState.minWritingPhaseMs;
     TV.autoReveal = prevState.autoReveal;
+    env.restore();
+  }
+});
+
+test('Polimento mobile e placar (#28): badge, bots oculto em 4/4, formatBotStart e empates em #1', async () => {
+  const css = fs.readFileSync(path.join(ROOT, 'games/kukukaya/kukukaya.css'), 'utf8');
+  assert.match(css, /@media\s*\(max-height:\s*600px\)[\s\S]*#btn-submit-step2[\s\S]*position:\s*static/);
+  assert.match(css, /\.anim-fade\s*\{\s*animation:\s*fadeSlideUp\s+0\.18s/);
+
+  const { formatBotStart } = await import('../games/kukukaya/js/utils.js');
+  assert.equal(
+    formatBotStart('{carta} revela um segredo', 'O Gato Místico'),
+    'O Gato Místico revela um segredo'
+  );
+
+  const env = installFakeBrowserEnv();
+  const { Phone } = await import('../games/kukukaya/js/phone-controller.js');
+  const { TV } = await import('../games/kukukaya/js/tv-host.js');
+  const prevPlayers = TV.players;
+  const prevCards = TV.cards;
+  const prevPhase = TV.phase;
+
+  try {
+    Phone.openPhoneMode('wxyz');
+    assert.equal(env.getOrCreate('phone-player-badge').textContent, 'Sala WXYZ • Pronto para entrar');
+    Phone.openPhoneMode('');
+    assert.equal(env.getOrCreate('phone-player-badge').textContent, 'Pronto para entrar');
+
+    TV.phase = 'lobby';
+    TV.players = [
+      { id: '1', name: 'Ana', isBot: false, conn: null, score: 100, question: 'Q1?' },
+      { id: '2', name: 'Beto', isBot: false, conn: null, score: 100, question: 'Q2?' },
+      { id: '3', name: 'Caio', isBot: false, conn: null, score: 0, question: 'Q3?' },
+      { id: '4', name: 'Duda', isBot: false, conn: null, score: 0, question: 'Q4?' }
+    ];
+    TV.renderLobbySlots();
+    const fillBtn = env.getOrCreate('btn-fill-bots', 'button');
+    assert.equal(fillBtn.disabled, true);
+    assert.equal(fillBtn.classList.contains('hidden'), true);
+
+    TV.cards = [
+      { idx: 0, targetIdx: 0, creatorIdx: 0, emojis: ['🐕', '🔥'], cardName: 'C1', question: 'Q1?', startAuthorIdx: 0, startText: 'S1', bridge: { id: 'e_ainda', word: 'E AINDA' }, endAuthorIdx: 1, endText: 'F1', sealId: 'lua', votes: 3 },
+      { idx: 1, targetIdx: 1, creatorIdx: 1, emojis: ['🐈', '🌊'], cardName: 'C2', question: 'Q2?', startAuthorIdx: 2, startText: 'S2', bridge: { id: 'mas', word: 'MAS' }, endAuthorIdx: 3, endText: 'F2', sealId: 'sol', votes: 0 },
+      { idx: 2, targetIdx: 2, creatorIdx: 2, emojis: ['🦉', '⚡'], cardName: 'C3', question: 'Q3?', startAuthorIdx: 2, startText: 'S3', bridge: { id: 'mas', word: 'MAS' }, endAuthorIdx: 3, endText: 'F3', sealId: 'sol', votes: 0 },
+      { idx: 3, targetIdx: 3, creatorIdx: 3, emojis: ['🐍', '🌙'], cardName: 'C4', question: 'Q4?', startAuthorIdx: 2, startText: 'S4', bridge: { id: 'mas', word: 'MAS' }, endAuthorIdx: 3, endText: 'F4', sealId: 'sol', votes: 0 }
+    ];
+    TV.players.forEach(p => { p.score = 100; });
+    TV.players[2].score = 0;
+    TV.players[3].score = 0;
+    TV.finishVoting();
+
+    const sb = env.getOrCreate('tv-scoreboard');
+    assert.equal(sb.children.length, 4);
+    assert.ok(sb.children[0].className.includes('bg-amber-500/15'));
+    assert.ok(sb.children[1].className.includes('bg-amber-500/15'));
+    assert.match(sb.children[0].innerHTML, /#1/);
+    assert.match(sb.children[1].innerHTML, /#1/);
+    assert.ok(!sb.children[2].className.includes('bg-amber-500/15'));
+    assert.match(sb.children[2].innerHTML, /#3/);
+  } finally {
+    TV.players = prevPlayers;
+    TV.cards = prevCards;
+    TV.phase = prevPhase;
     env.restore();
   }
 });

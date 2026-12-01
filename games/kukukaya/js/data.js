@@ -246,10 +246,10 @@ export const BOT_CARD_NAMES = [
   'O Galo da Meia-Noite', 'A Vela do Bode', 'A Coroa de Pimenta', 'O Tambor Fantasma'
 ];
 export const BOT_STARTS = [
-  'Essa carta anuncia uma reviravolta inesperada no teu mês',
-  'Essa carta traz um sinal claro bem na hora do boleto',
+  '{carta} anuncia uma reviravolta inesperada no teu mês',
+  '{carta} traz um sinal claro bem na hora do boleto',
   'Você vai receber uma mensagem suspeita ainda esta semana',
-  'Essa carta revela uma fofoca pesada circulando sobre você',
+  '{carta} revela uma fofoca pesada circulando sobre você',
   'Você vai tropeçar numa sorte absurda no meio da rua',
   'O destino traz uma surpresa bizarra para o teu fim de semana'
 ];

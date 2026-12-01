@@ -36,9 +36,14 @@ export const Phone = {
       const saved = localStorage.getItem('kukukaya_name');
                if (saved) nameInput.value = saved;
     } catch (e) {}
+    const badge = document.getElementById('phone-player-badge');
     if (prefillRoom) {
-      codeInput.value = prefillRoom.trim().toUpperCase().slice(0, 4);
+      const normalized = prefillRoom.trim().toUpperCase().slice(0, 4);
+      codeInput.value = normalized;
+      if (badge) badge.textContent = normalized ? `Sala ${normalized} • Pronto para entrar` : 'Pronto para entrar';
       setTimeout(() => nameInput.focus(), 120);
+    } else if (badge) {
+      badge.textContent = 'Pronto para entrar';
     }
   },
 
@@ -165,6 +170,8 @@ export const Phone = {
     this.playerName = name;
     try { localStorage.setItem('kukukaya_name', name); } catch (e) {}
 
+    const badge = document.getElementById('phone-player-badge');
+    if (badge) badge.textContent = `Conectando à sala ${code}...`;
     const btn = document.getElementById('btn-join-room');
     btn.disabled = true;
     btn.textContent = 'Conectando à Bruxa...';
@@ -179,6 +186,7 @@ export const Phone = {
           this.handleHostDisconnect();
         } else {
           showToast(peerErrorMessage(err?.type));
+          if (badge) badge.textContent = `Sala ${code} • Pronto para entrar`;
           btn.disabled = false;
           btn.textContent = '🔮 Entrar no Ritual';
         }
@@ -189,6 +197,7 @@ export const Phone = {
         this.handleHostDisconnect();
       } else {
         showToast(peerErrorMessage(err?.type));
+        if (badge) badge.textContent = `Sala ${code} • Pronto para entrar`;
         btn.disabled = false;
         btn.textContent = '🔮 Entrar no Ritual';
       }
@@ -214,7 +223,7 @@ export const Phone = {
     const btn = document.getElementById('btn-join-room');
     btn.disabled = false;
     btn.textContent = '🔮 Entrar no Ritual';
-    document.getElementById('phone-player-badge').textContent = 'Conectando...';
+    document.getElementById('phone-player-badge').textContent = 'Pronto para entrar';
     document.getElementById('phone-host-start-wrap').classList.add('hidden');
     document.getElementById('btn-phone-reconnect').classList.add('hidden');
     this.showView('phone-view-join');
@@ -241,6 +250,10 @@ export const Phone = {
     if (!msg) return;
     if (msg.type === 'error') {
       showToast(msg.message);
+      if (this.playerIdx < 0) {
+        const badge = document.getElementById('phone-player-badge');
+        if (badge) badge.textContent = this.roomCode ? `Sala ${this.roomCode} • Pronto para entrar` : 'Pronto para entrar';
+      }
       const btn = document.getElementById('btn-join-room');
       btn.disabled = false;
       btn.textContent = '🔮 Entrar no Ritual';
