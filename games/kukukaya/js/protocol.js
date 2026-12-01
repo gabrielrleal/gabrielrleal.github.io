@@ -111,10 +111,19 @@ export function parseHostMessage(raw) {
       if (typeof raw.timeLeft !== 'number' || !Number.isFinite(raw.timeLeft) || raw.timeLeft < 0) return null;
       return { type: 'timer_sync', timeLeft: Math.floor(raw.timeLeft) };
 
-    case 'phase_step1':
+    case 'phase_step1': {
       if (!Array.isArray(raw.emojis) || raw.emojis.length < 2) return null;
       if (typeof raw.timeLeft !== 'number' || !Number.isFinite(raw.timeLeft)) return null;
-      return { type: 'phase_step1', emojis: raw.emojis.slice(0, 2), timeLeft: Math.max(0, Math.floor(raw.timeLeft)) };
+      const out = {
+        type: 'phase_step1',
+        emojis: raw.emojis.slice(0, 2),
+        timeLeft: Math.max(0, Math.floor(raw.timeLeft))
+      };
+      if (typeof raw.packId === 'string' && raw.packId.trim()) {
+        out.packId = sanitizeText(raw.packId, 24);
+      }
+      return out;
+    }
 
     case 'phase_step2':
       if (!Array.isArray(raw.emojis) || raw.emojis.length < 2) return null;

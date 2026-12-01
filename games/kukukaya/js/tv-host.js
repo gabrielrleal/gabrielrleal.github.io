@@ -2,6 +2,7 @@ import {
   WITCH_CARDS,
   DESTINY_SEALS,
   SECRET_QUESTIONS,
+  QUESTION_PACKS,
   BOT_NAMES,
   BOT_CARD_NAMES,
   BOT_STARTS,
@@ -24,6 +25,8 @@ import {
   formatBridgeWord,
   formatBotStart,
   buildRoundDeck,
+  getQuestionsForPack,
+  assignScoreboardTitles,
   ensureEndPunctuation
 } from './utils.js';
 import { parseClientMessage, MIN_PLAYERS, MAX_PLAYERS } from './protocol.js';
@@ -34,6 +37,7 @@ export const TV = {
   peer: null,
   roomCode: '',
   round: 1,
+  selectedPackId: 'classico',
   phase: 'lobby',
   phaseStartedAt: 0,
   transitionPending: false,
@@ -255,8 +259,9 @@ export const TV = {
     if (msg.type === 'submit_step1' && this.phase === 'step1') {
       const p = this.players[senderIdx];
       if (senderIdx < 0 || !p || p.submitted) return;
+      const packQuestions = getQuestionsForPack(this.selectedPackId, QUESTION_PACKS);
       this.cards[senderIdx].cardName = (msg.cardName || '').trim() || randomItem(BOT_CARD_NAMES);
-      p.question = (msg.question || '').trim() || randomItem(SECRET_QUESTIONS);
+      p.question = (msg.question || '').trim() || randomItem(packQuestions.length ? packQuestions : SECRET_QUESTIONS);
       p.submitted = true;
       SoundFX.playCardFlip();
       this.updateWritingStatusUI();
@@ -357,7 +362,7 @@ export const TV = {
     if (!p || p.isBot) return;
     if (this.phase === 'lobby') this.notifyLobbyReady(true);
     else if (this.phase === 'step1' && !p.submitted)
-      this.sendToPlayer(p, { type: 'phase_step1', emojis: this.cards[idx].emojis, timeLeft: this.timeLeft });
+      this.sendToPlayer(p, { type: 'phase_step1', emojis: this.cards[idx].emojis, packId: this.selectedPackId, timeLeft: this.timeLeft });
     else if (this.phase === 'step2' && !p.submitted) {
       const c = this.cards.find(card => card.startAuthorIdx === idx);
       if (c) this.sendToPlayer(p, { type: 'phase_step2', emojis: c.emojis, cardName: c.cardName, timeLeft: this.timeLeft });
@@ -377,6 +382,19 @@ export const TV = {
       this.sendToPlayer(p, { type: 'phase_vote', readings: this.getReadingsPayload(), myIdx: idx });
     else if (this.phase === 'results')
       this.sendToPlayer(p, { type: 'phase_gallery', readings: this.getReadingsPayload(), canStartNewRound: idx === 0 });
+  },
+
+  selectQuestionPack(packId) {
+    const valid = QUESTION_PACKS.some(pk => pk.id === packId);
+    this.selectedPackId = valid ? packId : 'classico';
+    if (typeof document.querySelectorAll === 'function') {
+      document.querySelectorAll('.pack-chip').forEach(btn => {
+        const active = btn.dataset?.pack === this.selectedPackId;
+        btn.classList?.toggle('is-selected', active);
+        btn.setAttribute?.('aria-pressed', active ? 'true' : 'false');
+      });
+    }
+    return this.selectedPackId;
   },
 
   fillWithBots() {
@@ -523,12 +541,13 @@ export const TV = {
       'No celular: batize sua carta de tarô e faça sua Pergunta Secreta à Bruxa.';
     this.updateWritingStatusUI();
 
+    const packQuestions = getQuestionsForPack(this.selectedPackId, QUESTION_PACKS);
     this.players.forEach((p, idx) => {
       if (p.isBot) {
         setTimeout(() => {
           if (this.phase !== 'step1' || p.submitted) return;
           this.cards[idx].cardName = BOT_CARD_NAMES[(idx + this.round * 2) % BOT_CARD_NAMES.length];
-          p.question = randomItem(SECRET_QUESTIONS);
+          p.question = randomItem(packQuestions);
           p.submitted = true;
           this.updateWritingStatusUI();
           this.checkAllSubmitted(() => this.startStep2());
@@ -537,6 +556,7 @@ export const TV = {
         this.sendToPlayer(p, {
           type: 'phase_step1',
           emojis: this.cards[idx].emojis,
+          packId: this.selectedPackId,
           timeLeft: STEP_DURATION
         });
       }
@@ -546,7 +566,7 @@ export const TV = {
       this.players.forEach((p, idx) => {
         if (!p.submitted) {
           this.cards[idx].cardName = randomItem(BOT_CARD_NAMES);
-          p.question = randomItem(SECRET_QUESTIONS);
+          p.question = randomItem(packQuestions);
           p.submitted = true;
         }
       });
@@ -1016,12 +1036,14 @@ export const TV = {
 
     const sb = document.getElementById('tv-scoreboard');
     sb.innerHTML = '';
+    const scoreboardTitles = assignScoreboardTitles(this.players, this.cards);
     const sortedPlayers = [...this.players].sort((a, b) => b.score - a.score);
     const topScore = sortedPlayers[0]?.score ?? 0;
     let currentRank = 1;
     sortedPlayers.forEach((p, idx) => {
       if (idx > 0 && p.score < sortedPlayers[idx - 1].score) currentRank = idx + 1;
       const isLeader = p.score === topScore;
+      const comicTitle = scoreboardTitles[this.players.indexOf(p)] || '🕯️ Oráculo';
       const card = document.createElement('div');
       card.className = `rounded-xl p-3 text-center border ${
         isLeader ? 'bg-amber-500/15 border-amber-400' : 'bg-[#121629] border-amber-500/25'
@@ -1030,6 +1052,7 @@ export const TV = {
         <div class="text-xs font-mono-code text-amber-300/80">#${currentRank}</div>
         <div class="font-serif-drama font-bold text-base truncate text-[#f4ecd8]">${escapeHtml(p.name)}</div>
         <div class="font-mono-code text-xl font-bold text-amber-300 mt-1">${p.score} pts</div>
+        <div class="text-[11px] font-mono-code text-emerald-300 mt-1 truncate">${escapeHtml(comicTitle)}</div>
       `;
       sb.appendChild(card);
     });

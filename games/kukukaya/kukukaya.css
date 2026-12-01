@@ -732,4 +732,23 @@ textarea:focus-visible,
   transform: scaleX(1);
 }
 
+.pack-chip {
+  min-height: 44px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(212, 175, 55, 0.35);
+  background: rgba(19, 23, 41, 0.85);
+  color: rgba(244, 236, 216, 0.85);
+  font-family: 'Space Mono', monospace;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+.pack-chip.is-selected {
+  background: rgba(212, 175, 55, 0.22);
+  border-color: var(--gold);
+  color: #fde68a;
+}
+
 .hidden { display: none !important; }

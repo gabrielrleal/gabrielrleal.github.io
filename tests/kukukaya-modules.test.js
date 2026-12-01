@@ -421,3 +421,39 @@ test('story-card.js (#30): renderização 9:16 com banner vencedor, destaque dou
     globalThis.document = prevDoc;
   }
 });
+
+test('QUESTION_PACKS e títulos do placar (#33)', async () => {
+  const { QUESTION_PACKS, SECRET_QUESTIONS } = await import('../games/kukukaya/js/data.js');
+  const { getQuestionsForPack, assignScoreboardTitles } = await import('../games/kukukaya/js/utils.js');
+
+  assert.equal(QUESTION_PACKS.length, 4);
+  const ids = QUESTION_PACKS.map(p => p.id);
+  assert.deepEqual(ids, ['classico', 'role', 'firma', 'amor']);
+  assert.equal(SECRET_QUESTIONS, QUESTION_PACKS[0].questions);
+
+  for (const pack of QUESTION_PACKS) {
+    assert.ok(pack.label && pack.icon);
+    assert.ok(Array.isArray(pack.questions) && pack.questions.length >= 8);
+    pack.questions.forEach(q => assert.ok(typeof q === 'string' && q.trim().length > 5));
+  }
+
+  assert.deepEqual(getQuestionsForPack('firma', QUESTION_PACKS), QUESTION_PACKS[2].questions);
+  assert.deepEqual(getQuestionsForPack('inexistente', QUESTION_PACKS), QUESTION_PACKS[0].questions);
+
+  const players = [
+    { name: 'Ana', score: 200 },
+    { name: 'Beto', score: 100 },
+    { name: 'Caio', score: 0 },
+    { name: 'Duda', score: 0 }
+  ];
+  const cards = [
+    { creatorIdx: 2, startAuthorIdx: 3, endAuthorIdx: 0, votes: 3 },
+    { creatorIdx: 1, startAuthorIdx: 0, endAuthorIdx: 1, votes: 1 }
+  ];
+  const titles = assignScoreboardTitles(players, cards);
+  assert.equal(titles.length, 4);
+  assert.equal(titles[0], '👑 Oráculo Supremo');
+  assert.equal(titles[3], '🃏 Profeta do Caos');
+  assert.equal(titles[2], '🔮 Forjador da Carta');
+  assert.ok(titles[1].length > 3);
+});

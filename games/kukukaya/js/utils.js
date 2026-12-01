@@ -216,6 +216,46 @@ export function buildRoundDeck(playerCount, witchCards, destinySeals, drawEmojis
   }));
 }
 
+export function getQuestionsForPack(packId, packs = []) {
+  const found = packs.find(p => p.id === packId);
+  if (found && Array.isArray(found.questions) && found.questions.length) {
+    return found.questions;
+  }
+  return packs[0]?.questions || [];
+}
+
+export function assignScoreboardTitles(players = [], cards = []) {
+  const topScore = Math.max(0, ...players.map(p => Number(p.score) || 0));
+  const sortedCards = [...cards].sort((a, b) => (b.votes || 0) - (a.votes || 0));
+  const topCard = sortedCards[0] || null;
+  const fallbackPool = [
+    '🧿 Vidente de Boteco',
+    '🕯️ Aprendiz do Tarô',
+    '⚡ Oráculo Surpresa',
+    '🐍 Conselheiro Oculto',
+    '🔥 Chama do Grupo',
+    '🎭 Alma do Ritual',
+    '🌙 Guardião Astral',
+    '🃏 Místico Audacioso'
+  ];
+
+  return players.map((p, idx) => {
+    if ((Number(p.score) || 0) === topScore && topScore > 0) {
+      return '👑 Oráculo Supremo';
+    }
+    if (topCard && topCard.endAuthorIdx === idx) {
+      return '✍️ Mão do Destino';
+    }
+    if (topCard && topCard.startAuthorIdx === idx) {
+      return '🃏 Profeta do Caos';
+    }
+    if (topCard && topCard.creatorIdx === idx) {
+      return '🔮 Forjador da Carta';
+    }
+    return fallbackPool[idx % fallbackPool.length];
+  });
+}
+
 export function buildStep2Starters(cardName) {
   const name = String(cardName || '').trim() || 'Essa carta';
   return [

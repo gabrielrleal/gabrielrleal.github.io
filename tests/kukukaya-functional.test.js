@@ -881,3 +881,58 @@ test('Modo Show Automático na revelação e controles exclusivos do líder (#34
     env.restore();
   }
 });
+
+test('Pacote temático selecionado no lobby e títulos cômicos no placar (#33)', async () => {
+  const env = installFakeBrowserEnv();
+  const { TV } = await import('../games/kukukaya/js/tv-host.js');
+  const { Phone } = await import('../games/kukukaya/js/phone-controller.js');
+  const prevState = {
+    phase: TV.phase,
+    players: TV.players,
+    cards: TV.cards,
+    selectedPackId: TV.selectedPackId,
+    packIdPhone: Phone.currentPackId
+  };
+
+  try {
+    const sent0 = [];
+    const conn0 = { peer: 'p0', open: true, send: p => sent0.push(p) };
+    TV.phaseController = null;
+    TV.phase = 'lobby';
+    TV.players = [
+      { id: 'p0', name: 'Ana', conn: conn0, isBot: false, score: 100, question: '', submitted: false },
+      { id: 'b1', name: 'Bot 1', conn: null, isBot: true, score: 0, question: '', submitted: false },
+      { id: 'b2', name: 'Bot 2', conn: null, isBot: true, score: 0, question: '', submitted: false }
+    ];
+
+    assert.equal(TV.selectQuestionPack('firma'), 'firma');
+    TV.startRound();
+    const step1Msg = sent0.find(m => m.type === 'phase_step1');
+    assert.equal(step1Msg.packId, 'firma');
+
+    Phone.handleHostMessage(step1Msg);
+    assert.equal(Phone.currentPackId, 'firma');
+
+    TV.cards.forEach((c, i) => {
+      c.cardName = `C${i}`;
+      c.startText = `S${i}`;
+      c.endText = `F${i}.`;
+      c.votes = i === 0 ? 2 : 0;
+    });
+    TV.players.forEach((p, i) => {
+      p.question = `Q${i}?`;
+    });
+    TV.finishVoting();
+    const sb = env.getOrCreate('tv-scoreboard');
+    assert.match(sb.innerHTML || sb.children.map(c => c.innerHTML).join(' '), /Oráculo Supremo|Profeta|Forjador|Mão do Destino/);
+  } finally {
+    clearInterval(TV.timer);
+    clearTimeout(TV.autoRevealTimer);
+    TV.phase = prevState.phase;
+    TV.players = prevState.players;
+    TV.cards = prevState.cards;
+    TV.selectedPackId = prevState.selectedPackId;
+    Phone.currentPackId = prevState.packIdPhone;
+    env.restore();
+  }
+});
