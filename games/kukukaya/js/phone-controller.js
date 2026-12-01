@@ -269,12 +269,26 @@ export const Phone = {
       this.showView('phone-view-lobby');
     }
     if (msg.type === 'lobby_update') {
-      document.getElementById('phone-lobby-msg').textContent = msg.count < 4
-        ? `${msg.count} de 4 jogadores conectados. Aguardando o círculo fechar...`
-        : 'Os 4 jogadores estão na mesa! O ritual já pode começar.';
+      const count = msg.count;
+      document.getElementById('phone-lobby-msg').textContent = count < 3
+        ? `${count} conectado(s) • mínimo 3 para iniciar (até 8 jogadores).`
+        : `${count} jogador(es) na mesa! O ritual já pode começar.`;
+      const playersList = document.getElementById('phone-lobby-players');
+      if (playersList && Array.isArray(msg.players)) {
+        playersList.innerHTML = '';
+        msg.players.forEach((pName, i) => {
+          const li = document.createElement('li');
+          li.className = 'px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-400/35 font-mono-code text-[11px]';
+          li.textContent = i === 0 ? `👑 ${pName}` : pName;
+          playersList.appendChild(li);
+        });
+      }
+      const botHint = document.getElementById('phone-lobby-bot-hint');
+      if (botHint) botHint.classList.toggle('hidden', count !== 2);
       const wrap = document.getElementById('phone-host-start-wrap');
-      if (msg.canStart) wrap.classList.remove('hidden');
-      else wrap.classList.add('hidden');
+      if (wrap) wrap.classList.toggle('hidden', !msg.canStart);
+      const startBtn = document.getElementById('btn-phone-start-ritual');
+      if (startBtn) startBtn.textContent = `🔥 Começar Ritual (${count} na Mesa)`;
     }
     if (msg.type === 'timer_sync') {
       document.getElementById('phone-timer-pill').classList.remove('hidden');

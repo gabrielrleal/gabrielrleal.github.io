@@ -1,3 +1,6 @@
+export const MIN_PLAYERS = 3;
+export const MAX_PLAYERS = 8;
+
 export const LIMITS = Object.freeze({
   name: 16,
   cardName: 40,
@@ -51,7 +54,7 @@ export function parseClientMessage(raw, validSealIds = []) {
     }
 
     case 'submit_vote': {
-      if (!Number.isInteger(raw.cardIdx) || raw.cardIdx < 0 || raw.cardIdx > 3) return null;
+      if (!Number.isInteger(raw.cardIdx) || raw.cardIdx < 0 || raw.cardIdx >= MAX_PLAYERS) return null;
       return { type: 'submit_vote', cardIdx: raw.cardIdx };
     }
 
@@ -72,7 +75,7 @@ export function parseHostMessage(raw) {
       return { type: 'error', message: sanitizeText(raw.message, 160) || 'Erro de conexão.' };
 
     case 'joined':
-      if (!Number.isInteger(raw.playerIdx) || raw.playerIdx < 0 || raw.playerIdx > 3) return null;
+      if (!Number.isInteger(raw.playerIdx) || raw.playerIdx < 0 || raw.playerIdx >= MAX_PLAYERS) return null;
       return {
         type: 'joined',
         playerIdx: raw.playerIdx,
@@ -81,9 +84,16 @@ export function parseHostMessage(raw) {
         roomCode: sanitizeText(raw.roomCode, 8)
       };
 
-    case 'lobby_update':
-      if (!Number.isInteger(raw.count) || raw.count < 0 || raw.count > 4) return null;
-      return { type: 'lobby_update', count: raw.count, canStart: Boolean(raw.canStart) };
+    case 'lobby_update': {
+      if (!Number.isInteger(raw.count) || raw.count < 0 || raw.count > MAX_PLAYERS) return null;
+      const out = { type: 'lobby_update', count: raw.count, canStart: Boolean(raw.canStart) };
+      if (Array.isArray(raw.players)) {
+        out.players = raw.players
+          .slice(0, MAX_PLAYERS)
+          .map(name => sanitizeText(name, LIMITS.name) || 'Viajante');
+      }
+      return out;
+    }
 
     case 'timer_sync':
       if (typeof raw.timeLeft !== 'number' || !Number.isFinite(raw.timeLeft) || raw.timeLeft < 0) return null;

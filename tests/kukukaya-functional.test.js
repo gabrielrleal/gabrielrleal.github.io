@@ -408,14 +408,10 @@ test('TDD funcional: simulação completa de 4 jogadores na TV (lobby até placa
     });
     assert.equal(TV.players.length, 4);
 
-    // Rejeita nome duplicado ativo e 5º jogador
+    // Rejeita nome duplicado ativo
     const dupConn = makeConn('p-dup');
     TV.handlePlayerMessage(dupConn, { type: 'join', name: 'ana' });
     assert.equal(dupConn.sentMessages[0].type, 'error');
-
-    const fifthConn = makeConn('p-5');
-    TV.handlePlayerMessage(fifthConn, { type: 'join', name: 'Eva' });
-    assert.equal(fifthConn.sentMessages[0].type, 'error');
 
     // Inicia rodada
     TV.startRound();
@@ -600,6 +596,127 @@ test('Polimento mobile e placar (#28): badge, bots oculto em 4/4, formatBotStart
     TV.players = prevPlayers;
     TV.cards = prevCards;
     TV.phase = prevPhase;
+    env.restore();
+  }
+});
+
+test('Mesas dinâmicas de 3 a 8 jogadores e lista de conectados no celular (#32)', async () => {
+  const env = installFakeBrowserEnv();
+  const { Phone } = await import('../games/kukukaya/js/phone-controller.js');
+  const { TV } = await import('../games/kukukaya/js/tv-host.js');
+  const { Typewriter, buildRoundDeck } = await import('../games/kukukaya/js/utils.js');
+  const { WITCH_CARDS, DESTINY_SEALS } = await import('../games/kukukaya/js/data.js');
+
+  const prevState = {
+    phase: TV.phase,
+    players: TV.players,
+    cards: TV.cards,
+    round: TV.round,
+    minWritingPhaseMs: TV.minWritingPhaseMs,
+    autoReveal: TV.autoReveal
+  };
+
+  try {
+    // Valida anel para N = 3, 4, 5, 8 (sem sobreposição de alvo e autores e com deck de 8 válido)
+    for (const n of [3, 4, 5, 8]) {
+      const deck = buildRoundDeck(n, WITCH_CARDS, DESTINY_SEALS);
+      assert.equal(deck.length, n);
+      deck.forEach((c, i) => {
+        assert.ok(c.bridge && c.bridge.id);
+        assert.ok(c.sealId);
+        assert.notEqual(c.startAuthorIdx, c.targetIdx);
+        assert.notEqual(c.endAuthorIdx, c.targetIdx);
+        assert.equal(c.targetIdx, n === 3 ? i : (i + 3) % n);
+      });
+    }
+
+    // Lobby no celular exibe lista de nomes e dica de 1 Bot quando houver 2 humanos
+    Phone.handleHostMessage({ type: 'lobby_update', count: 2, canStart: false, players: ['Ana', 'Beto'] });
+    const listEl = env.getOrCreate('phone-lobby-players');
+    assert.equal(listEl.children.length, 2);
+    assert.equal(listEl.children[0].textContent, '👑 Ana');
+    assert.equal(listEl.children[1].textContent, 'Beto');
+    assert.equal(env.getOrCreate('phone-lobby-bot-hint').classList.contains('hidden'), false);
+
+    Phone.handleHostMessage({ type: 'lobby_update', count: 3, canStart: true, players: ['Ana', 'Beto', 'Caio'] });
+    assert.equal(env.getOrCreate('phone-lobby-bot-hint').classList.contains('hidden'), true);
+    assert.equal(env.getOrCreate('phone-host-start-wrap').classList.contains('hidden'), false);
+
+    // Simulação completa ponta a ponta com N = 3 e N = 8 jogadores (e rejeição do 9º)
+    for (const n of [3, 5, 8]) {
+      TV.minWritingPhaseMs = 0;
+      TV.autoReveal = false;
+      TV.players = [];
+      TV.cards = [];
+      TV.round = 1;
+      TV.phase = 'lobby';
+      TV.phaseController = null;
+
+      const conns = Array.from({ length: n }, (_, i) => ({
+        peer: `peer-${n}-${i}`,
+        open: true,
+        sentMessages: [],
+        send(payload) { this.sentMessages.push(payload); }
+      }));
+      conns.forEach((conn, i) => TV.handlePlayerMessage(conn, { type: 'join', name: `Jog${i + 1}` }));
+      assert.equal(TV.players.length, n);
+
+      if (n === 8) {
+        const extra = { peer: 'peer-9', open: true, sentMessages: [], send(p) { this.sentMessages.push(p); } };
+        TV.handlePlayerMessage(extra, { type: 'join', name: 'Nono' });
+        assert.equal(TV.players.length, 8);
+        assert.equal(extra.sentMessages[0].type, 'error');
+      }
+
+      TV.startRound();
+      assert.equal(TV.cards.length, n);
+
+      conns.forEach((conn, idx) => {
+        TV.handlePlayerMessage(conn, { type: 'submit_step1', cardName: `Carta ${idx}`, question: `Q${idx}?` });
+      });
+      await new Promise(r => setTimeout(r, 650));
+      assert.equal(TV.phase, 'step2');
+
+      conns.forEach((conn, idx) => {
+        TV.handlePlayerMessage(conn, { type: 'submit_step2', startText: `Início ${idx} fica estranho` });
+      });
+      await new Promise(r => setTimeout(r, 650));
+      assert.equal(TV.phase, 'step3');
+
+      conns.forEach((conn, idx) => {
+        TV.handlePlayerMessage(conn, { type: 'submit_step3', endText: `desfecho ${idx}.`, sealId: 'lua' });
+      });
+      await new Promise(r => setTimeout(r, 650));
+      assert.equal(TV.phase, 'reveal');
+
+      for (let card = 0; card < n; card++) {
+        TV.advanceReveal();
+        TV.advanceReveal();
+        TV.advanceReveal();
+        Typewriter.stopAndFlush();
+        TV.advanceReveal();
+      }
+      assert.equal(TV.phase, 'voting');
+
+      conns.forEach((conn, idx) => {
+        const validCard = TV.cards.find(c => c.endAuthorIdx !== idx);
+        TV.handlePlayerMessage(conn, { type: 'submit_vote', cardIdx: validCard.idx });
+      });
+      await new Promise(r => setTimeout(r, 650));
+      assert.equal(TV.phase, 'results');
+      assert.equal(env.getOrCreate('tv-scoreboard').children.length, n);
+      assert.equal(env.getOrCreate('tv-gallery').children.length, n);
+    }
+  } finally {
+    clearInterval(TV.timer);
+    clearTimeout(TV.autoRevealTimer);
+    Typewriter.stopAndFlush();
+    TV.phase = prevState.phase;
+    TV.players = prevState.players;
+    TV.cards = prevState.cards;
+    TV.round = prevState.round;
+    TV.minWritingPhaseMs = prevState.minWritingPhaseMs;
+    TV.autoReveal = prevState.autoReveal;
     env.restore();
   }
 });

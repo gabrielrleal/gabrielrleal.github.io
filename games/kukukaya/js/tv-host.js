@@ -23,9 +23,10 @@ import {
   cleanEndText,
   formatBridgeWord,
   formatBotStart,
+  buildRoundDeck,
   ensureEndPunctuation
 } from './utils.js';
-import { parseClientMessage } from './protocol.js';
+import { parseClientMessage, MIN_PLAYERS, MAX_PLAYERS } from './protocol.js';
 
 const VALID_SEAL_IDS = DESTINY_SEALS.map(s => s.id);
 
@@ -204,8 +205,8 @@ export const TV = {
         return;
       }
 
-      if (this.players.length >= 4) {
-        conn.send({ type: 'error', message: 'A mesa já está cheia (4 jogadores).' });
+      if (this.players.length >= MAX_PLAYERS) {
+        conn.send({ type: 'error', message: `A mesa já está cheia (${MAX_PLAYERS} jogadores).` });
         return;
       }
 
@@ -235,7 +236,7 @@ export const TV = {
     }
 
     if (msg.type === 'host_start_from_phone') {
-      if (senderIdx === 0 && this.players.length === 4 && this.phase === 'lobby') {
+      if (senderIdx === 0 && this.players.length >= MIN_PLAYERS && this.phase === 'lobby') {
         this.startRound();
       }
     }
@@ -253,9 +254,10 @@ export const TV = {
 
     if (msg.type === 'submit_step2' && this.phase === 'step2') {
       const p = this.players[senderIdx];
-      if (senderIdx < 0 || !p || p.submitted) return;
-      const cardIdx = (senderIdx + 3) % 4;
-      this.cards[cardIdx].startText = cleanStartText(msg.startText) || randomItem(BOT_STARTS);
+      const cardIdx = this.cards.findIndex(c => c.startAuthorIdx === senderIdx);
+      if (senderIdx < 0 || !p || p.submitted || cardIdx < 0) return;
+      const card = this.cards[cardIdx];
+      card.startText = cleanStartText(msg.startText) || formatBotStart(randomItem(BOT_STARTS), card.cardName);
       p.submitted = true;
       SoundFX.playCardFlip();
       this.updateWritingStatusUI();
@@ -264,8 +266,8 @@ export const TV = {
 
     if (msg.type === 'submit_step3' && this.phase === 'step3') {
       const p = this.players[senderIdx];
-      if (senderIdx < 0 || !p || p.submitted) return;
-      const cardIdx = (senderIdx + 2) % 4;
+      const cardIdx = this.cards.findIndex(c => c.endAuthorIdx === senderIdx);
+      if (senderIdx < 0 || !p || p.submitted || cardIdx < 0) return;
       this.cards[cardIdx].endText = cleanEndText(msg.endText, this.cards[cardIdx].bridge.word) || randomItem(BOT_ENDS);
       if (msg.sealId && DESTINY_SEALS.some(s => s.id === msg.sealId)) {
         this.cards[cardIdx].sealId = msg.sealId;
@@ -298,11 +300,11 @@ export const TV = {
     else if (this.phase === 'step1' && !p.submitted)
       this.sendToPlayer(p, { type: 'phase_step1', emojis: this.cards[idx].emojis, timeLeft: this.timeLeft });
     else if (this.phase === 'step2' && !p.submitted) {
-      const c = this.cards[(idx + 3) % 4];
-      this.sendToPlayer(p, { type: 'phase_step2', emojis: c.emojis, cardName: c.cardName, timeLeft: this.timeLeft });
+      const c = this.cards.find(card => card.startAuthorIdx === idx);
+      if (c) this.sendToPlayer(p, { type: 'phase_step2', emojis: c.emojis, cardName: c.cardName, timeLeft: this.timeLeft });
     } else if (this.phase === 'step3' && !p.submitted) {
-      const c = this.cards[(idx + 2) % 4];
-      this.sendToPlayer(p, { type: 'phase_step3', emojis: c.emojis, cardName: c.cardName, startText: c.startText, bridgeId: c.bridge.id, timeLeft: this.timeLeft });
+      const c = this.cards.find(card => card.endAuthorIdx === idx);
+      if (c) this.sendToPlayer(p, { type: 'phase_step3', emojis: c.emojis, cardName: c.cardName, startText: c.startText, bridgeId: c.bridge.id, timeLeft: this.timeLeft });
     } else if (this.phase === 'reveal')
       this.sendToPlayer(p, { type: 'phase_wait', title: 'Olhe para a TV!', sub: 'A Bruxa está virando as cartas!' });
     else if (this.phase === 'voting' && !p.submitted)
@@ -314,7 +316,7 @@ export const TV = {
   fillWithBots() {
     SoundFX.init();
     let botIdx = 0;
-    while (this.players.length < 4) {
+    while (this.players.length < MIN_PLAYERS) {
       const name = BOT_NAMES[botIdx % BOT_NAMES.length];
       botIdx++;
       if (this.players.some(p => p.name.startsWith(name))) continue;
@@ -322,13 +324,14 @@ export const TV = {
     }
     this.renderLobbySlots();
     this.notifyLobbyReady();
-    showToast('Círculo completo com Bots! Pronto para iniciar o ritual.');
+    showToast(`Círculo pronto com ${this.players.length} participantes! Hora do ritual.`);
   },
 
   renderLobbySlots() {
     const container = document.getElementById('tv-lobby-slots');
     container.innerHTML = '';
-    for (let i = 0; i < 4; i++) {
+    const slotCount = Math.min(MAX_PLAYERS, Math.max(4, this.players.length + (this.players.length < MAX_PLAYERS ? 1 : 0)));
+    for (let i = 0; i < slotCount; i++) {
       const p = this.players[i];
       const div = document.createElement('div');
       if (p) {
@@ -340,26 +343,34 @@ export const TV = {
       }
       container.appendChild(div);
     }
+    const count = this.players.length;
     const btnStart = document.getElementById('btn-start-ritual');
-    btnStart.textContent = `🕯️ Começar Ritual (${this.players.length}/4)`;
-    btnStart.disabled = this.players.length < 4;
+    btnStart.textContent = count < MIN_PLAYERS
+      ? `🕯️ Começar Ritual (${count}/${MIN_PLAYERS} mín.)`
+      : `🕯️ Começar Ritual (${count}/${MAX_PLAYERS})`;
+    btnStart.disabled = count < MIN_PLAYERS;
     const btnFillBots = document.getElementById('btn-fill-bots');
     if (btnFillBots) {
-      const lobbyFull = this.players.length >= 4;
-      btnFillBots.disabled = lobbyFull;
-      btnFillBots.classList.toggle('hidden', lobbyFull);
+      const hideBots = count >= MIN_PLAYERS;
+      btnFillBots.disabled = hideBots;
+      btnFillBots.classList.toggle('hidden', hideBots);
+      btnFillBots.textContent = count === 2
+        ? '🤖 Adicionar 1 Bot (Fechar Mesa de 3)'
+        : '🤖 Completar com Bots (Mín. 3)';
     }
-    if (this.players.length === 4 && this.phase === 'lobby') btnStart?.focus();
+    if (count === MIN_PLAYERS && this.phase === 'lobby') btnStart?.focus();
   },
 
   notifyLobbyReady(force = false) {
     const count = this.players.length;
+    const playerNames = this.players.map(pl => pl.name);
+    const namesKey = playerNames.join('|');
     this.players.forEach((p, idx) => {
-      const canStart = idx === 0 && count === 4;
-      const stateKey = `${count}:${canStart}`;
+      const canStart = idx === 0 && count >= MIN_PLAYERS;
+      const stateKey = `${count}:${canStart}:${namesKey}`;
       if (!force && p._lastLobbyKey === stateKey) return;
       p._lastLobbyKey = stateKey;
-      this.sendToPlayer(p, { type: 'lobby_update', count, canStart });
+      this.sendToPlayer(p, { type: 'lobby_update', count, canStart, players: playerNames });
     });
   },
 
@@ -436,23 +447,7 @@ export const TV = {
     this.transitionPending = false;
     document.getElementById('tv-round-badge').textContent = `Rodada ${this.round} • Mesa da Bruxa`;
 
-    const bridges = [...WITCH_CARDS].sort(() => Math.random() - 0.5).slice(0, 4);
-    const seals = [...DESTINY_SEALS].sort(() => Math.random() - 0.5).slice(0, 4);
-
-    this.cards = [0, 1, 2, 3].map(i => ({
-      idx: i,
-      emojis: drawTwoRealmEmojis(),
-      creatorIdx: i,
-      cardName: '',
-      startAuthorIdx: (i + 1) % 4,
-      startText: '',
-      bridge: bridges[i],
-      endAuthorIdx: (i + 2) % 4,
-      endText: '',
-      sealId: seals[i].id,
-      targetIdx: (i + 3) % 4,
-      votes: 0
-    }));
+    this.cards = buildRoundDeck(this.players.length, WITCH_CARDS, DESTINY_SEALS, drawTwoRealmEmojis);
 
     this.players.forEach(p => { p.submitted = false; p.question = ''; });
 
@@ -509,8 +504,8 @@ export const TV = {
     this.updateWritingStatusUI();
 
     this.players.forEach((p, idx) => {
-      const cardIdx = (idx + 3) % 4;
-      const c = this.cards[cardIdx];
+      const c = this.cards.find(card => card.startAuthorIdx === idx);
+      if (!c) return;
       if (p.isBot) {
         setTimeout(() => {
           if (this.phase !== 'step2' || p.submitted) return;
@@ -532,9 +527,8 @@ export const TV = {
     this.startTimer(STEP_DURATION, () => {
       this.players.forEach((p, idx) => {
         if (!p.submitted) {
-          const cardIdx = (idx + 3) % 4;
-          const card = this.cards[cardIdx];
-          card.startText = formatBotStart(randomItem(BOT_STARTS), card.cardName);
+          const card = this.cards.find(c => c.startAuthorIdx === idx);
+          if (card) card.startText = formatBotStart(randomItem(BOT_STARTS), card.cardName);
           p.submitted = true;
         }
       });
@@ -558,8 +552,8 @@ export const TV = {
     this.updateWritingStatusUI();
 
     this.players.forEach((p, idx) => {
-      const cardIdx = (idx + 2) % 4;
-      const c = this.cards[cardIdx];
+      const c = this.cards.find(card => card.endAuthorIdx === idx);
+      if (!c) return;
       if (p.isBot) {
         setTimeout(() => {
           if (this.phase !== 'step3' || p.submitted) return;
@@ -583,8 +577,8 @@ export const TV = {
     this.startTimer(STEP_DURATION, () => {
       this.players.forEach((p, idx) => {
         if (!p.submitted) {
-          const cardIdx = (idx + 2) % 4;
-          this.cards[cardIdx].endText = randomItem(BOT_ENDS);
+          const c = this.cards.find(card => card.endAuthorIdx === idx);
+          if (c) c.endText = randomItem(BOT_ENDS);
           p.submitted = true;
         }
       });
@@ -617,7 +611,7 @@ export const TV = {
     if (this.revealTempo < 3) {
       this.revealTempo++;
       this.renderRevealState();
-    } else if (this.revealCardIdx < 3) {
+    } else if (this.revealCardIdx < this.cards.length - 1) {
       this.revealCardIdx++;
       this.revealTempo = 0;
       this.renderRevealState();
@@ -641,6 +635,8 @@ export const TV = {
     const seal = DESTINY_SEALS.find(s => s.id === c.sealId) || DESTINY_SEALS[0];
 
     document.getElementById('tv-reveal-index').textContent = this.revealCardIdx + 1;
+    const revealTotalEl = document.getElementById('tv-reveal-total');
+    if (revealTotalEl) revealTotalEl.textContent = this.cards.length;
     document.getElementById('tv-reveal-target').textContent = target.name;
     document.getElementById('tv-reveal-question').textContent = `“${target.question}”`;
     document.getElementById('card1-emojis').textContent = `${c.emojis[0]} ${c.emojis[1]}`;
@@ -710,7 +706,7 @@ export const TV = {
     btnNext.textContent = this.revealTempo === 0 ? 'Carta I — Virar o Presságio'
       : this.revealTempo === 1 ? 'Carta II — Virar a Bruxa'
       : this.revealTempo === 2 ? 'Carta III — Revelar o Destino'
-      : this.revealCardIdx < 3 ? '➡️ Próxima Tiragem'
+      : this.revealCardIdx < this.cards.length - 1 ? '➡️ Próxima Tiragem'
       : '🗳️ Abrir Votação nos Celulares';
 
     clearTimeout(this.autoRevealTimer);
@@ -750,6 +746,8 @@ export const TV = {
     this.cards.forEach(c => { c.votes = 0; });
 
     document.getElementById('tv-votes-count').textContent = '0';
+    const votesTotalEl = document.getElementById('tv-votes-total');
+    if (votesTotalEl) votesTotalEl.textContent = this.players.length;
     const readings = this.getReadingsPayload();
 
     const grid = document.getElementById('tv-voting-grid');

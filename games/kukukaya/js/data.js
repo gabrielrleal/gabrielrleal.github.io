@@ -240,7 +240,7 @@ export const SECRET_QUESTIONS = [
   'Qual é a verdadeira razão do meu cansaço?'
 ];
 
-export const BOT_NAMES = ['Dona Zefa', 'Chico Lua', 'Severina', 'Mestre Galo'];
+export const BOT_NAMES = ['Dona Zefa', 'Chico Lua', 'Severina', 'Mestre Galo', 'Estrela', 'Zéfiro', 'Íris', 'Balthazar'];
 export const BOT_CARD_NAMES = [
   'O Cachorro em Brasa', 'O Olho Cogumelo', 'A Faca na Maré', 'O Espelho da Morte',
   'O Galo da Meia-Noite', 'A Vela do Bode', 'A Coroa de Pimenta', 'O Tambor Fantasma'

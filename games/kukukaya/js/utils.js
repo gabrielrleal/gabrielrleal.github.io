@@ -196,6 +196,26 @@ export function formatBotStart(template, cardName) {
   return String(template || '').replace(/\{carta\}/g, safeCard);
 }
 
+export function buildRoundDeck(playerCount, witchCards, destinySeals, drawEmojisFn = drawTwoRealmEmojis) {
+  const n = Math.max(3, Math.min(8, Number(playerCount) || 3));
+  const shuffledBridges = [...witchCards].sort(() => Math.random() - 0.5);
+  const shuffledSeals = [...destinySeals].sort(() => Math.random() - 0.5);
+  return Array.from({ length: n }, (_, i) => ({
+    idx: i,
+    emojis: drawEmojisFn(),
+    creatorIdx: i,
+    cardName: '',
+    startAuthorIdx: (i + 1) % n,
+    startText: '',
+    bridge: shuffledBridges[i % shuffledBridges.length],
+    endAuthorIdx: (i + 2) % n,
+    endText: '',
+    sealId: shuffledSeals[i % shuffledSeals.length].id,
+    targetIdx: n === 3 ? i : (i + 3) % n,
+    votes: 0
+  }));
+}
+
 export function buildStep2Starters(cardName) {
   const name = String(cardName || '').trim() || 'Essa carta';
   return [

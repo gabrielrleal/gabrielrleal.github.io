@@ -48,7 +48,11 @@ test('protocol.js: parseClientMessage valida join, submits e rejeita payloads ma
     type: 'submit_vote',
     cardIdx: 2
   });
-  assert.equal(parseClientMessage({ type: 'submit_vote', cardIdx: 99 }), null);
+  assert.deepEqual(parseClientMessage({ type: 'submit_vote', cardIdx: 7 }), {
+    type: 'submit_vote',
+    cardIdx: 7
+  });
+  assert.equal(parseClientMessage({ type: 'submit_vote', cardIdx: 8 }), null);
   assert.equal(parseClientMessage({ type: 'submit_vote', cardIdx: '1' }), null);
 });
 
@@ -76,6 +80,18 @@ test('protocol.js: parseHostMessage valida eventos do Host incluindo delta de ph
     votes: [2, 1, 0, 1]
   });
   assert.equal(parseHostMessage({ type: 'phase_gallery' }), null);
+
+  assert.deepEqual(
+    parseHostMessage({ type: 'joined', playerIdx: 7, name: 'Ana', isLeader: false, roomCode: 'KUKU' }),
+    { type: 'joined', playerIdx: 7, name: 'Ana', isLeader: false, roomCode: 'KUKU' }
+  );
+  assert.equal(parseHostMessage({ type: 'joined', playerIdx: 8, name: 'Ana' }), null);
+
+  assert.deepEqual(
+    parseHostMessage({ type: 'lobby_update', count: 8, canStart: true, players: ['Ana', 'Beto'] }),
+    { type: 'lobby_update', count: 8, canStart: true, players: ['Ana', 'Beto'] }
+  );
+  assert.equal(parseHostMessage({ type: 'lobby_update', count: 9, canStart: true }), null);
 });
 
 test('protocol.js: applyVotesDelta atualiza apenas votos mantendo leituras cacheadas', async () => {

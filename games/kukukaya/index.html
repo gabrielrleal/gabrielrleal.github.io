@@ -163,14 +163,14 @@
           </p>
         </div>
 
-        <!-- 4 Espaços do Círculo -->
+        <!-- Espaços do Círculo (3 a 8 jogadores) -->
         <div class="lg:col-span-7 flex flex-col gap-5">
           <div>
             <h2 class="font-serif-drama text-2xl sm:text-3xl text-[#f4ecd8]">
-              Círculo dos 4 Jogadores
+              Círculo de 3 a 8 Jogadores
             </h2>
             <p class="text-sm text-[#f4ecd8]/70 mt-1">
-              Cada jogador forja uma carta, escreve um início, sela um destino e recebe uma leitura de tarô secreta feita pelos outros 3.
+              Com 3 a 8 participantes, cada pessoa forja uma carta, escreve um início, sela um destino e recebe uma leitura secreta feita pelo grupo.
             </p>
           </div>
 
@@ -180,10 +180,10 @@
 
           <div class="flex flex-wrap items-center gap-3 pt-2">
             <button id="btn-start-ritual" disabled class="btn-gold px-6 py-3.5 rounded-xl text-base flex-1 sm:flex-none cursor-pointer">
-              🕯️ Começar Ritual (0/4)
+              🕯️ Começar Ritual (0/3 mín.)
             </button>
             <button id="btn-fill-bots" class="btn-crimson px-5 py-3.5 rounded-xl text-sm cursor-pointer">
-              🤖 Preencher com Bots (Teste Rápido)
+              🤖 Completar com Bots (Mín. 3)
             </button>
           </div>
         </div>
@@ -219,7 +219,7 @@
       <!-- TOPO: Pergunta Secreta -->
       <div class="text-center max-w-4xl mx-auto w-full">
         <div class="inline-flex items-center gap-2 text-[11px] sm:text-xs font-mono-code uppercase tracking-[0.22em] text-amber-400 mb-1.5">
-          <span>✦ Tiragem <span id="tv-reveal-index">1</span> de 4</span>
+          <span>✦ Tiragem <span id="tv-reveal-index">1</span> de <span id="tv-reveal-total">4</span></span>
           <span>•</span>
           <span id="tv-reveal-tempo-label" class="text-rose-400 font-bold">Abertura</span>
         </div>
@@ -377,7 +377,7 @@
           Qual foi a Melhor Profecia da Noite?
         </h2>
         <p class="text-sm text-[#f4ecd8]/70 mt-1">
-          Votem no celular! (<span id="tv-votes-count" class="text-amber-300 font-bold">0</span>/4 votos recebidos)
+          Votem no celular! (<span id="tv-votes-count" class="text-amber-300 font-bold">0</span>/<span id="tv-votes-total">4</span> votos recebidos)
         </p>
       </div>
 
@@ -465,14 +465,24 @@
 
     <!-- PHONE VIEW 2: LOBBY -->
     <div id="phone-view-lobby" class="hidden flex-1 flex flex-col items-center justify-center text-center anim-fade">
-      <div class="text-6xl mb-4 animate-bounce">🕯️</div>
+      <div class="text-5xl mb-3 animate-bounce">🕯️</div>
       <h2 class="font-serif-drama text-2xl text-amber-300 font-bold">Você está na Mesa!</h2>
       <p id="phone-lobby-msg" class="text-sm text-[#f4ecd8]/75 mt-2 max-w-xs">
         Aguardando os outros jogadores entrarem na sala...
       </p>
-      <div id="phone-host-start-wrap" class="hidden w-full mt-6">
+      <div class="w-full mt-4 xilo-frame rounded-xl p-3 bg-[#101424]/90 text-left">
+        <div class="text-[10px] font-mono-code uppercase tracking-wider text-amber-300/80 mb-1.5">Conectados na Mesa</div>
+        <ul id="phone-lobby-players" class="flex flex-wrap gap-1.5 text-xs text-[#f4ecd8]"></ul>
+      </div>
+      <p class="text-[11px] font-mono-code text-[#f4ecd8]/65 mt-3 max-w-xs">
+        Ritual: 1. Carta &amp; Pergunta → 2. Início → 3. Destino → 4. Revelação
+      </p>
+      <p id="phone-lobby-bot-hint" class="hidden text-xs text-amber-200/90 bg-amber-500/10 border border-amber-400/35 rounded-xl px-3 py-2 mt-3 max-w-xs">
+        Falta só 1! Clique em “Adicionar 1 Bot” na TV para fechar mesa de 3, ou convide +1 amigo (até 8).
+      </p>
+      <div id="phone-host-start-wrap" class="hidden w-full mt-5">
         <button id="btn-phone-start-ritual" class="btn-gold w-full py-4 rounded-xl text-base cursor-pointer">
-          🔥 Começar Ritual (4/4 Prontos)
+          🔥 Começar Ritual
         </button>
       </div>
       <button id="btn-phone-leave" class="btn-ghost w-full py-3 rounded-xl text-sm mt-4 cursor-pointer">

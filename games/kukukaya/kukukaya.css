@@ -409,7 +409,8 @@ textarea:focus-visible,
   #tv-view-voting, #tv-view-results { padding-top: 4px; padding-bottom: 4px; }
   #tv-view-voting > div:first-child { margin-bottom: 6px; }
   #tv-view-voting > div:first-child h2 { margin-top: 2px; font-size: 22px; }
-  #tv-voting-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  #tv-voting-grid { grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 6px; }
+  #tv-voting-grid > div { padding: 8px 10px; }
   #tv-view-results { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; }
   #tv-view-results > div { margin-bottom: 4px; }
   #tv-view-results > div:first-child > .text-4xl { display: none; }
