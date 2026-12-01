@@ -292,7 +292,7 @@ export const QUESTION_PACKS = [
   }
 ];
 
-export const SECRET_QUESTIONS = QUESTION_PACKS[0].questions;
+export const SECRET_QUESTIONS = QUESTION_PACKS.flatMap(pack => pack.questions);
 
 export const BOT_NAMES = ['Dona Zefa', 'Chico Lua', 'Severina', 'Mestre Galo', 'Estrela', 'Zéfiro', 'Íris', 'Balthazar'];
 export const BOT_CARD_NAMES = [

@@ -1,5 +1,5 @@
 import { SoundFX } from './sound.js';
-import { showToast, vibrateMobile, randomItem, getPublicInviteUrl, validateStartText, cleanEndText, getQuestionsForPack } from './utils.js';
+import { showToast, vibrateMobile, randomItem, getPublicInviteUrl, validateStartText, cleanEndText } from './utils.js';
 
 let tvPromise = null;
 let phonePromise = null;
@@ -69,12 +69,6 @@ window.addEventListener('DOMContentLoaded', () => {
   document.getElementById('btn-fill-bots').addEventListener('click', async () => {
     const TV = await loadTV();
     TV.fillWithBots();
-  });
-  document.querySelectorAll('.pack-chip').forEach(btn => {
-    btn.addEventListener('click', async () => {
-      const TV = await loadTV();
-      TV.selectQuestionPack(btn.dataset.pack);
-    });
   });
   document.getElementById('btn-start-ritual').addEventListener('click', async () => {
     const TV = await loadTV();
@@ -155,9 +149,8 @@ window.addEventListener('DOMContentLoaded', () => {
   });
   document.getElementById('btn-roll-question').addEventListener('click', async () => {
     vibrateMobile(40);
-    const [{ QUESTION_PACKS }, Phone] = await Promise.all([loadData(), loadPhone()]);
-    const pool = getQuestionsForPack(Phone.currentPackId, QUESTION_PACKS);
-    document.getElementById('input-secret-question').value = randomItem(pool);
+    const { SECRET_QUESTIONS } = await loadData();
+    document.getElementById('input-secret-question').value = randomItem(SECRET_QUESTIONS);
   });
   document.querySelectorAll('.reaction-btn').forEach(btn => {
     btn.addEventListener('click', async () => {

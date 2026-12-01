@@ -27,7 +27,6 @@ export const Phone = {
   selectedStep2Starter: null,
   currentStep3Bridge: null,
   lastReactionSentAt: 0,
-  currentPackId: 'classico',
 
   openPhoneMode(prefillRoom = '') {
     document.getElementById('screen-landing').classList.add('hidden');
@@ -317,7 +316,6 @@ export const Phone = {
     if (msg.type === 'phase_step1') {
       hideReconnect();
       vibrateMobile([90, 60, 90]);
-      if (msg.packId) this.currentPackId = msg.packId;
       document.getElementById('phone-s1-emojis').textContent = `${msg.emojis[0]} ${msg.emojis[1]}`;
       document.getElementById('input-card-name').value = '';
       document.getElementById('input-secret-question').value = '';

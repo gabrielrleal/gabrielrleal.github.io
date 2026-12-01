@@ -882,16 +882,16 @@ test('Modo Show Automático na revelação e controles exclusivos do líder (#34
   }
 });
 
-test('Pacote temático selecionado no lobby e títulos cômicos no placar (#33)', async () => {
+test('Sem seletor na TV e com títulos cômicos no placar (#33)', async () => {
+  const html = fs.readFileSync(path.join(ROOT, 'games/kukukaya/index.html'), 'utf8');
+  assert.doesNotMatch(html, /tv-pack-selector/);
+
   const env = installFakeBrowserEnv();
   const { TV } = await import('../games/kukukaya/js/tv-host.js');
-  const { Phone } = await import('../games/kukukaya/js/phone-controller.js');
   const prevState = {
     phase: TV.phase,
     players: TV.players,
-    cards: TV.cards,
-    selectedPackId: TV.selectedPackId,
-    packIdPhone: Phone.currentPackId
+    cards: TV.cards
   };
 
   try {
@@ -900,39 +900,25 @@ test('Pacote temático selecionado no lobby e títulos cômicos no placar (#33)'
     TV.phaseController = null;
     TV.phase = 'lobby';
     TV.players = [
-      { id: 'p0', name: 'Ana', conn: conn0, isBot: false, score: 100, question: '', submitted: false },
-      { id: 'b1', name: 'Bot 1', conn: null, isBot: true, score: 0, question: '', submitted: false },
-      { id: 'b2', name: 'Bot 2', conn: null, isBot: true, score: 0, question: '', submitted: false }
+      { id: 'p0', name: 'Ana', conn: conn0, isBot: false, score: 100, question: 'Q0?', submitted: false },
+      { id: 'p1', name: 'Beto', conn: { peer: 'p1', open: true, send() {} }, isBot: false, score: 0, question: 'Q1?', submitted: false },
+      { id: 'p2', name: 'Caio', conn: { peer: 'p2', open: true, send() {} }, isBot: false, score: 0, question: 'Q2?', submitted: false }
+    ];
+    TV.cards = [
+      { idx: 0, targetIdx: 0, creatorIdx: 0, emojis: ['🐕', '🔥'], cardName: 'C0', startAuthorIdx: 1, startText: 'S0', bridge: { id: 'mas', title: 'A Oposição', word: 'MAS', icon: '⚔️' }, endAuthorIdx: 2, endText: 'F0.', sealId: 'lua', votes: 2 },
+      { idx: 1, targetIdx: 1, creatorIdx: 1, emojis: ['🐈', '🌊'], cardName: 'C1', startAuthorIdx: 2, startText: 'S1', bridge: { id: 'mas', title: 'A Oposição', word: 'MAS', icon: '⚔️' }, endAuthorIdx: 0, endText: 'F1.', sealId: 'lua', votes: 0 },
+      { idx: 2, targetIdx: 2, creatorIdx: 2, emojis: ['🦉', '⚡'], cardName: 'C2', startAuthorIdx: 0, startText: 'S2', bridge: { id: 'mas', title: 'A Oposição', word: 'MAS', icon: '⚔️' }, endAuthorIdx: 1, endText: 'F2.', sealId: 'lua', votes: 0 }
     ];
 
-    assert.equal(TV.selectQuestionPack('firma'), 'firma');
-    TV.startRound();
-    const step1Msg = sent0.find(m => m.type === 'phase_step1');
-    assert.equal(step1Msg.packId, 'firma');
-
-    Phone.handleHostMessage(step1Msg);
-    assert.equal(Phone.currentPackId, 'firma');
-
-    TV.cards.forEach((c, i) => {
-      c.cardName = `C${i}`;
-      c.startText = `S${i}`;
-      c.endText = `F${i}.`;
-      c.votes = i === 0 ? 2 : 0;
-    });
-    TV.players.forEach((p, i) => {
-      p.question = `Q${i}?`;
-    });
     TV.finishVoting();
     const sb = env.getOrCreate('tv-scoreboard');
-    assert.match(sb.innerHTML || sb.children.map(c => c.innerHTML).join(' '), /Oráculo Supremo|Profeta|Forjador|Mão do Destino/);
+    assert.match(sb.children.map(c => c.innerHTML).join(' '), /Oráculo Supremo|Profeta|Forjador|Mão do Destino/);
   } finally {
     clearInterval(TV.timer);
     clearTimeout(TV.autoRevealTimer);
     TV.phase = prevState.phase;
     TV.players = prevState.players;
     TV.cards = prevState.cards;
-    TV.selectedPackId = prevState.selectedPackId;
-    Phone.currentPackId = prevState.packIdPhone;
     env.restore();
   }
 });
