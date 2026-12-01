@@ -278,3 +278,145 @@ test('utils.js: loadScriptOnce deduplica carregamento e permite retry após erro
   doc2.appended[1].dispatch('load');
   await pRetry;
 });
+
+test('story-card.js (#30): renderização 9:16 com banner vencedor, destaque dourado, créditos e Web Share fallback', async () => {
+  const {
+    drawHighlightedProphecyCanvas,
+    renderStoryCardCanvas,
+    shareOrDownloadStoryCard
+  } = await import('../games/kukukaya/js/story-card.js');
+
+  const drawnCalls = [];
+  const fakeCtx = {
+    font: '',
+    fillStyle: '',
+    strokeStyle: '',
+    lineWidth: 1,
+    textAlign: 'center',
+    lineCap: 'round',
+    lineJoin: 'round',
+    createLinearGradient: () => ({ addColorStop() {} }),
+    fillRect() {},
+    strokeRect() {},
+    save() {},
+    restore() {},
+    beginPath() {},
+    arc() {},
+    ellipse() {},
+    rect() {},
+    moveTo() {},
+    lineTo() {},
+    quadraticCurveTo() {},
+    bezierCurveTo() {},
+    closePath() {},
+    fill() {},
+    stroke() {},
+    setLineDash() {},
+    measureText: text => ({ width: String(text).length * 14 }),
+    fillText(text, x, y) {
+      drawnCalls.push({ text: String(text), x, y, color: this.fillStyle, font: this.font });
+    }
+  };
+  const fakeCanvas = {
+    getContext: () => fakeCtx,
+    toDataURL: () => 'data:image/png;base64,ZmFrZQ==',
+    toBlob: cb => cb(new Blob(['png'], { type: 'image/png' }))
+  };
+
+  const sampleReading = {
+    idx: 0,
+    targetIdx: 0,
+    emojis: ['🦊', '⚡'],
+    cardName: 'A Raposa Elétrica',
+    question: 'Vou conseguir tirar férias este ano?',
+    startText: 'Você vai ganhar uma promoção surpresa',
+    bridge: { id: 'mas', title: 'A Oposição', word: 'MAS...' },
+    endText: 'seu chefe vai pedir o relatório no domingo',
+    sealId: 'lua',
+    targetName: 'Gabriel',
+    creatorName: 'Mariana',
+    startAuthorName: 'Bruno',
+    endAuthorName: 'Larissa',
+    votes: 3,
+    isWinner: true
+  };
+
+  renderStoryCardCanvas(sampleReading, fakeCanvas);
+
+  assert.ok(drawnCalls.some(c => c.text.includes('PROFECIA VENCEDORA')));
+  assert.ok(drawnCalls.some(c => c.text === 'MAS' && c.color === '#d4af37'));
+  assert.ok(!drawnCalls.some(c => c.text.includes('MAS...')));
+  assert.ok(drawnCalls.some(c => c.text.includes('gabrielrleal.github.io') && c.y <= 1680));
+  const creditCalls = drawnCalls.filter(c => c.text.includes('Carta:') || c.text.includes('Destino:'));
+  assert.ok(creditCalls.length >= 1);
+
+  drawnCalls.length = 0;
+  drawHighlightedProphecyCanvas(
+    fakeCtx,
+    [
+      { text: 'Oi mundo', color: '#f4ecd8', font: '20px serif' },
+      { text: 'PORÉM', color: '#d4af37', font: 'bold 20px serif' },
+      { text: 'amanhã', color: '#f4ecd8', font: '20px serif' }
+    ],
+    540,
+    100,
+    800,
+    40,
+    4
+  );
+  assert.ok(drawnCalls.some(c => c.text === 'PORÉM' && c.color === '#d4af37'));
+
+  const sharedPayloads = [];
+  const resShared = await shareOrDownloadStoryCard(sampleReading, {
+    canvas: fakeCanvas,
+    navigator: {
+      canShare: ({ files }) => Array.isArray(files) && files.length === 1,
+      share: async payload => {
+        sharedPayloads.push(payload);
+      }
+    }
+  });
+  assert.equal(resShared, 'shared');
+  assert.equal(sharedPayloads.length, 1);
+
+  const resCancelled = await shareOrDownloadStoryCard(sampleReading, {
+    canvas: fakeCanvas,
+    navigator: {
+      canShare: () => true,
+      share: async () => {
+        const err = new Error('cancelled');
+        err.name = 'AbortError';
+        throw err;
+      }
+    }
+  });
+  assert.equal(resCancelled, 'cancelled');
+
+  // Fallback para download quando navigator.share não existe
+  const prevDoc = globalThis.document;
+  const prevSetTimeout = globalThis.setTimeout;
+  const createdLinks = [];
+  const toastContainer = { appendChild() {} };
+  globalThis.setTimeout = () => 0;
+  globalThis.document = {
+    body: { appendChild() {} },
+    getElementById: id => (id === 'story-canvas' ? fakeCanvas : toastContainer),
+    createElement: tag => {
+      const el = { tag, className: '', style: {}, textContent: '', clicked: false, click() { this.clicked = true; }, remove() {} };
+      if (tag === 'a') createdLinks.push(el);
+      return el;
+    }
+  };
+  try {
+    const resFallback = await shareOrDownloadStoryCard(sampleReading, {
+      canvas: fakeCanvas,
+      navigator: {}
+    });
+    assert.equal(resFallback, 'downloaded');
+    assert.equal(createdLinks[0].clicked, true);
+    assert.match(createdLinks[0].download, /^kukukaya-sorte-gabriel\.png$/);
+  } finally {
+    globalThis.setTimeout = prevSetTimeout;
+    globalThis.document = prevDoc;
+  }
+});

@@ -730,6 +730,7 @@ export const TV = {
       bridge: { id: c.bridge.id, title: c.bridge.title, word: c.bridge.word, icon: c.bridge.icon || '✨' },
       endText: c.endText,
       sealId: c.sealId,
+      targetIdx: c.targetIdx,
       targetName: this.players[c.targetIdx].name,
       question: this.players[c.targetIdx].question,
       creatorName: this.players[c.creatorIdx].name,
