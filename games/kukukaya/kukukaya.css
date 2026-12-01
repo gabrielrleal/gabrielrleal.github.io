@@ -247,12 +247,6 @@ textarea:focus-visible,
   text-align: center;
 }
 
-#phone-s3-bridge-svg {
-  font-size: 38px;
-  line-height: 1;
-  text-align: center;
-}
-
 #tv-qrcode img, #tv-qrcode canvas {
   margin: 0 auto;
   border-radius: 8px;
@@ -449,6 +443,162 @@ textarea:focus-visible,
 #btn-roll-question,
 #btn-phone-back {
   min-height: 44px;
+}
+
+/* Esquema visual de 3 tempos no Passo 2 */
+.prophecy-flow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-wrap: nowrap;
+  padding: 6px 8px;
+  border-radius: 10px;
+  background: rgba(19, 23, 41, 0.85);
+  border: 1px solid rgba(212, 175, 55, 0.25);
+  font-family: 'Space Mono', monospace;
+  font-size: 10px;
+  line-height: 1.2;
+  color: rgba(244, 236, 216, 0.65);
+}
+
+.prophecy-flow-step {
+  padding: 3px 6px;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+
+.prophecy-flow-step.is-active {
+  background: rgba(212, 175, 55, 0.2);
+  border: 1px solid rgba(212, 175, 55, 0.55);
+  color: #fde68a;
+  font-weight: 700;
+}
+
+/* Chips clicáveis de começos oraculares no Passo 2 */
+.starter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.starter-chip {
+  appearance: none;
+  background: rgba(19, 23, 41, 0.9);
+  border: 1px solid rgba(212, 175, 55, 0.35);
+  color: rgba(244, 236, 216, 0.88);
+  border-radius: 9999px;
+  padding: 6px 11px;
+  min-height: 44px;
+  font-family: 'Space Mono', monospace;
+  font-size: 11px;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease, transform 0.12s ease;
+}
+
+.starter-chip:hover {
+  border-color: rgba(212, 175, 55, 0.75);
+}
+
+.starter-chip:active {
+  transform: scale(0.97);
+}
+
+.starter-chip.is-selected {
+  background: rgba(212, 175, 55, 0.22);
+  border-color: var(--gold);
+  color: #fde68a;
+  font-weight: 700;
+  box-shadow: 0 0 10px rgba(212, 175, 55, 0.25);
+}
+
+/* Card unificado de Profecia ao Vivo no Passo 3 */
+.live-prophecy-card {
+  background: linear-gradient(165deg, #141a31 0%, #1c1018 55%, #0b0e1b 100%);
+  border: 1.5px solid var(--gold);
+  border-radius: 16px;
+  padding: 12px 14px;
+  box-shadow:
+    inset 0 0 0 1px rgba(212, 175, 55, 0.25),
+    0 12px 28px rgba(0, 0, 0, 0.55);
+}
+
+.live-prophecy-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 8px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid rgba(212, 175, 55, 0.22);
+  font-size: 11px;
+  font-family: 'Space Mono', monospace;
+}
+
+.live-bridge-pill {
+  display: inline-block;
+  padding: 1px 7px;
+  margin: 0 3px;
+  border-radius: 6px;
+  background: var(--crimson);
+  border: 1px solid rgba(212, 175, 55, 0.55);
+  color: #fde68a;
+  font-family: 'Cinzel Decorative', Georgia, serif;
+  font-size: 0.85em;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  vertical-align: baseline;
+}
+
+.live-end-preview {
+  color: #fff8e7;
+  font-weight: 600;
+}
+
+.live-end-preview.is-placeholder {
+  color: rgba(244, 236, 216, 0.45);
+  font-weight: 400;
+  font-style: italic;
+}
+
+/* Compositor com prefixo visual acoplado no Passo 2 */
+.step2-composer {
+  background: #131729;
+  border: 1px solid rgba(212, 175, 55, 0.45);
+  border-radius: 12px;
+  overflow: hidden;
+  transition: border-color 0.15s ease;
+}
+
+.step2-composer:focus-within {
+  border-color: #fcd34d;
+}
+
+.step2-prefix-bar {
+  padding: 8px 14px;
+  background: rgba(212, 175, 55, 0.12);
+  border-bottom: 1px solid rgba(212, 175, 55, 0.25);
+  font-family: 'Playfair Display', Georgia, serif;
+  font-size: 15px;
+  font-weight: 700;
+  color: #fde68a;
+  line-height: 1.3;
+}
+
+.step2-textarea {
+  display: block;
+  width: 100%;
+  background: transparent;
+  border: 0;
+  padding: 10px 14px;
+  font-size: 16px;
+  color: var(--bone);
+  resize: none;
+}
+
+.step2-textarea:focus {
+  outline: none;
 }
 
 .hidden { display: none !important; }

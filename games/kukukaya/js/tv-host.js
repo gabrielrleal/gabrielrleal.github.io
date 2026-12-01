@@ -17,7 +17,11 @@ import {
   escapeHtml,
   isEmbeddedOrLocal,
   getPublicInviteUrl,
-  Typewriter
+  Typewriter,
+  cleanStartText,
+  cleanEndText,
+  formatBridgeWord,
+  ensureEndPunctuation
 } from './utils.js';
 import { downloadStoryCard } from './story-card.js';
 import { parseClientMessage } from './protocol.js';
@@ -243,7 +247,7 @@ export const TV = {
       const p = this.players[senderIdx];
       if (senderIdx < 0 || !p || p.submitted) return;
       const cardIdx = (senderIdx + 3) % 4;
-      this.cards[cardIdx].startText = (msg.startText || '').trim() || randomItem(BOT_STARTS);
+      this.cards[cardIdx].startText = cleanStartText(msg.startText) || randomItem(BOT_STARTS);
       p.submitted = true;
       SoundFX.playCardFlip();
       this.updateWritingStatusUI();
@@ -254,7 +258,7 @@ export const TV = {
       const p = this.players[senderIdx];
       if (senderIdx < 0 || !p || p.submitted) return;
       const cardIdx = (senderIdx + 2) % 4;
-      this.cards[cardIdx].endText = (msg.endText || '').trim() || randomItem(BOT_ENDS);
+      this.cards[cardIdx].endText = cleanEndText(msg.endText, this.cards[cardIdx].bridge.word) || randomItem(BOT_ENDS);
       if (msg.sealId && DESTINY_SEALS.some(s => s.id === msg.sealId)) {
         this.cards[cardIdx].sealId = msg.sealId;
       }
@@ -535,7 +539,7 @@ export const TV = {
     document.getElementById('tv-step-tag').textContent = 'Passo 3 de 4';
     document.getElementById('tv-step-title').textContent = 'A Carta da Bruxa';
     document.getElementById('tv-step-desc').textContent =
-      'A Bruxa baixou uma Ponte em cada profecia! Complete o desfecho e escolha o Selo do Destino.';
+      'A Bruxa baixou uma carta em cada profecia! Complete o desfecho e escolha o Selo do Destino.';
     this.updateWritingStatusUI();
 
     this.players.forEach((p, idx) => {
@@ -642,9 +646,9 @@ export const TV = {
     if (this.revealTempo >= 3) slot3.classList.add('is-flipped', 'just-flipped');
 
     document.getElementById('interp-idle').classList.toggle('hidden', this.revealTempo > 0);
-    document.getElementById('interp-part1').textContent = this.revealTempo >= 1 ? `“${c.startText}` : '';
-    document.getElementById('interp-part2').textContent = this.revealTempo >= 2 ? `... ${c.bridge.word.replace(/\.+$/, '')} ...` : '';
-    document.getElementById('interp-part3').textContent = this.revealTempo >= 3 ? `${c.endText}”` : '';
+    document.getElementById('interp-part1').textContent = this.revealTempo >= 1 ? `“${cleanStartText(c.startText)}` : '';
+    document.getElementById('interp-part2').textContent = this.revealTempo >= 2 ? ` ${formatBridgeWord(c.bridge.word)} ` : '';
+    document.getElementById('interp-part3').textContent = this.revealTempo >= 3 ? `${ensureEndPunctuation(c.endText)}”` : '';
 
     const credits = document.getElementById('tv-interpretation-credits');
     if (this.revealTempo >= 3) {
@@ -716,9 +720,9 @@ export const TV = {
           </div>
           <p class="text-xs italic text-[#f4ecd8]/65 mb-1.5">“${escapeHtml(r.question)}”</p>
           <p class="font-serif-drama text-sm text-[#f4ecd8] leading-snug">
-            “${escapeHtml(r.startText)}
-            <span class="inline-block px-2 py-0.5 mx-1 rounded bg-[#8f1d20] text-amber-200 font-mono-code text-xs font-bold">${escapeHtml(r.bridge.word)}</span>
-            ${escapeHtml(r.endText)}”
+            “${escapeHtml(cleanStartText(r.startText))}
+            <span class="inline-block px-2 py-0.5 mx-1 rounded bg-[#8f1d20] text-amber-200 font-mono-code text-xs font-bold">${escapeHtml(formatBridgeWord(r.bridge.word))}</span>
+            ${escapeHtml(ensureEndPunctuation(r.endText))}”
           </p>
         </div>
         <div class="text-[11px] font-mono-code text-amber-300/60 mt-3 pt-2 border-t border-amber-500/20">
@@ -767,9 +771,9 @@ export const TV = {
       </div>
       <p class="text-sm italic text-[#f4ecd8]/75 mb-2">“${escapeHtml(top.question)}”</p>
       <p class="font-serif-drama text-lg sm:text-2xl text-[#f4ecd8]">
-        “${escapeHtml(top.startText)}
-        <span class="text-amber-300 font-ritual mx-1">${escapeHtml(top.bridge.word)}</span>
-        ${escapeHtml(top.endText)}”
+        “${escapeHtml(cleanStartText(top.startText))}
+        <span class="text-amber-300 font-ritual mx-1">${escapeHtml(formatBridgeWord(top.bridge.word))}</span>
+        ${escapeHtml(ensureEndPunctuation(top.endText))}”
       </p>
       <div class="text-xs font-mono-code text-emerald-300 mt-3">
         +100 pts para ${escapeHtml(top.startAuthorName)} (Início) e ${escapeHtml(top.endAuthorName)} (Destino)
@@ -805,7 +809,7 @@ export const TV = {
           </div>
           <div class="font-tarot text-xs font-bold text-[#f4ecd8] uppercase mt-1">${escapeHtml(r.cardName)}</div>
           <p class="text-[11px] text-[#f4ecd8]/75 mt-1 line-clamp-3">
-            ${escapeHtml(r.startText)} <strong>${escapeHtml(r.bridge.word)}</strong> ${escapeHtml(r.endText)}
+            ${escapeHtml(cleanStartText(r.startText))} <strong>${escapeHtml(formatBridgeWord(r.bridge.word))}</strong> ${escapeHtml(ensureEndPunctuation(r.endText))}
           </p>
         </div>
       `;

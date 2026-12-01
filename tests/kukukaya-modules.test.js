@@ -13,6 +13,13 @@ test('data.js expõe baralhos válidos e sem IDs duplicados', async () => {
 
   const witchIds = new Set(data.WITCH_CARDS.map(c => c.id));
   assert.equal(witchIds.size, data.WITCH_CARDS.length);
+  for (const card of data.WITCH_CARDS) {
+    assert.equal(typeof card.placeholder, 'string');
+    assert.ok(card.placeholder.trim().length > 5);
+    assert.equal(card.placeholder.startsWith('...'), false);
+  }
+  const tempoCard = data.WITCH_CARDS.find(c => c.id === 'tempo');
+  assert.equal(tempoCard?.word, 'ENQUANTO...');
 
   const sealIds = new Set(data.DESTINY_SEALS.map(s => s.id));
   assert.equal(sealIds.size, data.DESTINY_SEALS.length);
@@ -127,4 +134,78 @@ test('utils.js: peerErrorMessage retorna mensagens amigáveis sem expor códigos
   }
   assert.match(peerErrorMessage('peer-unavailable'), /Sala não encontrada/i);
   assert.match(peerErrorMessage('network'), /Wi-Fi|conexão/i);
+});
+
+test('utils.js: formatBridgeWord e buildStep2Starters formatam corretamente', async () => {
+  const { formatBridgeWord, buildStep2Starters } = await import('../games/kukukaya/js/utils.js');
+  assert.equal(formatBridgeWord('MAS...'), 'MAS');
+  assert.equal(formatBridgeWord(' A NÃO SER QUE… '), 'A NÃO SER QUE');
+
+  const starters = buildStep2Starters('O Olho Cogumelo');
+  assert.equal(starters.length, 4);
+  assert.equal(starters[0].id, 'anuncia');
+  assert.equal(starters[0].label, '...anuncia');
+  assert.equal(starters[0].prefix, 'O Olho Cogumelo anuncia ');
+  assert.ok(starters[0].placeholder.length > 5);
+
+  assert.equal(starters[1].id, 'traz');
+  assert.equal(starters[1].label, '...traz');
+  assert.equal(starters[1].prefix, 'O Olho Cogumelo traz ');
+
+  assert.equal(starters[2].id, 'voce_vai');
+  assert.equal(starters[2].label, 'Você vai...');
+  assert.equal(starters[2].prefix, 'Você vai ');
+
+  assert.equal(starters[3].id, 'livre');
+  assert.equal(starters[3].label, '✍️ Livre');
+  assert.equal(starters[3].prefix, '');
+  assert.ok(starters[3].placeholder.length > 5);
+
+  const fallback = buildStep2Starters('');
+  assert.equal(fallback[0].prefix, 'Essa carta anuncia ');
+});
+
+test('utils.js: composeStartText, cleanStartText e validateStartText tratam prefixos e modo Livre', async () => {
+  const { cleanStartText, composeStartText, validateStartText } = await import('../games/kukukaya/js/utils.js');
+  assert.equal(cleanStartText('  Você vai   achar dinheiro... '), 'Você vai achar dinheiro');
+  assert.equal(cleanStartText('O Olho anuncia sorte.,;'), 'O Olho anuncia sorte');
+
+  assert.equal(composeStartText('Uma virada no mês.', 'O Olho anuncia '), 'O Olho anuncia uma virada no mês');
+  assert.equal(composeStartText('O Olho anuncia um boleto gigante', 'O Olho anuncia '), 'O Olho anuncia um boleto gigante');
+  assert.equal(composeStartText('RH vai descobrir tudo', 'Você vai '), 'Você vai RH vai descobrir tudo');
+  assert.equal(composeStartText('Wi-Fi cai na sexta', 'O Olho anuncia '), 'O Olho anuncia Wi-Fi cai na sexta');
+  assert.equal(composeStartText('O Olho anuncia', 'O Olho anuncia '), '');
+  assert.equal(composeStartText('Você vai achar dinheiro.', ''), 'Você vai achar dinheiro');
+
+  assert.equal(validateStartText('   ', 'Você vai ').ok, false);
+  assert.match(validateStartText('   ', 'Você vai ').error, /Complete/i);
+  assert.match(validateStartText('   ', '').error, /Escreva o começo/i);
+  assert.match(validateStartText('achar dinheiro?', 'Você vai ').error, /pergunta/i);
+  assert.match(validateStartText('Você vai', 'Você vai ').error, /Complete/i);
+  assert.match(validateStartText('Cogumelo', '').error, /frase/i);
+
+  assert.deepEqual(validateStartText('Achar dinheiro.', 'Você vai '), {
+    ok: true,
+    value: 'Você vai achar dinheiro'
+  });
+  assert.deepEqual(validateStartText('O Olho está te vigiando.', ''), {
+    ok: true,
+    value: 'O Olho está te vigiando'
+  });
+});
+
+test('utils.js: cleanEndText remove reticências, conjunção repetida e ajusta maiúscula sem quebrar siglas', async () => {
+  const { cleanEndText, ensureEndPunctuation } = await import('../games/kukukaya/js/utils.js');
+
+  assert.equal(cleanEndText('...Você perde tudo', 'MAS...'), 'você perde tudo');
+  assert.equal(cleanEndText('Mas ele foge rápido', 'MAS...'), 'ele foge rápido');
+  assert.equal(cleanEndText('a nao ser que, você corra', 'A NÃO SER QUE...'), 'você corra');
+  assert.equal(cleanEndText('Ou entao o boleto vence', 'OU ENTÃO...'), 'o boleto vence');
+  assert.equal(cleanEndText('Massagem grátis no spa', 'MAS...'), 'massagem grátis no spa');
+  assert.equal(cleanEndText('RH descobre o atraso', 'ATÉ QUE...'), 'RH descobre o atraso');
+  assert.equal(cleanEndText('Wi-Fi cai na hora', 'ENQUANTO...'), 'Wi-Fi cai na hora');
+
+  assert.equal(ensureEndPunctuation('tudo muda'), 'tudo muda.');
+  assert.equal(ensureEndPunctuation('tudo muda!'), 'tudo muda!');
+  assert.equal(ensureEndPunctuation(''), '');
 });

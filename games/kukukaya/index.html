@@ -298,7 +298,7 @@
               <div class="w-full px-1">
                 <div class="w-10 h-px bg-amber-400/45 mx-auto mb-1.5"></div>
                 <div id="card2-arcana" class="font-tarot font-bold text-[11px] sm:text-sm text-amber-200 uppercase tracking-wider leading-tight line-clamp-2">
-                  A Traição
+                  A Oposição
                 </div>
               </div>
             </div>
@@ -515,22 +515,39 @@
     <!-- PHONE VIEW 4: PASSO 2 (O INÍCIO) -->
     <div id="phone-view-step2" class="hidden flex-1 flex flex-col anim-fade">
       <div class="text-xs font-mono-code uppercase tracking-widest text-amber-300 mb-2">
-        Passo 2 • O Início da Profecia
+        Passo 2 • Comece a Profecia
       </div>
 
-      <div class="xilo-card-tarot rounded-2xl p-5 text-center mb-4">
+      <div class="prophecy-flow mb-3" aria-label="Estrutura da profecia em 3 partes">
+        <span class="prophecy-flow-step is-active">1. Seu começo</span>
+        <span aria-hidden="true">→</span>
+        <span class="prophecy-flow-step">2. 🔮 Bruxa</span>
+        <span aria-hidden="true">→</span>
+        <span class="prophecy-flow-step">3. Outro fecha</span>
+      </div>
+
+      <div class="xilo-card-tarot rounded-2xl p-3.5 text-center mb-3">
         <p class="text-[11px] font-mono-code uppercase text-amber-200/70">Carta recebida do círculo</p>
-        <div id="phone-s2-emojis" class="text-6xl my-2 tracking-widest">👁️🍄</div>
-        <h3 id="phone-s2-name" class="font-tarot font-bold text-xl text-amber-300 uppercase">O Olho Cogumelo</h3>
+        <div id="phone-s2-emojis" class="text-5xl my-1 tracking-widest">👁️🍄</div>
+        <h3 id="phone-s2-name" class="font-tarot font-bold text-lg text-amber-300 uppercase">O Olho Cogumelo</h3>
       </div>
 
-      <label class="text-xs font-mono-code uppercase text-amber-200/85 mb-1.5">
-        Escreva uma frase livre sobre esta carta:
-      </label>
-      <textarea id="input-start-text" rows="3" maxlength="110" placeholder="Ex: O olho cogumelo ficou encarando tua janta..."
-        class="w-full rounded-xl bg-[#131729] border border-amber-500/40 px-4 py-3 text-base text-[#f4ecd8] focus:outline-none focus:border-amber-300 resize-none mb-2"></textarea>
-      <p class="text-xs text-[#f4ecd8]/60 mb-4">
-        Não precisa terminar a história — a Bruxa vai puxar uma Ponte depois!
+      <p class="text-[11px] font-mono-code uppercase text-amber-200/80 mb-1.5">
+        Escolha o começo da frase:
+      </p>
+      <div id="phone-s2-starters" class="starter-chips mb-2.5" role="group" aria-label="Começos da profecia">
+        <!-- Chips gerados via JS -->
+      </div>
+
+      <div class="step2-composer mb-1.5">
+        <div id="phone-s2-prefix-bar" class="step2-prefix-bar">
+          <span id="phone-s2-prefix-text">O Olho Cogumelo anuncia</span>
+        </div>
+        <textarea id="input-start-text" rows="2" maxlength="100" aria-label="Complete o começo da profecia" placeholder="Ex: uma virada inesperada no teu mês"
+          class="step2-textarea"></textarea>
+      </div>
+      <p class="text-xs text-[#f4ecd8]/60 mb-3">
+        Escreva 1 ideia curta — a Bruxa e outro jogador continuam sua frase depois.
       </p>
 
       <button id="btn-submit-step2" class="btn-gold w-full py-3.5 rounded-xl text-base mt-auto cursor-pointer">
@@ -538,34 +555,34 @@
       </button>
     </div>
 
-    <!-- PHONE VIEW 5: PASSO 3 (A PONTE + SELO DO DESTINO + FECHAMENTO) -->
+    <!-- PHONE VIEW 5: PASSO 3 (PROFECIA AO VIVO + SELO DO DESTINO + FECHAMENTO) -->
     <div id="phone-view-step3" class="hidden flex-1 flex flex-col anim-fade">
       <div class="text-xs font-mono-code uppercase tracking-widest text-amber-300 mb-2">
         Passo 3 • Feche a Profecia
       </div>
 
-      <div class="xilo-card-tarot rounded-2xl p-3.5 mb-2.5">
-        <div class="flex items-center gap-2.5 mb-1">
-          <span id="phone-s3-emojis" class="text-2xl">🗡️🌊</span>
-          <span id="phone-s3-name" class="font-tarot font-bold text-sm text-amber-300 uppercase">A Faca na Maré</span>
+      <div class="live-prophecy-card mb-3">
+        <div class="live-prophecy-meta">
+          <div class="flex items-center gap-1.5 min-w-0">
+            <span id="phone-s3-emojis" class="text-lg shrink-0">🗡️🌊</span>
+            <span id="phone-s3-name" class="font-tarot font-bold text-amber-300 uppercase truncate">A Faca na Maré</span>
+          </div>
+          <div class="flex items-center gap-1 shrink-0 text-amber-200/90">
+            <span id="phone-s3-bridge-icon" aria-hidden="true">⚔️</span>
+            <span id="phone-s3-bridge-title" class="uppercase">A Oposição</span>
+          </div>
         </div>
-        <p id="phone-s3-start" class="font-serif-drama text-sm text-[#f4ecd8] italic leading-snug">
-          “...”
+        <p class="font-serif-drama text-sm text-[#f4ecd8] leading-relaxed">
+          “<span id="phone-s3-start">...</span>
+          <span id="phone-s3-bridge-word" class="live-bridge-pill">MAS</span>
+          <span id="phone-s3-live-end" class="live-end-preview is-placeholder">algo inesperado muda tudo no último segundo</span>”
         </p>
       </div>
 
-      <div class="xilo-card-witch rounded-xl p-3 mb-3 flex items-center justify-center gap-3">
-        <div id="phone-s3-bridge-svg" class="w-11 h-11 text-[#f4ecd8] shrink-0"></div>
-        <div class="text-left">
-          <div id="phone-s3-bridge-title" class="text-[11px] font-mono-code uppercase text-amber-200/85">A Traição</div>
-          <div id="phone-s3-bridge-word" class="font-ritual text-lg text-[#f4ecd8] leading-tight">MAS...</div>
-        </div>
-      </div>
-
-      <label class="text-xs font-mono-code uppercase text-amber-200/85 mb-1">
-        Complete o desfecho após a Ponte:
+      <label for="input-end-text" class="text-xs font-mono-code uppercase text-amber-200/85 mb-1">
+        Complete o final da frase acima:
       </label>
-      <textarea id="input-end-text" rows="2" maxlength="120" placeholder="...a maré devolveu a faca e levou teu chinelo."
+      <textarea id="input-end-text" rows="2" maxlength="120" placeholder="Ex: algo inesperado muda tudo no último segundo"
         class="w-full rounded-xl bg-[#131729] border border-amber-500/40 px-3.5 py-2.5 text-sm text-[#f4ecd8] focus:outline-none focus:border-amber-300 resize-none mb-3"></textarea>
 
       <!-- Seletor Rápido: Selo do Destino (Carta III) -->
