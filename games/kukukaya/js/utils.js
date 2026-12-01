@@ -298,6 +298,7 @@ export const Typewriter = {
     }
     this.activeEl = null;
     this.activeText = '';
+    document.getElementById('interp-cursor')?.classList.add('hidden');
   },
 
   typeInto(el, text, speedMs = 28, onDone = null) {
@@ -307,7 +308,7 @@ export const Typewriter = {
     el.textContent = '';
 
     const cursor = document.getElementById('interp-cursor');
-    cursor.classList.remove('hidden');
+    cursor?.classList.remove('hidden');
 
     let i = 0;
     this.timer = setInterval(() => {
@@ -316,6 +317,7 @@ export const Typewriter = {
         this.timer = null;
         this.activeEl = null;
         this.activeText = '';
+        cursor?.classList.add('hidden');
         if (onDone) onDone();
         return;
       }

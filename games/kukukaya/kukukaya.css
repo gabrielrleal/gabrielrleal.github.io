@@ -261,11 +261,22 @@ textarea:focus-visible,
 }
 .anim-fade { animation: fadeSlideUp 0.18s ease forwards; }
 
-/* QR Code */
-#card2-svg, #card3-svg {
-  font-size: clamp(48px, 7vw, 82px);
+/* QR Code e SVGs das Cartas II e III */
+#card2-svg svg, #card3-svg svg {
+  width: 82%;
+  height: 82%;
+  display: block;
+}
+
+#card1-emojis {
+  white-space: nowrap;
+  font-size: clamp(1.4rem, 3vw, 2.5rem);
+  letter-spacing: 0.04em;
   line-height: 1;
-  text-align: center;
+}
+
+#card1-title, #card2-arcana, #card3-title {
+  padding-inline: 8px;
 }
 
 #tv-qrcode img, #tv-qrcode canvas {
@@ -383,11 +394,17 @@ textarea:focus-visible,
   #screen-tv > header h1 { font-size: 18px; }
   #tv-view-reveal { gap: 5px; grid-template-rows: auto minmax(0, 1fr) auto; }
   #tv-view-reveal .tarot-slot { max-height: 224px; }
-  #tv-view-reveal .tarot-face { padding: 8px 7px; }
+  #tv-view-reveal .tarot-face { padding: 8px 9px; }
+  .tarot-corner { width: 10px; height: 10px; }
+  .tarot-corner.tl { top: 7px; left: 7px; }
+  .tarot-corner.tr { top: 7px; right: 7px; }
+  .tarot-corner.bl { bottom: 7px; left: 7px; }
+  .tarot-corner.br { bottom: 7px; right: 7px; }
+  #card1-emojis { font-size: clamp(1.2rem, 2.4vw, 1.85rem); }
   #tv-view-reveal > div:nth-child(1) .xilo-frame { padding-top: 6px; padding-bottom: 6px; }
   #tv-view-reveal > div:last-child .xilo-frame { min-height: 0; padding-top: 6px; padding-bottom: 6px; }
   #tv-interpretation-box { font-size: 16px; line-height: 1.25; -webkit-line-clamp: 3; line-clamp: 3; }
-  #tv-view-reveal > div:last-child > div:last-child { padding-top: 5px; }
+  #tv-view-reveal > div:last-child > div:last-child { padding-top: 10px; }
   #tv-view-reveal > div:last-child button { padding-top: 8px; padding-bottom: 8px; }
   #tv-view-voting, #tv-view-results { padding-top: 4px; padding-bottom: 4px; }
   #tv-view-voting > div:first-child { margin-bottom: 6px; }
@@ -402,8 +419,8 @@ textarea:focus-visible,
   #tv-scoreboard > div { padding: 5px; }
   #tv-scoreboard > div > div { margin-top: 2px; }
   #tv-gallery { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
-  #tv-gallery > div { min-height: 0; padding: 6px; }
-  #tv-gallery p { display: none; }
+  #tv-gallery > div { min-height: 0; padding: 6px 8px; }
+  #tv-gallery p { font-size: 10px; line-height: 1.25; }
   #btn-new-round { padding: 6px 16px; font-size: 13px; }
 }
 

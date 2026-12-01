@@ -645,25 +645,55 @@ export const TV = {
     document.getElementById('tv-reveal-question').textContent = `“${target.question}”`;
     document.getElementById('card1-emojis').textContent = `${c.emojis[0]} ${c.emojis[1]}`;
     document.getElementById('card1-title').textContent = c.cardName;
-    document.getElementById('card2-svg').innerHTML = '';
-    document.getElementById('card2-svg').textContent = c.bridge.icon || '✨';
+    const card2El = document.getElementById('card2-svg');
+    if (c.bridge.svg) {
+      card2El.innerHTML = c.bridge.svg;
+    } else {
+      card2El.textContent = c.bridge.icon || '✨';
+    }
     document.getElementById('card2-arcana').textContent = c.bridge.title;
-    document.getElementById('card3-svg').innerHTML = '';
-    document.getElementById('card3-svg').textContent = seal.icon || '🔮';
+
+    const card3El = document.getElementById('card3-svg');
+    if (seal.svg) {
+      card3El.innerHTML = seal.svg;
+    } else {
+      card3El.textContent = seal.icon || '🔮';
+    }
     document.getElementById('card3-title').textContent = seal.title;
 
     const slot1 = document.getElementById('tarot-slot-1');
     const slot2 = document.getElementById('tarot-slot-2');
     const slot3 = document.getElementById('tarot-slot-3');
-    [slot1, slot2, slot3].forEach(slot => slot.classList.remove('is-flipped', 'just-flipped'));
-    if (this.revealTempo >= 1) slot1.classList.add('is-flipped', 'just-flipped');
-    if (this.revealTempo >= 2) slot2.classList.add('is-flipped', 'just-flipped');
-    if (this.revealTempo >= 3) slot3.classList.add('is-flipped', 'just-flipped');
+    [slot1, slot2, slot3].forEach((slot, idx) => {
+      slot.classList.toggle('is-flipped', this.revealTempo >= idx + 1);
+      slot.classList.toggle('just-flipped', this.revealTempo === idx + 1);
+    });
 
     document.getElementById('interp-idle').classList.toggle('hidden', this.revealTempo > 0);
-    document.getElementById('interp-part1').textContent = this.revealTempo >= 1 ? `“${cleanStartText(c.startText)}` : '';
-    document.getElementById('interp-part2').textContent = this.revealTempo >= 2 ? ` ${formatBridgeWord(c.bridge.word)} ` : '';
-    document.getElementById('interp-part3').textContent = this.revealTempo >= 3 ? `${ensureEndPunctuation(c.endText)}”` : '';
+    const part1El = document.getElementById('interp-part1');
+    const part2El = document.getElementById('interp-part2');
+    const part3El = document.getElementById('interp-part3');
+    const s1Text = `“${cleanStartText(c.startText)}`;
+    const s2Text = ` ${formatBridgeWord(c.bridge.word)} `;
+    const s3Text = `${ensureEndPunctuation(c.endText)}”`;
+
+    if (this.revealTempo === 0) {
+      part1El.textContent = '';
+      part2El.textContent = '';
+      part3El.textContent = '';
+    } else if (this.revealTempo === 1) {
+      part2El.textContent = '';
+      part3El.textContent = '';
+      Typewriter.typeInto(part1El, s1Text, 24);
+    } else if (this.revealTempo === 2) {
+      part1El.textContent = s1Text;
+      part3El.textContent = '';
+      Typewriter.typeInto(part2El, s2Text, 28);
+    } else {
+      part1El.textContent = s1Text;
+      part2El.textContent = s2Text;
+      Typewriter.typeInto(part3El, s3Text, 24);
+    }
 
     const credits = document.getElementById('tv-interpretation-credits');
     if (this.revealTempo >= 3) {
@@ -825,26 +855,18 @@ export const TV = {
         <div>
           <div class="flex justify-between items-center text-xs font-mono-code text-amber-300">
             <span class="truncate">${escapeHtml(r.targetName)}</span>
-            <span class="text-lg">${r.emojis[0]}${r.emojis[1]} ${seal.icon}</span>
+            <span class="text-lg whitespace-nowrap">${r.emojis[0]}${r.emojis[1]} ${seal.icon}</span>
           </div>
           <div class="font-tarot text-xs font-bold text-[#f4ecd8] uppercase mt-1">${escapeHtml(r.cardName)}</div>
-          <p class="text-[11px] text-[#f4ecd8]/75 mt-1 line-clamp-3">
+          <p class="text-[11px] text-[#f4ecd8]/75 mt-1 line-clamp-2">
             ${escapeHtml(cleanStartText(r.startText))} <strong>${escapeHtml(formatBridgeWord(r.bridge.word))}</strong> ${escapeHtml(ensureEndPunctuation(r.endText))}
           </p>
         </div>
+        <div class="flex items-center justify-between text-[10px] font-mono-code text-amber-300/80 pt-1 border-t border-amber-500/20">
+          <span>🗳️ ${r.votes} voto(s)</span>
+          <span>📱 Story no celular</span>
+        </div>
       `;
-      const btn = document.createElement('button');
-      btn.className = 'btn-gold w-full py-2.5 rounded-xl text-xs font-mono-code cursor-pointer';
-      btn.textContent = '📸 Baixar Carta 9:16 (PNG para Story)';
-      btn.onclick = async () => {
-        try {
-          const { downloadStoryCard } = await import('./story-card.js');
-          downloadStoryCard(r);
-        } catch (e) {
-          showToast('Não foi possível gerar a carta agora.');
-        }
-      };
-      item.appendChild(btn);
       gal.appendChild(item);
     });
 

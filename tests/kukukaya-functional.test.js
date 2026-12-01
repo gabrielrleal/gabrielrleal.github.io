@@ -368,6 +368,7 @@ test('TDD funcional: fluxo completo do Celular simulando os 4 perfis de usuário
 test('TDD funcional: simulação completa de 4 jogadores na TV (lobby até placar final)', async () => {
   const env = installFakeBrowserEnv();
   const { TV } = await import('../games/kukukaya/js/tv-host.js');
+  const { Typewriter } = await import('../games/kukukaya/js/utils.js');
 
   const prevState = {
     phase: TV.phase,
@@ -460,6 +461,7 @@ test('TDD funcional: simulação completa de 4 jogadores na TV (lobby até placa
       for (let tempo = 0; tempo < 3; tempo++) {
         TV.advanceReveal();
       }
+      Typewriter.stopAndFlush();
       assert.equal(env.getOrCreate('interp-part1').textContent.endsWith('...'), false);
       assert.equal(env.getOrCreate('interp-part2').textContent.includes('...'), false);
       assert.match(env.getOrCreate('interp-part3').textContent, /\.”$/);
@@ -513,6 +515,7 @@ test('Polimento mobile e placar (#28): badge, bots oculto em 4/4, formatBotStart
   const env = installFakeBrowserEnv();
   const { Phone } = await import('../games/kukukaya/js/phone-controller.js');
   const { TV } = await import('../games/kukukaya/js/tv-host.js');
+  const { Typewriter } = await import('../games/kukukaya/js/utils.js');
   const prevPlayers = TV.players;
   const prevCards = TV.cards;
   const prevPhase = TV.phase;
@@ -554,7 +557,46 @@ test('Polimento mobile e placar (#28): badge, bots oculto em 4/4, formatBotStart
     assert.match(sb.children[1].innerHTML, /#1/);
     assert.ok(!sb.children[2].className.includes('bg-amber-500/15'));
     assert.match(sb.children[2].innerHTML, /#3/);
+
+    // (#29) Revelação TV: SVGs xilogravura, just-flipped exclusivo, Typewriter e galeria sem botões PNG na TV
+    const html = fs.readFileSync(path.join(ROOT, 'games/kukukaya/index.html'), 'utf8');
+    assert.match(css, /#card1-emojis\s*\{[^}]*white-space:\s*nowrap/);
+    assert.match(html, /Baixe seu Story pelo celular/);
+
+    TV.cards = [
+      { idx: 0, targetIdx: 0, creatorIdx: 0, emojis: ['🐕', '🔥'], cardName: 'A Sentença', question: 'Q1?', startAuthorIdx: 0, startText: 'Tudo muda hoje', bridge: { id: 'mas', title: 'A Oposição', word: 'MAS', icon: '⚔️', svg: '<svg viewBox="0 0 10 10"><path d="M1 1"/></svg>' }, endAuthorIdx: 1, endText: 'ninguém vai acreditar.', sealId: 'lua', votes: 3 }
+    ];
+    TV.phase = 'reveal';
+    TV.autoReveal = false;
+    TV.revealCardIdx = 0;
+    TV.revealTempo = 1;
+    TV.renderRevealState();
+    assert.match(env.getOrCreate('card2-svg').innerHTML, /<svg/);
+    assert.match(env.getOrCreate('card3-svg').innerHTML, /<svg/);
+    assert.equal(env.getOrCreate('tarot-slot-1').classList.contains('is-flipped'), true);
+    assert.equal(env.getOrCreate('tarot-slot-1').classList.contains('just-flipped'), true);
+    assert.equal(env.getOrCreate('tarot-slot-2').classList.contains('just-flipped'), false);
+
+    TV.revealTempo = 2;
+    TV.renderRevealState();
+    assert.equal(env.getOrCreate('tarot-slot-1').classList.contains('is-flipped'), true);
+    assert.equal(env.getOrCreate('tarot-slot-1').classList.contains('just-flipped'), false);
+    assert.equal(env.getOrCreate('tarot-slot-2').classList.contains('is-flipped'), true);
+    assert.equal(env.getOrCreate('tarot-slot-2').classList.contains('just-flipped'), true);
+
+    TV.revealTempo = 3;
+    TV.renderRevealState();
+    assert.ok(Typewriter.timer !== null);
+    Typewriter.stopAndFlush();
+    assert.equal(Typewriter.timer, null);
+    assert.equal(env.getOrCreate('interp-part3').textContent, 'ninguém vai acreditar.”');
+
+    const gal = env.getOrCreate('tv-gallery');
+    assert.equal(gal.children.length, 4);
+    assert.doesNotMatch(gal.children[0].innerHTML, /<button/i);
   } finally {
+    clearTimeout(TV.autoRevealTimer);
+    Typewriter.stopAndFlush();
     TV.players = prevPlayers;
     TV.cards = prevCards;
     TV.phase = prevPhase;
