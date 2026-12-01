@@ -17,13 +17,13 @@ import {
   escapeHtml,
   isEmbeddedOrLocal,
   getPublicInviteUrl,
+  loadScriptOnce,
   Typewriter,
   cleanStartText,
   cleanEndText,
   formatBridgeWord,
   ensureEndPunctuation
 } from './utils.js';
-import { downloadStoryCard } from './story-card.js';
 import { parseClientMessage } from './protocol.js';
 
 const VALID_SEAL_IDS = DESTINY_SEALS.map(s => s.id);
@@ -135,7 +135,8 @@ export const TV = {
     });
   },
 
-  renderQRCode() {
+  async renderQRCode() {
+    const seq = (this._qrRenderSeq = (this._qrRenderSeq || 0) + 1);
     const qrContainer = document.getElementById('tv-qrcode');
     qrContainer.innerHTML = '';
     const inviteUrl = getPublicInviteUrl(this.roomCode);
@@ -144,16 +145,22 @@ export const TV = {
     hintEl.textContent = inviteUrl;
 
     try {
-      new QRCode(qrContainer, {
+      if (typeof window.QRCode !== 'function') {
+        await loadScriptOnce('./vendor/qrcode.min.js');
+      }
+      if (seq !== this._qrRenderSeq) return;
+      qrContainer.innerHTML = '';
+      new window.QRCode(qrContainer, {
         text: inviteUrl,
         width: 192,
         height: 192,
         colorDark: '#090b14',
         colorLight: '#f4ecd8',
-        correctLevel: QRCode.CorrectLevel.M
+        correctLevel: window.QRCode.CorrectLevel.M
       });
     } catch (e) {
-      qrContainer.innerHTML = `<p class="text-xs text-amber-300">Código: ${this.roomCode}</p>`;
+      if (seq !== this._qrRenderSeq) return;
+      qrContainer.innerHTML = `<p class="text-xs text-amber-300">Código: ${escapeHtml(this.roomCode)}</p>`;
     }
   },
 
@@ -816,7 +823,14 @@ export const TV = {
       const btn = document.createElement('button');
       btn.className = 'btn-gold w-full py-2.5 rounded-xl text-xs font-mono-code cursor-pointer';
       btn.textContent = '📸 Baixar Carta 9:16 (PNG para Story)';
-      btn.onclick = () => downloadStoryCard(r);
+      btn.onclick = async () => {
+        try {
+          const { downloadStoryCard } = await import('./story-card.js');
+          downloadStoryCard(r);
+        } catch (e) {
+          showToast('Não foi possível gerar a carta agora.');
+        }
+      };
       item.appendChild(btn);
       gal.appendChild(item);
     });

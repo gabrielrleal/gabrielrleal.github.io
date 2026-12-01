@@ -209,3 +209,72 @@ test('utils.js: cleanEndText remove reticências, conjunção repetida e ajusta 
   assert.equal(ensureEndPunctuation('tudo muda!'), 'tudo muda!');
   assert.equal(ensureEndPunctuation(''), '');
 });
+
+test('utils.js: loadScriptOnce deduplica carregamento e permite retry após erro', async () => {
+  const { loadScriptOnce } = await import('../games/kukukaya/js/utils.js');
+
+  function createFakeDoc() {
+    const appended = [];
+    const listeners = new WeakMap();
+    return {
+      appended,
+      head: {
+        appendChild(el) {
+          appended.push(el);
+        }
+      },
+      querySelector() {
+        return appended.find(el => el.dataset.loaded === 'true') || null;
+      },
+      createElement() {
+        const map = new Map();
+        const el = {
+          src: '',
+          async: false,
+          dataset: {},
+          removed: false,
+          addEventListener(type, fn) {
+            if (!map.has(type)) map.set(type, []);
+            map.get(type).push(fn);
+          },
+          dispatch(type) {
+            for (const fn of map.get(type) || []) fn();
+          },
+          remove() {
+            el.removed = true;
+          }
+        };
+        listeners.set(el, map);
+        return el;
+      }
+    };
+  }
+
+  const doc1 = createFakeDoc();
+  const p1 = loadScriptOnce('./vendor/qrcode.min.js', doc1);
+  const p2 = loadScriptOnce('./vendor/qrcode.min.js', doc1);
+  assert.equal(p1, p2);
+  assert.equal(doc1.appended.length, 1);
+
+  doc1.appended[0].dispatch('load');
+  await p1;
+  await p2;
+  assert.equal(doc1.appended[0].dataset.loaded, 'true');
+
+  // Nova chamada após carregado não injeta outro <script>
+  await loadScriptOnce('./vendor/qrcode.min.js', doc1);
+  assert.equal(doc1.appended.length, 1);
+
+  // Erro limpa cache e remove tag, permitindo nova tentativa
+  const doc2 = createFakeDoc();
+  const pErr = loadScriptOnce('./vendor/qrcode.min.js', doc2);
+  assert.equal(doc2.appended.length, 1);
+  doc2.appended[0].dispatch('error');
+  await assert.rejects(pErr, /Falha ao carregar script/);
+  assert.equal(doc2.appended[0].removed, true);
+
+  const pRetry = loadScriptOnce('./vendor/qrcode.min.js', doc2);
+  assert.equal(doc2.appended.length, 2);
+  doc2.appended[1].dispatch('load');
+  await pRetry;
+});

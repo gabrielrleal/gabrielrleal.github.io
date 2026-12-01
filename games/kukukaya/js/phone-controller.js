@@ -11,7 +11,6 @@ import {
   cleanStartText,
   cleanEndText
 } from './utils.js';
-import { downloadStoryCard } from './story-card.js';
 import { parseHostMessage, applyVotesDelta } from './protocol.js';
 
 export const Phone = {
@@ -369,7 +368,14 @@ export const Phone = {
         const btn = document.createElement('button');
         btn.className = 'btn-gold w-full py-2.5 rounded-xl text-xs font-mono-code cursor-pointer';
         btn.textContent = '📸 Baixar Carta 9:16 (PNG para Story)';
-        btn.onclick = () => downloadStoryCard(r);
+        btn.onclick = async () => {
+          try {
+            const { downloadStoryCard } = await import('./story-card.js');
+            downloadStoryCard(r);
+          } catch (e) {
+            showToast('Não foi possível gerar a carta agora.');
+          }
+        };
         card.appendChild(btn);
         list.appendChild(card);
       });

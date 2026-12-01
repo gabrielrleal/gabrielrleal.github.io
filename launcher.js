@@ -100,8 +100,9 @@ async function init() {
 }
 
 document.getElementById('fullscreen-button').addEventListener('click', async () => {
+  if (!document.fullscreenEnabled || !document.documentElement.requestFullscreen) return;
   try {
-    await document.documentElement.requestFullscreen?.();
+    await document.documentElement.requestFullscreen();
   } catch (error) {
     console.warn(error);
   }
