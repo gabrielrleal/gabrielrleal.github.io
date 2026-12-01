@@ -215,41 +215,95 @@ export const DESTINY_SEALS = [
   }
 ];
 
-export const SECRET_QUESTIONS = [
-  'Vou ficar rico esse ano?',
-  'Por que eu ainda estou solteiro?',
-  'O que vai acontecer no meu próximo rolê?',
-  'Qual é o meu maior defeito oculto?',
-  'Devo mandar mensagem para quem estou pensando?',
-  'O que meus amigos falam de mim quando eu saio da sala?',
-  'Qual vai ser o maior perrengue do meu mês?',
-  'Meu chefe realmente gosta de mim?',
-  'Vou finalmente conseguir dormir cedo hoje?',
-  'O que o universo está escondendo de mim?',
-  'Qual vai ser o motivo da minha próxima vergonha pública?',
-  'Devo aceitar aquele convite suspeito?',
-  'O que aconteceu na minha vida passada?',
-  'Quando é que a minha sorte no amor vai virar?',
-  'Vou pagar todos os boletos sem chorar?',
-  'Qual talento secreto eu ainda não descobri?',
-  'Quem nesta sala seria o primeiro a me trair num apocalipse?',
-  'Devo mudar de cidade e sumir do mapa?',
-  'O que o destino reservou para o meu fim de semana?',
-  'Por que tudo dá errado bem na minha vez?',
-  'Vou viralizar na internet este ano?',
-  'Qual é a verdadeira razão do meu cansaço?'
+export const QUESTION_PACKS = [
+  {
+    id: 'classico',
+    label: 'Clássico',
+    icon: '🌙',
+    questions: [
+      'Vou ficar rico esse ano?',
+      'Por que eu ainda estou solteiro?',
+      'O que vai acontecer no meu próximo rolê?',
+      'Qual é o meu maior defeito oculto?',
+      'Devo mandar mensagem para quem estou pensando?',
+      'O que meus amigos falam de mim quando eu saio da sala?',
+      'Qual vai ser o maior perrengue do meu mês?',
+      'Meu chefe realmente gosta de mim?',
+      'Vou finalmente conseguir dormir cedo hoje?',
+      'O que o universo está escondendo de mim?',
+      'Qual vai ser o motivo da minha próxima vergonha pública?',
+      'Devo aceitar aquele convite suspeito?',
+      'O que aconteceu na minha vida passada?',
+      'Quando é que a minha sorte no amor vai virar?',
+      'Vou pagar todos os boletos sem chorar?',
+      'Qual talento secreto eu ainda não descobri?',
+      'Quem nesta sala seria o primeiro a me trair num apocalipse?',
+      'Devo mudar de cidade e sumir do mapa?',
+      'O que o destino reservou para o meu fim de semana?',
+      'Por que tudo dá errado bem na minha vez?',
+      'Vou viralizar na internet este ano?',
+      'Qual é a verdadeira razão do meu cansaço?'
+    ]
+  },
+  {
+    id: 'role',
+    label: 'Rolê',
+    icon: '🍻',
+    questions: [
+      'Como vai terminar a festa de sábado?',
+      'Quem desta mesa vai sumir sem se despedir no próximo rolê?',
+      'Qual vai ser o próximo gasto absurdo da minha fatura?',
+      'Vou me arrepender do que eu fizer depois da meia-noite?',
+      'Por que sempre sobra pra mim organizar o churrasco?',
+      'Qual música vai tocar quando eu passar vergonha?',
+      'Devo dizer “só mais uma saideira” hoje?',
+      'Quem aqui vai virar meme no grupo do WhatsApp amanhã?'
+    ]
+  },
+  {
+    id: 'firma',
+    label: 'Firma',
+    icon: '💼',
+    questions: [
+      'Aquela reunião poderia ter sido um e-mail?',
+      'Vou ganhar aumento ou só mais serviço este semestre?',
+      'O que o RH realmente acha do meu perfil?',
+      'Meu chefe já percebeu quando eu estou fingindo produtividade?',
+      'Vou pedir demissão na segunda-feira ou aguentar mais um mês?',
+      'Qual vai ser o próximo imprevisto faltando 5 minutos para o expediente acabar?',
+      'Quem da equipe finge que entende as planilhas?',
+      'Quando vou conseguir tirar férias sem ninguém me ligar?'
+    ]
+  },
+  {
+    id: 'amor',
+    label: 'Amor & Ex',
+    icon: '💘',
+    questions: [
+      'Devo desbloquear ou continuar fingindo que esqueci?',
+      'O meu próximo contatinho vai ser golpe ou romance?',
+      'Por que eu só me apaixono por quem não presta?',
+      'Quem está olhando minhas redes sociais escondido agora?',
+      'O que o meu ex conta por aí sobre mim?',
+      'Vai dar namoro ou só mais uma história constrangedora?',
+      'Devo mandar “oi, sumido(a)” esta semana?',
+      'Qual é o maior sinal vermelho que eu estou ignorando?'
+    ]
+  }
 ];
 
-export const BOT_NAMES = ['Dona Zefa', 'Chico Lua', 'Severina', 'Mestre Galo'];
+export const SECRET_QUESTIONS = QUESTION_PACKS[0].questions;
+
+export const BOT_NAMES = ['Dona Zefa', 'Chico Lua', 'Severina', 'Mestre Galo', 'Estrela', 'Zéfiro', 'Íris', 'Balthazar'];
 export const BOT_CARD_NAMES = [
   'O Cachorro em Brasa', 'O Olho Cogumelo', 'A Faca na Maré', 'O Espelho da Morte',
   'O Galo da Meia-Noite', 'A Vela do Bode', 'A Coroa de Pimenta', 'O Tambor Fantasma'
 ];
 export const BOT_STARTS = [
-  'Essa carta anuncia uma reviravolta inesperada no teu mês',
-  'Essa carta traz um sinal claro bem na hora do boleto',
+  '{carta} anuncia uma reviravolta inesperada no teu mês',
+  '{carta} traz um sinal claro bem na hora do boleto',
   'Você vai receber uma mensagem suspeita ainda esta semana',
-  'Essa carta revela uma fofoca pesada circulando sobre você',
+  '{carta} revela uma fofoca pesada circulando sobre você',
   'Você vai tropeçar numa sorte absurda no meio da rua',
   'O destino traz uma surpresa bizarra para o teu fim de semana'
 ];

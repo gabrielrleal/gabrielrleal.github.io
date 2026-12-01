@@ -163,15 +163,27 @@
           </p>
         </div>
 
-        <!-- 4 Espaços do Círculo -->
+        <!-- Espaços do Círculo (3 a 8 jogadores) -->
         <div class="lg:col-span-7 flex flex-col gap-5">
           <div>
             <h2 class="font-serif-drama text-2xl sm:text-3xl text-[#f4ecd8]">
-              Círculo dos 4 Jogadores
+              Círculo de 3 a 8 Jogadores
             </h2>
             <p class="text-sm text-[#f4ecd8]/70 mt-1">
-              Cada jogador forja uma carta, escreve um início, sela um destino e recebe uma leitura de tarô secreta feita pelos outros 3.
+              Com 3 a 8 participantes, cada pessoa forja uma carta, escreve um início, sela um destino e recebe uma leitura secreta feita pelo grupo.
             </p>
+          </div>
+
+          <div>
+            <div class="text-[11px] font-mono-code uppercase tracking-wider text-amber-300/80 mb-2">
+              Pacote de Perguntas Secretas
+            </div>
+            <div id="tv-pack-selector" class="flex flex-wrap gap-2" role="radiogroup" aria-label="Pacote de perguntas">
+              <button type="button" class="pack-chip is-selected" data-pack="classico" aria-pressed="true">🌙 Clássico</button>
+              <button type="button" class="pack-chip" data-pack="role" aria-pressed="false">🍻 Rolê</button>
+              <button type="button" class="pack-chip" data-pack="firma" aria-pressed="false">💼 Firma</button>
+              <button type="button" class="pack-chip" data-pack="amor" aria-pressed="false">💘 Amor &amp; Ex</button>
+            </div>
           </div>
 
           <div id="tv-lobby-slots" class="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -180,10 +192,10 @@
 
           <div class="flex flex-wrap items-center gap-3 pt-2">
             <button id="btn-start-ritual" disabled class="btn-gold px-6 py-3.5 rounded-xl text-base flex-1 sm:flex-none cursor-pointer">
-              🕯️ Começar Ritual (0/4)
+              🕯️ Começar Ritual (0/3 mín.)
             </button>
             <button id="btn-fill-bots" class="btn-crimson px-5 py-3.5 rounded-xl text-sm cursor-pointer">
-              🤖 Preencher com Bots (Teste Rápido)
+              🤖 Completar com Bots (Mín. 3)
             </button>
           </div>
         </div>
@@ -215,11 +227,12 @@
     <!-- =========================================================
          TV VIEW 3: MESA DA BRUXA — 3 CARTAS 2:3 + INTERPRETAÇÃO UNIFICADA
     ========================================================== -->
-    <div id="tv-view-reveal" class="hidden flex-1 flex flex-col justify-between py-3 gap-4 anim-fade">
+    <div id="tv-view-reveal" class="hidden relative flex-1 flex flex-col justify-between py-3 gap-4 anim-fade">
+      <div id="tv-reactions-layer" aria-hidden="true"></div>
       <!-- TOPO: Pergunta Secreta -->
       <div class="text-center max-w-4xl mx-auto w-full">
         <div class="inline-flex items-center gap-2 text-[11px] sm:text-xs font-mono-code uppercase tracking-[0.22em] text-amber-400 mb-1.5">
-          <span>✦ Tiragem <span id="tv-reveal-index">1</span> de 4</span>
+          <span>✦ Tiragem <span id="tv-reveal-index">1</span> de <span id="tv-reveal-total">4</span></span>
           <span>•</span>
           <span id="tv-reveal-tempo-label" class="text-rose-400 font-bold">Abertura</span>
         </div>
@@ -258,9 +271,9 @@
               <div class="font-tarot text-sm sm:text-base font-bold tracking-[0.25em] text-amber-300/90">I</div>
               <!-- Medalhão Místico com os 2 Emojis -->
               <div class="w-[82%] aspect-square rounded-full border border-amber-400/50 bg-[#080b16]/90 shadow-[inset_0_0_20px_rgba(212,175,55,0.18)] flex items-center justify-center px-1">
-                <span id="card1-emojis" class="text-3xl sm:text-5xl tracking-wider leading-none select-none">🐕🔥</span>
+                <span id="card1-emojis" class="whitespace-nowrap select-none">🐕🔥</span>
               </div>
-              <div class="w-full px-1">
+              <div class="w-full px-2.5 pb-1">
                 <div class="w-10 h-px bg-amber-400/45 mx-auto mb-1.5"></div>
                 <div id="card1-title" class="font-tarot font-bold text-[11px] sm:text-sm text-[#f4ecd8] uppercase tracking-wider leading-tight line-clamp-2">
                   ---
@@ -295,7 +308,7 @@
               <div id="card2-svg" class="w-[78%] aspect-square flex items-center justify-center text-[#f4ecd8] drop-shadow-[0_4px_10px_rgba(0,0,0,0.5)]">
                 <!-- SVG injetado via JS -->
               </div>
-              <div class="w-full px-1">
+              <div class="w-full px-2.5 pb-1">
                 <div class="w-10 h-px bg-amber-400/45 mx-auto mb-1.5"></div>
                 <div id="card2-arcana" class="font-tarot font-bold text-[11px] sm:text-sm text-amber-200 uppercase tracking-wider leading-tight line-clamp-2">
                   A Oposição
@@ -330,7 +343,7 @@
               <div id="card3-svg" class="w-[78%] aspect-square flex items-center justify-center text-[#161210]">
                 <!-- SVG injetado via JS -->
               </div>
-              <div class="w-full px-1">
+              <div class="w-full px-2.5 pb-1">
                 <div class="w-10 h-px bg-[#161210]/40 mx-auto mb-1.5"></div>
                 <div id="card3-title" class="font-tarot font-extrabold text-[11px] sm:text-sm text-[#161210] uppercase tracking-wider leading-tight">
                   O Destino
@@ -353,15 +366,18 @@
           <div id="tv-interpretation-credits" class="hidden text-[11px] font-mono-code text-amber-300/70 mt-2.5 pt-2 border-t border-amber-500/20 anim-fade">
             <!-- Créditos dos 3 autores -->
           </div>
+          <div id="tv-reveal-progress-wrap" class="hidden w-full h-1.5 rounded-full bg-[#090b14]/80 overflow-hidden mt-2.5 border border-amber-500/20">
+            <div id="tv-reveal-progress-bar" class="h-full bg-gradient-to-r from-amber-500 to-amber-200 origin-left"></div>
+          </div>
         </div>
 
         <!-- Controles da Revelação -->
-        <div class="flex flex-wrap items-center justify-center gap-3 pt-3">
+        <div class="flex flex-wrap items-center justify-center gap-3 pt-4 sm:pt-5">
           <button id="btn-reveal-next" class="btn-gold px-7 py-3 rounded-xl text-sm sm:text-base cursor-pointer">
             Carta I — O Presságio
           </button>
           <button id="btn-reveal-auto" class="btn-ghost px-5 py-3 rounded-xl text-xs sm:text-sm cursor-pointer">
-            ⏱️ Modo Automático: OFF
+            ⏱️ Show Automático: ON
           </button>
         </div>
       </div>
@@ -377,7 +393,7 @@
           Qual foi a Melhor Profecia da Noite?
         </h2>
         <p class="text-sm text-[#f4ecd8]/70 mt-1">
-          Votem no celular! (<span id="tv-votes-count" class="text-amber-300 font-bold">0</span>/4 votos recebidos)
+          Votem no celular! (<span id="tv-votes-count" class="text-amber-300 font-bold">0</span>/<span id="tv-votes-total">4</span> votos recebidos)
         </p>
       </div>
 
@@ -409,7 +425,7 @@
 
       <div class="max-w-6xl mx-auto w-full mb-5">
         <h3 class="font-mono-code text-xs uppercase tracking-[0.2em] text-amber-300/80 mb-3 text-center">
-          Galeria da Rodada — Baixe em 9:16 para postar no Story
+          Resumo das Profecias — 📱 Baixe seu Story pelo celular
         </h3>
         <div id="tv-gallery" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           <!-- Galeria via JS -->
@@ -432,7 +448,7 @@
     <header class="flex items-center justify-between pb-3 mb-4 border-b border-amber-500/25">
       <div>
         <h1 class="font-ritual text-lg text-amber-300 leading-none">KUKUKAYA</h1>
-        <span id="phone-player-badge" class="text-xs font-mono-code text-[#f4ecd8]/65">Conectando...</span>
+        <span id="phone-player-badge" class="text-xs font-mono-code text-[#f4ecd8]/65">Pronto para entrar</span>
       </div>
       <div id="phone-timer-pill" class="hidden px-3 py-1 rounded-full bg-rose-900/60 border border-amber-400/50 font-mono-code text-sm font-bold text-amber-200">
         ⏱ <span id="phone-timer-val">90</span>s
@@ -465,14 +481,24 @@
 
     <!-- PHONE VIEW 2: LOBBY -->
     <div id="phone-view-lobby" class="hidden flex-1 flex flex-col items-center justify-center text-center anim-fade">
-      <div class="text-6xl mb-4 animate-bounce">🕯️</div>
+      <div class="text-5xl mb-3 animate-bounce">🕯️</div>
       <h2 class="font-serif-drama text-2xl text-amber-300 font-bold">Você está na Mesa!</h2>
       <p id="phone-lobby-msg" class="text-sm text-[#f4ecd8]/75 mt-2 max-w-xs">
         Aguardando os outros jogadores entrarem na sala...
       </p>
-      <div id="phone-host-start-wrap" class="hidden w-full mt-6">
+      <div class="w-full mt-4 xilo-frame rounded-xl p-3 bg-[#101424]/90 text-left">
+        <div class="text-[10px] font-mono-code uppercase tracking-wider text-amber-300/80 mb-1.5">Conectados na Mesa</div>
+        <ul id="phone-lobby-players" class="flex flex-wrap gap-1.5 text-xs text-[#f4ecd8]"></ul>
+      </div>
+      <p class="text-[11px] font-mono-code text-[#f4ecd8]/65 mt-3 max-w-xs">
+        Ritual: 1. Carta &amp; Pergunta → 2. Início → 3. Destino → 4. Revelação
+      </p>
+      <p id="phone-lobby-bot-hint" class="hidden text-xs text-amber-200/90 bg-amber-500/10 border border-amber-400/35 rounded-xl px-3 py-2 mt-3 max-w-xs">
+        Falta só 1! Clique em “Adicionar 1 Bot” na TV para fechar mesa de 3, ou convide +1 amigo (até 8).
+      </p>
+      <div id="phone-host-start-wrap" class="hidden w-full mt-5">
         <button id="btn-phone-start-ritual" class="btn-gold w-full py-4 rounded-xl text-base cursor-pointer">
-          🔥 Começar Ritual (4/4 Prontos)
+          🔥 Começar Ritual
         </button>
       </div>
       <button id="btn-phone-leave" class="btn-ghost w-full py-3 rounded-xl text-sm mt-4 cursor-pointer">
@@ -610,6 +636,30 @@
       <p id="phone-wait-sub" class="text-sm text-[#f4ecd8]/75 mt-2 max-w-xs">
         A Bruxa está preparando a mesa...
       </p>
+      <div id="phone-reaction-bar" class="hidden w-full max-w-xs mt-6">
+        <p class="text-[11px] font-mono-code uppercase tracking-wider text-amber-300/80 mb-2">
+          Reaja ao vivo na TV!
+        </p>
+        <div class="grid grid-cols-4 gap-2">
+          <button type="button" class="reaction-btn" data-reaction="😂" aria-label="Reagir com risos">😂</button>
+          <button type="button" class="reaction-btn" data-reaction="😱" aria-label="Reagir com susto">😱</button>
+          <button type="button" class="reaction-btn" data-reaction="💀" aria-label="Reagir com caveira">💀</button>
+          <button type="button" class="reaction-btn" data-reaction="🔥" aria-label="Reagir com fogo">🔥</button>
+        </div>
+      </div>
+      <div id="phone-leader-reveal-controls" class="hidden w-full max-w-xs mt-5 pt-4 border-t border-amber-500/20">
+        <p class="text-[10px] font-mono-code uppercase tracking-wider text-amber-300/75 mb-2">
+          Controles do Líder (opcional)
+        </p>
+        <div class="grid grid-cols-2 gap-2">
+          <button id="btn-phone-reveal-pause" type="button" class="btn-ghost py-3 px-3 rounded-xl text-xs font-mono-code min-h-[44px] cursor-pointer">
+            ⏸️ Pausar
+          </button>
+          <button id="btn-phone-reveal-next" type="button" class="btn-gold py-3 px-3 rounded-xl text-xs font-mono-code min-h-[44px] cursor-pointer">
+            ⏭️ Próxima
+          </button>
+        </div>
+      </div>
       <button id="btn-phone-reconnect" class="hidden btn-gold w-full py-3.5 rounded-xl text-base mt-6 cursor-pointer">
         🔄 Reconectar
       </button>
@@ -641,8 +691,13 @@
         <h2 class="font-ritual text-2xl text-[#f4ecd8]">Suas Cartas da Noite</h2>
         <p class="text-xs text-[#f4ecd8]/70 mt-1">Baixe sua sorte em 9:16 pronta para o Story!</p>
       </div>
-      <div id="phone-gallery-list" class="flex flex-col gap-3 pb-6">
+      <div id="phone-gallery-list" class="flex flex-col gap-3 pb-4">
         <!-- Galeria via JS -->
+      </div>
+      <div id="phone-leader-new-round-wrap" class="hidden pt-1 pb-6">
+        <button id="btn-phone-new-round" type="button" class="btn-gold w-full py-3.5 rounded-xl text-sm font-mono-code min-h-[44px] cursor-pointer">
+          🌙 Nova Rodada (Mesmos Jogadores)
+        </button>
       </div>
     </div>
   </section>

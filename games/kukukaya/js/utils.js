@@ -191,6 +191,71 @@ export function formatBridgeWord(word) {
   return String(word || '').trim().replace(/[.…]+$/, '').trim();
 }
 
+export function formatBotStart(template, cardName) {
+  const safeCard = String(cardName || '').trim() || 'Essa carta';
+  return String(template || '').replace(/\{carta\}/g, safeCard);
+}
+
+export function buildRoundDeck(playerCount, witchCards, destinySeals, drawEmojisFn = drawTwoRealmEmojis) {
+  const n = Math.max(3, Math.min(8, Number(playerCount) || 3));
+  const shuffledBridges = [...witchCards].sort(() => Math.random() - 0.5);
+  const shuffledSeals = [...destinySeals].sort(() => Math.random() - 0.5);
+  return Array.from({ length: n }, (_, i) => ({
+    idx: i,
+    emojis: drawEmojisFn(),
+    creatorIdx: i,
+    cardName: '',
+    startAuthorIdx: (i + 1) % n,
+    startText: '',
+    bridge: shuffledBridges[i % shuffledBridges.length],
+    endAuthorIdx: (i + 2) % n,
+    endText: '',
+    sealId: shuffledSeals[i % shuffledSeals.length].id,
+    targetIdx: n === 3 ? i : (i + 3) % n,
+    votes: 0
+  }));
+}
+
+export function getQuestionsForPack(packId, packs = []) {
+  const found = packs.find(p => p.id === packId);
+  if (found && Array.isArray(found.questions) && found.questions.length) {
+    return found.questions;
+  }
+  return packs[0]?.questions || [];
+}
+
+export function assignScoreboardTitles(players = [], cards = []) {
+  const topScore = Math.max(0, ...players.map(p => Number(p.score) || 0));
+  const sortedCards = [...cards].sort((a, b) => (b.votes || 0) - (a.votes || 0));
+  const topCard = sortedCards[0] || null;
+  const fallbackPool = [
+    '🧿 Vidente de Boteco',
+    '🕯️ Aprendiz do Tarô',
+    '⚡ Oráculo Surpresa',
+    '🐍 Conselheiro Oculto',
+    '🔥 Chama do Grupo',
+    '🎭 Alma do Ritual',
+    '🌙 Guardião Astral',
+    '🃏 Místico Audacioso'
+  ];
+
+  return players.map((p, idx) => {
+    if ((Number(p.score) || 0) === topScore && topScore > 0) {
+      return '👑 Oráculo Supremo';
+    }
+    if (topCard && topCard.endAuthorIdx === idx) {
+      return '✍️ Mão do Destino';
+    }
+    if (topCard && topCard.startAuthorIdx === idx) {
+      return '🃏 Profeta do Caos';
+    }
+    if (topCard && topCard.creatorIdx === idx) {
+      return '🔮 Forjador da Carta';
+    }
+    return fallbackPool[idx % fallbackPool.length];
+  });
+}
+
 export function buildStep2Starters(cardName) {
   const name = String(cardName || '').trim() || 'Essa carta';
   return [
@@ -293,6 +358,7 @@ export const Typewriter = {
     }
     this.activeEl = null;
     this.activeText = '';
+    document.getElementById('interp-cursor')?.classList.add('hidden');
   },
 
   typeInto(el, text, speedMs = 28, onDone = null) {
@@ -302,7 +368,7 @@ export const Typewriter = {
     el.textContent = '';
 
     const cursor = document.getElementById('interp-cursor');
-    cursor.classList.remove('hidden');
+    cursor?.classList.remove('hidden');
 
     let i = 0;
     this.timer = setInterval(() => {
@@ -311,6 +377,7 @@ export const Typewriter = {
         this.timer = null;
         this.activeEl = null;
         this.activeText = '';
+        cursor?.classList.add('hidden');
         if (onDone) onDone();
         return;
       }

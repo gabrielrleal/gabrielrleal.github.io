@@ -48,8 +48,32 @@ test('protocol.js: parseClientMessage valida join, submits e rejeita payloads ma
     type: 'submit_vote',
     cardIdx: 2
   });
-  assert.equal(parseClientMessage({ type: 'submit_vote', cardIdx: 99 }), null);
+  assert.deepEqual(parseClientMessage({ type: 'submit_vote', cardIdx: 7 }), {
+    type: 'submit_vote',
+    cardIdx: 7
+  });
+  assert.equal(parseClientMessage({ type: 'submit_vote', cardIdx: 8 }), null);
   assert.equal(parseClientMessage({ type: 'submit_vote', cardIdx: '1' }), null);
+
+  assert.deepEqual(parseClientMessage({ type: 'send_reaction', emoji: '😂' }), {
+    type: 'send_reaction',
+    emoji: '😂'
+  });
+  assert.equal(parseClientMessage({ type: 'send_reaction', emoji: '🤖' }), null);
+  assert.equal(parseClientMessage({ type: 'send_reaction', emoji: '<script>' }), null);
+
+  assert.deepEqual(parseClientMessage({ type: 'host_reveal_control', action: 'toggle_pause' }), {
+    type: 'host_reveal_control',
+    action: 'toggle_pause'
+  });
+  assert.deepEqual(parseClientMessage({ type: 'host_reveal_control', action: 'next' }), {
+    type: 'host_reveal_control',
+    action: 'next'
+  });
+  assert.equal(parseClientMessage({ type: 'host_reveal_control', action: 'rewind' }), null);
+  assert.deepEqual(parseClientMessage({ type: 'host_new_round_from_phone' }), {
+    type: 'host_new_round_from_phone'
+  });
 });
 
 test('protocol.js: parseHostMessage valida eventos do Host incluindo delta de phase_gallery', async () => {
@@ -76,6 +100,47 @@ test('protocol.js: parseHostMessage valida eventos do Host incluindo delta de ph
     votes: [2, 1, 0, 1]
   });
   assert.equal(parseHostMessage({ type: 'phase_gallery' }), null);
+
+  assert.deepEqual(
+    parseHostMessage({ type: 'joined', playerIdx: 7, name: 'Ana', isLeader: false, roomCode: 'KUKU' }),
+    { type: 'joined', playerIdx: 7, name: 'Ana', isLeader: false, roomCode: 'KUKU' }
+  );
+  assert.equal(parseHostMessage({ type: 'joined', playerIdx: 8, name: 'Ana' }), null);
+
+  assert.deepEqual(
+    parseHostMessage({ type: 'lobby_update', count: 8, canStart: true, players: ['Ana', 'Beto'] }),
+    { type: 'lobby_update', count: 8, canStart: true, players: ['Ana', 'Beto'] }
+  );
+  assert.equal(parseHostMessage({ type: 'lobby_update', count: 9, canStart: true }), null);
+
+  assert.deepEqual(
+    parseHostMessage({
+      type: 'phase_wait',
+      title: 'TV',
+      sub: 'Olhe',
+      allowReactions: true,
+      showRevealControls: true,
+      autoRevealPaused: false
+    }),
+    {
+      type: 'phase_wait',
+      title: 'TV',
+      sub: 'Olhe',
+      allowReactions: true,
+      showRevealControls: true,
+      autoRevealPaused: false
+    }
+  );
+  assert.deepEqual(parseHostMessage({ type: 'reveal_control_state', paused: true }), {
+    type: 'reveal_control_state',
+    paused: true
+  });
+  assert.deepEqual(parseHostMessage({ type: 'phase_gallery', votes: [1, 2], canStartNewRound: true }), {
+    type: 'phase_gallery',
+    readings: null,
+    votes: [1, 2],
+    canStartNewRound: true
+  });
 });
 
 test('protocol.js: applyVotesDelta atualiza apenas votos mantendo leituras cacheadas', async () => {

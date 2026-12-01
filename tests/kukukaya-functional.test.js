@@ -169,9 +169,13 @@ test('TDD: todas as classes CSS usadas nos Passos 2 e 3 de index.html existem no
     }
   }
 
+  const escapeRegExp = str => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const missing = [...usedClasses].filter(cls => {
     const escaped = cls.replace(/([:/[\]#%.])/g, '\\$1');
-    return !combined.includes(`.${cls}`) && !combined.includes(`.${escaped}`);
+    const re = new RegExp(
+      `\\.(?:${escapeRegExp(cls)}|${escapeRegExp(escaped)})(?=$|[\\s,{:>~+.[#])`
+    );
+    return !re.test(combined);
   });
 
   assert.deepEqual(missing, []);
@@ -364,6 +368,7 @@ test('TDD funcional: fluxo completo do Celular simulando os 4 perfis de usuário
 test('TDD funcional: simulação completa de 4 jogadores na TV (lobby até placar final)', async () => {
   const env = installFakeBrowserEnv();
   const { TV } = await import('../games/kukukaya/js/tv-host.js');
+  const { Typewriter } = await import('../games/kukukaya/js/utils.js');
 
   const prevState = {
     phase: TV.phase,
@@ -403,14 +408,10 @@ test('TDD funcional: simulação completa de 4 jogadores na TV (lobby até placa
     });
     assert.equal(TV.players.length, 4);
 
-    // Rejeita nome duplicado ativo e 5º jogador
+    // Rejeita nome duplicado ativo
     const dupConn = makeConn('p-dup');
     TV.handlePlayerMessage(dupConn, { type: 'join', name: 'ana' });
     assert.equal(dupConn.sentMessages[0].type, 'error');
-
-    const fifthConn = makeConn('p-5');
-    TV.handlePlayerMessage(fifthConn, { type: 'join', name: 'Eva' });
-    assert.equal(fifthConn.sentMessages[0].type, 'error');
 
     // Inicia rodada
     TV.startRound();
@@ -456,6 +457,7 @@ test('TDD funcional: simulação completa de 4 jogadores na TV (lobby até placa
       for (let tempo = 0; tempo < 3; tempo++) {
         TV.advanceReveal();
       }
+      Typewriter.stopAndFlush();
       assert.equal(env.getOrCreate('interp-part1').textContent.endsWith('...'), false);
       assert.equal(env.getOrCreate('interp-part2').textContent.includes('...'), false);
       assert.match(env.getOrCreate('interp-part3').textContent, /\.”$/);
@@ -491,6 +493,446 @@ test('TDD funcional: simulação completa de 4 jogadores na TV (lobby até placa
     TV.round = prevState.round;
     TV.minWritingPhaseMs = prevState.minWritingPhaseMs;
     TV.autoReveal = prevState.autoReveal;
+    env.restore();
+  }
+});
+
+test('Polimento mobile e placar (#28): badge, bots oculto em 4/4, formatBotStart e empates em #1', async () => {
+  const css = fs.readFileSync(path.join(ROOT, 'games/kukukaya/kukukaya.css'), 'utf8');
+  assert.match(css, /@media\s*\(max-height:\s*600px\)[\s\S]*#btn-submit-step2[\s\S]*position:\s*static/);
+  assert.match(css, /\.anim-fade\s*\{\s*animation:\s*fadeSlideUp\s+0\.18s/);
+
+  const { formatBotStart } = await import('../games/kukukaya/js/utils.js');
+  assert.equal(
+    formatBotStart('{carta} revela um segredo', 'O Gato Místico'),
+    'O Gato Místico revela um segredo'
+  );
+
+  const env = installFakeBrowserEnv();
+  const { Phone } = await import('../games/kukukaya/js/phone-controller.js');
+  const { TV } = await import('../games/kukukaya/js/tv-host.js');
+  const { Typewriter } = await import('../games/kukukaya/js/utils.js');
+  const prevPlayers = TV.players;
+  const prevCards = TV.cards;
+  const prevPhase = TV.phase;
+
+  try {
+    Phone.openPhoneMode('wxyz');
+    assert.equal(env.getOrCreate('phone-player-badge').textContent, 'Sala WXYZ • Pronto para entrar');
+    Phone.openPhoneMode('');
+    assert.equal(env.getOrCreate('phone-player-badge').textContent, 'Pronto para entrar');
+
+    TV.phase = 'lobby';
+    TV.players = [
+      { id: '1', name: 'Ana', isBot: false, conn: null, score: 100, question: 'Q1?' },
+      { id: '2', name: 'Beto', isBot: false, conn: null, score: 100, question: 'Q2?' },
+      { id: '3', name: 'Caio', isBot: false, conn: null, score: 0, question: 'Q3?' },
+      { id: '4', name: 'Duda', isBot: false, conn: null, score: 0, question: 'Q4?' }
+    ];
+    TV.renderLobbySlots();
+    const fillBtn = env.getOrCreate('btn-fill-bots', 'button');
+    assert.equal(fillBtn.disabled, true);
+    assert.equal(fillBtn.classList.contains('hidden'), true);
+
+    TV.cards = [
+      { idx: 0, targetIdx: 0, creatorIdx: 0, emojis: ['🐕', '🔥'], cardName: 'C1', question: 'Q1?', startAuthorIdx: 0, startText: 'S1', bridge: { id: 'e_ainda', word: 'E AINDA' }, endAuthorIdx: 1, endText: 'F1', sealId: 'lua', votes: 3 },
+      { idx: 1, targetIdx: 1, creatorIdx: 1, emojis: ['🐈', '🌊'], cardName: 'C2', question: 'Q2?', startAuthorIdx: 2, startText: 'S2', bridge: { id: 'mas', word: 'MAS' }, endAuthorIdx: 3, endText: 'F2', sealId: 'sol', votes: 0 },
+      { idx: 2, targetIdx: 2, creatorIdx: 2, emojis: ['🦉', '⚡'], cardName: 'C3', question: 'Q3?', startAuthorIdx: 2, startText: 'S3', bridge: { id: 'mas', word: 'MAS' }, endAuthorIdx: 3, endText: 'F3', sealId: 'sol', votes: 0 },
+      { idx: 3, targetIdx: 3, creatorIdx: 3, emojis: ['🐍', '🌙'], cardName: 'C4', question: 'Q4?', startAuthorIdx: 2, startText: 'S4', bridge: { id: 'mas', word: 'MAS' }, endAuthorIdx: 3, endText: 'F4', sealId: 'sol', votes: 0 }
+    ];
+    TV.players.forEach(p => { p.score = 100; });
+    TV.players[2].score = 0;
+    TV.players[3].score = 0;
+    TV.finishVoting();
+
+    const sb = env.getOrCreate('tv-scoreboard');
+    assert.equal(sb.children.length, 4);
+    assert.ok(sb.children[0].className.includes('bg-amber-500/15'));
+    assert.ok(sb.children[1].className.includes('bg-amber-500/15'));
+    assert.match(sb.children[0].innerHTML, /#1/);
+    assert.match(sb.children[1].innerHTML, /#1/);
+    assert.ok(!sb.children[2].className.includes('bg-amber-500/15'));
+    assert.match(sb.children[2].innerHTML, /#3/);
+
+    // (#29) Revelação TV: SVGs xilogravura, just-flipped exclusivo, Typewriter e galeria sem botões PNG na TV
+    const html = fs.readFileSync(path.join(ROOT, 'games/kukukaya/index.html'), 'utf8');
+    assert.match(css, /#card1-emojis\s*\{[^}]*white-space:\s*nowrap/);
+    assert.match(html, /Baixe seu Story pelo celular/);
+
+    TV.cards = [
+      { idx: 0, targetIdx: 0, creatorIdx: 0, emojis: ['🐕', '🔥'], cardName: 'A Sentença', question: 'Q1?', startAuthorIdx: 0, startText: 'Tudo muda hoje', bridge: { id: 'mas', title: 'A Oposição', word: 'MAS', icon: '⚔️', svg: '<svg viewBox="0 0 10 10"><path d="M1 1"/></svg>' }, endAuthorIdx: 1, endText: 'ninguém vai acreditar.', sealId: 'lua', votes: 3 }
+    ];
+    TV.phase = 'reveal';
+    TV.autoReveal = false;
+    TV.revealCardIdx = 0;
+    TV.revealTempo = 1;
+    TV.renderRevealState();
+    assert.match(env.getOrCreate('card2-svg').innerHTML, /<svg/);
+    assert.match(env.getOrCreate('card3-svg').innerHTML, /<svg/);
+    assert.equal(env.getOrCreate('tarot-slot-1').classList.contains('is-flipped'), true);
+    assert.equal(env.getOrCreate('tarot-slot-1').classList.contains('just-flipped'), true);
+    assert.equal(env.getOrCreate('tarot-slot-2').classList.contains('just-flipped'), false);
+
+    TV.revealTempo = 2;
+    TV.renderRevealState();
+    assert.equal(env.getOrCreate('tarot-slot-1').classList.contains('is-flipped'), true);
+    assert.equal(env.getOrCreate('tarot-slot-1').classList.contains('just-flipped'), false);
+    assert.equal(env.getOrCreate('tarot-slot-2').classList.contains('is-flipped'), true);
+    assert.equal(env.getOrCreate('tarot-slot-2').classList.contains('just-flipped'), true);
+
+    TV.revealTempo = 3;
+    TV.renderRevealState();
+    assert.ok(Typewriter.timer !== null);
+    Typewriter.stopAndFlush();
+    assert.equal(Typewriter.timer, null);
+    assert.equal(env.getOrCreate('interp-part3').textContent, 'ninguém vai acreditar.”');
+
+    const gal = env.getOrCreate('tv-gallery');
+    assert.equal(gal.children.length, 4);
+    assert.doesNotMatch(gal.children[0].innerHTML, /<button/i);
+  } finally {
+    clearTimeout(TV.autoRevealTimer);
+    Typewriter.stopAndFlush();
+    TV.players = prevPlayers;
+    TV.cards = prevCards;
+    TV.phase = prevPhase;
+    env.restore();
+  }
+});
+
+test('Mesas dinâmicas de 3 a 8 jogadores e lista de conectados no celular (#32)', async () => {
+  const env = installFakeBrowserEnv();
+  const { Phone } = await import('../games/kukukaya/js/phone-controller.js');
+  const { TV } = await import('../games/kukukaya/js/tv-host.js');
+  const { Typewriter, buildRoundDeck } = await import('../games/kukukaya/js/utils.js');
+  const { WITCH_CARDS, DESTINY_SEALS } = await import('../games/kukukaya/js/data.js');
+
+  const prevState = {
+    phase: TV.phase,
+    players: TV.players,
+    cards: TV.cards,
+    round: TV.round,
+    minWritingPhaseMs: TV.minWritingPhaseMs,
+    autoReveal: TV.autoReveal
+  };
+
+  try {
+    // Valida anel para N = 3, 4, 5, 8 (sem sobreposição de alvo e autores e com deck de 8 válido)
+    for (const n of [3, 4, 5, 8]) {
+      const deck = buildRoundDeck(n, WITCH_CARDS, DESTINY_SEALS);
+      assert.equal(deck.length, n);
+      deck.forEach((c, i) => {
+        assert.ok(c.bridge && c.bridge.id);
+        assert.ok(c.sealId);
+        assert.notEqual(c.startAuthorIdx, c.targetIdx);
+        assert.notEqual(c.endAuthorIdx, c.targetIdx);
+        assert.equal(c.targetIdx, n === 3 ? i : (i + 3) % n);
+      });
+    }
+
+    // Lobby no celular exibe lista de nomes e dica de 1 Bot quando houver 2 humanos
+    Phone.handleHostMessage({ type: 'lobby_update', count: 2, canStart: false, players: ['Ana', 'Beto'] });
+    const listEl = env.getOrCreate('phone-lobby-players');
+    assert.equal(listEl.children.length, 2);
+    assert.equal(listEl.children[0].textContent, '👑 Ana');
+    assert.equal(listEl.children[1].textContent, 'Beto');
+    assert.equal(env.getOrCreate('phone-lobby-bot-hint').classList.contains('hidden'), false);
+
+    Phone.handleHostMessage({ type: 'lobby_update', count: 3, canStart: true, players: ['Ana', 'Beto', 'Caio'] });
+    assert.equal(env.getOrCreate('phone-lobby-bot-hint').classList.contains('hidden'), true);
+    assert.equal(env.getOrCreate('phone-host-start-wrap').classList.contains('hidden'), false);
+
+    // Simulação completa ponta a ponta com N = 3 e N = 8 jogadores (e rejeição do 9º)
+    for (const n of [3, 5, 8]) {
+      TV.minWritingPhaseMs = 0;
+      TV.autoReveal = false;
+      TV.players = [];
+      TV.cards = [];
+      TV.round = 1;
+      TV.phase = 'lobby';
+      TV.phaseController = null;
+
+      const conns = Array.from({ length: n }, (_, i) => ({
+        peer: `peer-${n}-${i}`,
+        open: true,
+        sentMessages: [],
+        send(payload) { this.sentMessages.push(payload); }
+      }));
+      conns.forEach((conn, i) => TV.handlePlayerMessage(conn, { type: 'join', name: `Jog${i + 1}` }));
+      assert.equal(TV.players.length, n);
+
+      if (n === 8) {
+        const extra = { peer: 'peer-9', open: true, sentMessages: [], send(p) { this.sentMessages.push(p); } };
+        TV.handlePlayerMessage(extra, { type: 'join', name: 'Nono' });
+        assert.equal(TV.players.length, 8);
+        assert.equal(extra.sentMessages[0].type, 'error');
+      }
+
+      TV.startRound();
+      assert.equal(TV.cards.length, n);
+
+      conns.forEach((conn, idx) => {
+        TV.handlePlayerMessage(conn, { type: 'submit_step1', cardName: `Carta ${idx}`, question: `Q${idx}?` });
+      });
+      await new Promise(r => setTimeout(r, 650));
+      assert.equal(TV.phase, 'step2');
+
+      conns.forEach((conn, idx) => {
+        TV.handlePlayerMessage(conn, { type: 'submit_step2', startText: `Início ${idx} fica estranho` });
+      });
+      await new Promise(r => setTimeout(r, 650));
+      assert.equal(TV.phase, 'step3');
+
+      conns.forEach((conn, idx) => {
+        TV.handlePlayerMessage(conn, { type: 'submit_step3', endText: `desfecho ${idx}.`, sealId: 'lua' });
+      });
+      await new Promise(r => setTimeout(r, 650));
+      assert.equal(TV.phase, 'reveal');
+
+      for (let card = 0; card < n; card++) {
+        TV.advanceReveal();
+        TV.advanceReveal();
+        TV.advanceReveal();
+        Typewriter.stopAndFlush();
+        TV.advanceReveal();
+      }
+      assert.equal(TV.phase, 'voting');
+
+      conns.forEach((conn, idx) => {
+        const validCard = TV.cards.find(c => c.endAuthorIdx !== idx);
+        TV.handlePlayerMessage(conn, { type: 'submit_vote', cardIdx: validCard.idx });
+      });
+      await new Promise(r => setTimeout(r, 650));
+      assert.equal(TV.phase, 'results');
+      assert.equal(env.getOrCreate('tv-scoreboard').children.length, n);
+      assert.equal(env.getOrCreate('tv-gallery').children.length, n);
+    }
+  } finally {
+    clearInterval(TV.timer);
+    clearTimeout(TV.autoRevealTimer);
+    Typewriter.stopAndFlush();
+    TV.phase = prevState.phase;
+    TV.players = prevState.players;
+    TV.cards = prevState.cards;
+    TV.round = prevState.round;
+    TV.minWritingPhaseMs = prevState.minWritingPhaseMs;
+    TV.autoReveal = prevState.autoReveal;
+    env.restore();
+  }
+});
+
+test('Reações ao vivo na revelação (#31): throttle no celular/TV, XSS-safe e animação GPU', async () => {
+  const css = fs.readFileSync(path.join(ROOT, 'games/kukukaya/kukukaya.css'), 'utf8');
+  assert.match(css, /@keyframes\s+floatReactionUp[\s\S]*transform:\s*translate3d/);
+  assert.match(css, /\.reaction-btn[\s\S]*min-height:\s*48px/);
+
+  const env = installFakeBrowserEnv();
+  const { Phone } = await import('../games/kukukaya/js/phone-controller.js');
+  const { TV } = await import('../games/kukukaya/js/tv-host.js');
+
+  const prevPhase = TV.phase;
+  const prevPlayers = TV.players;
+  const origSend = Phone.send;
+  const sent = [];
+  Phone.send = payload => sent.push(payload);
+  Phone.lastReactionSentAt = 0;
+
+  try {
+    Phone.handleHostMessage({ type: 'phase_wait', title: 'TV', sub: 'Olhe', allowReactions: true });
+    assert.equal(env.getOrCreate('phone-reaction-bar').classList.contains('hidden'), false);
+
+    assert.equal(Phone.sendReaction('🔥'), true);
+    assert.equal(Phone.sendReaction('😂'), false); // throttled < 450ms
+    assert.equal(sent.length, 1);
+    assert.deepEqual(sent[0], { type: 'send_reaction', emoji: '🔥' });
+
+    Phone.handleHostMessage({ type: 'phase_wait', title: 'Aguardando', sub: '', allowReactions: false });
+    assert.equal(env.getOrCreate('phone-reaction-bar').classList.contains('hidden'), true);
+
+    const conn1 = { peer: 'p1', open: true, send() {} };
+    TV.phase = 'reveal';
+    TV.players = [{ id: 'p1', name: '<img src=x onerror=alert(1)>', conn: conn1, isBot: false, score: 0 }];
+    const layer = env.getOrCreate('tv-reactions-layer');
+    layer.innerHTML = '';
+
+    TV.handlePlayerMessage(conn1, { type: 'send_reaction', emoji: '💀' });
+    TV.handlePlayerMessage(conn1, { type: 'send_reaction', emoji: '😂' }); // throttled < 450ms
+    assert.equal(layer.children.length, 1);
+    const bubble = layer.children[0];
+    assert.equal(bubble.children[0].textContent, '💀');
+    assert.equal(bubble.children[1].textContent, '<img src=x onerror=alert(1)>');
+  } finally {
+    Phone.send = origSend;
+    TV.phase = prevPhase;
+    TV.players = prevPlayers;
+    env.restore();
+  }
+});
+
+test('Modo Show Automático na revelação e controles exclusivos do líder (#34)', async () => {
+  const env = installFakeBrowserEnv();
+  const { Phone } = await import('../games/kukukaya/js/phone-controller.js');
+  const { TV } = await import('../games/kukukaya/js/tv-host.js');
+  const { Typewriter } = await import('../games/kukukaya/js/utils.js');
+
+  const prevState = {
+    phase: TV.phase,
+    players: TV.players,
+    cards: TV.cards,
+    round: TV.round,
+    autoReveal: TV.autoReveal,
+    revealTempo: TV.revealTempo,
+    revealCardIdx: TV.revealCardIdx
+  };
+
+  try {
+    const sent0 = [];
+    const sent1 = [];
+    const conn0 = { peer: 'p0', open: true, send: p => sent0.push(p) };
+    const conn1 = { peer: 'p1', open: true, send: p => sent1.push(p) };
+    TV.phaseController = null;
+    TV.phase = 'step3';
+    TV.players = [
+      { id: 'p0', name: 'Ana', conn: conn0, isBot: false, score: 0, question: 'Q0?', submitted: false },
+      { id: 'p1', name: 'Beto', conn: conn1, isBot: false, score: 0, question: 'Q1?', submitted: false },
+      { id: 'p2', name: 'Caio', conn: null, isBot: true, score: 0, question: 'Q2?', submitted: false }
+    ];
+    TV.cards = [
+      { idx: 0, targetIdx: 0, creatorIdx: 0, emojis: ['🐕', '🔥'], cardName: 'C1', startAuthorIdx: 1, startText: 'Início 1', bridge: { id: 'mas', title: 'A Oposição', word: 'MAS...', icon: '⚔️' }, endAuthorIdx: 2, endText: 'fim 1.', sealId: 'lua', votes: 2 },
+      { idx: 1, targetIdx: 1, creatorIdx: 1, emojis: ['🐈', '🌊'], cardName: 'C2', startAuthorIdx: 2, startText: 'Início 2', bridge: { id: 'mas', title: 'A Oposição', word: 'MAS...', icon: '⚔️' }, endAuthorIdx: 0, endText: 'fim 2.', sealId: 'lua', votes: 1 },
+      { idx: 2, targetIdx: 2, creatorIdx: 2, emojis: ['🦉', '⚡'], cardName: 'C3', startAuthorIdx: 0, startText: 'Início 3', bridge: { id: 'mas', title: 'A Oposição', word: 'MAS...', icon: '⚔️' }, endAuthorIdx: 1, endText: 'fim 3.', sealId: 'lua', votes: 0 }
+    ];
+
+    TV.startRevealPhase();
+    assert.equal(TV.phase, 'reveal');
+    assert.equal(TV.autoReveal, true);
+    assert.equal(sent0.find(m => m.type === 'phase_wait').showRevealControls, true);
+    assert.equal(sent1.find(m => m.type === 'phase_wait').showRevealControls, false);
+
+    // Não-líder é ignorado
+    TV.handlePlayerMessage(conn1, { type: 'host_reveal_control', action: 'toggle_pause' });
+    assert.equal(TV.autoReveal, true);
+    TV.handlePlayerMessage(conn1, { type: 'host_reveal_control', action: 'next' });
+    assert.equal(TV.revealTempo, 0);
+
+    // Líder pausa, retoma e avança
+    TV.handlePlayerMessage(conn0, { type: 'host_reveal_control', action: 'toggle_pause' });
+    assert.equal(TV.autoReveal, false);
+    assert.equal(sent0.at(-1).type, 'reveal_control_state');
+    assert.equal(sent0.at(-1).paused, true);
+
+    TV.handlePlayerMessage(conn0, { type: 'host_reveal_control', action: 'toggle_pause' });
+    assert.equal(TV.autoReveal, true);
+
+    TV.handlePlayerMessage(conn0, { type: 'host_reveal_control', action: 'next' });
+    assert.equal(TV.revealTempo, 1);
+
+    // Extensão de +3s no Tempo 3 por reações nos últimos segundos (máx. 2x)
+    TV.revealTempo = 3;
+    TV.revealPauseDeadline = Date.now() + 2000;
+    TV.revealReactionExtensions = 0;
+    assert.equal(TV.extendRevealPauseForReaction(), true);
+    assert.equal(TV.revealReactionExtensions, 1);
+    TV.revealPauseDeadline = Date.now() + 2000;
+    assert.equal(TV.extendRevealPauseForReaction(), true);
+    assert.equal(TV.revealReactionExtensions, 2);
+    TV.revealPauseDeadline = Date.now() + 2000;
+    assert.equal(TV.extendRevealPauseForReaction(), false); // teto atingido
+
+    // Celular do líder exibe controles durante revelação e nova rodada na galeria
+    Phone.playerIdx = 0;
+    Phone.handleHostMessage({
+      type: 'phase_wait',
+      title: 'Olhe para a TV!',
+      sub: '...',
+      allowReactions: true,
+      showRevealControls: true,
+      autoRevealPaused: false
+    });
+    assert.equal(env.getOrCreate('phone-leader-reveal-controls').classList.contains('hidden'), false);
+    assert.match(env.getOrCreate('btn-phone-reveal-pause', 'button').textContent, /Pausar/);
+    Phone.handleHostMessage({ type: 'reveal_control_state', paused: true });
+    assert.match(env.getOrCreate('btn-phone-reveal-pause', 'button').textContent, /Retomar/);
+
+    Phone.handleHostMessage({ type: 'phase_gallery', readings: TV.getReadingsPayload(), canStartNewRound: true });
+    assert.equal(env.getOrCreate('phone-leader-new-round-wrap').classList.contains('hidden'), false);
+    Phone.handleHostMessage({ type: 'phase_gallery', readings: TV.getReadingsPayload(), canStartNewRound: false });
+    assert.equal(env.getOrCreate('phone-leader-new-round-wrap').classList.contains('hidden'), true);
+
+    // Nova rodada via celular: ignora não-líder e aceita líder em results
+    TV.phase = 'results';
+    const prevRound = TV.round;
+    TV.handlePlayerMessage(conn1, { type: 'host_new_round_from_phone' });
+    assert.equal(TV.round, prevRound);
+    TV.handlePlayerMessage(conn0, { type: 'host_new_round_from_phone' });
+    assert.equal(TV.round, prevRound + 1);
+    assert.equal(TV.phase, 'step1');
+  } finally {
+    clearInterval(TV.timer);
+    clearTimeout(TV.autoRevealTimer);
+    Typewriter.stopAndFlush();
+    TV.phase = prevState.phase;
+    TV.players = prevState.players;
+    TV.cards = prevState.cards;
+    TV.round = prevState.round;
+    TV.autoReveal = prevState.autoReveal;
+    TV.revealTempo = prevState.revealTempo;
+    TV.revealCardIdx = prevState.revealCardIdx;
+    env.restore();
+  }
+});
+
+test('Pacote temático selecionado no lobby e títulos cômicos no placar (#33)', async () => {
+  const env = installFakeBrowserEnv();
+  const { TV } = await import('../games/kukukaya/js/tv-host.js');
+  const { Phone } = await import('../games/kukukaya/js/phone-controller.js');
+  const prevState = {
+    phase: TV.phase,
+    players: TV.players,
+    cards: TV.cards,
+    selectedPackId: TV.selectedPackId,
+    packIdPhone: Phone.currentPackId
+  };
+
+  try {
+    const sent0 = [];
+    const conn0 = { peer: 'p0', open: true, send: p => sent0.push(p) };
+    TV.phaseController = null;
+    TV.phase = 'lobby';
+    TV.players = [
+      { id: 'p0', name: 'Ana', conn: conn0, isBot: false, score: 100, question: '', submitted: false },
+      { id: 'b1', name: 'Bot 1', conn: null, isBot: true, score: 0, question: '', submitted: false },
+      { id: 'b2', name: 'Bot 2', conn: null, isBot: true, score: 0, question: '', submitted: false }
+    ];
+
+    assert.equal(TV.selectQuestionPack('firma'), 'firma');
+    TV.startRound();
+    const step1Msg = sent0.find(m => m.type === 'phase_step1');
+    assert.equal(step1Msg.packId, 'firma');
+
+    Phone.handleHostMessage(step1Msg);
+    assert.equal(Phone.currentPackId, 'firma');
+
+    TV.cards.forEach((c, i) => {
+      c.cardName = `C${i}`;
+      c.startText = `S${i}`;
+      c.endText = `F${i}.`;
+      c.votes = i === 0 ? 2 : 0;
+    });
+    TV.players.forEach((p, i) => {
+      p.question = `Q${i}?`;
+    });
+    TV.finishVoting();
+    const sb = env.getOrCreate('tv-scoreboard');
+    assert.match(sb.innerHTML || sb.children.map(c => c.innerHTML).join(' '), /Oráculo Supremo|Profeta|Forjador|Mão do Destino/);
+  } finally {
+    clearInterval(TV.timer);
+    clearTimeout(TV.autoRevealTimer);
+    TV.phase = prevState.phase;
+    TV.players = prevState.players;
+    TV.cards = prevState.cards;
+    TV.selectedPackId = prevState.selectedPackId;
+    Phone.currentPackId = prevState.packIdPhone;
     env.restore();
   }
 });

@@ -11,7 +11,7 @@ import {
   cleanStartText,
   cleanEndText
 } from './utils.js';
-import { parseHostMessage, applyVotesDelta } from './protocol.js';
+import { parseHostMessage, applyVotesDelta, ALLOWED_REACTIONS } from './protocol.js';
 
 export const Phone = {
   peer: null,
@@ -26,6 +26,8 @@ export const Phone = {
   currentStep2Starters: [],
   selectedStep2Starter: null,
   currentStep3Bridge: null,
+  lastReactionSentAt: 0,
+  currentPackId: 'classico',
 
   openPhoneMode(prefillRoom = '') {
     document.getElementById('screen-landing').classList.add('hidden');
@@ -36,9 +38,14 @@ export const Phone = {
       const saved = localStorage.getItem('kukukaya_name');
                if (saved) nameInput.value = saved;
     } catch (e) {}
+    const badge = document.getElementById('phone-player-badge');
     if (prefillRoom) {
-      codeInput.value = prefillRoom.trim().toUpperCase().slice(0, 4);
+      const normalized = prefillRoom.trim().toUpperCase().slice(0, 4);
+      codeInput.value = normalized;
+      if (badge) badge.textContent = normalized ? `Sala ${normalized} • Pronto para entrar` : 'Pronto para entrar';
       setTimeout(() => nameInput.focus(), 120);
+    } else if (badge) {
+      badge.textContent = 'Pronto para entrar';
     }
   },
 
@@ -165,6 +172,8 @@ export const Phone = {
     this.playerName = name;
     try { localStorage.setItem('kukukaya_name', name); } catch (e) {}
 
+    const badge = document.getElementById('phone-player-badge');
+    if (badge) badge.textContent = `Conectando à sala ${code}...`;
     const btn = document.getElementById('btn-join-room');
     btn.disabled = true;
     btn.textContent = 'Conectando à Bruxa...';
@@ -179,6 +188,7 @@ export const Phone = {
           this.handleHostDisconnect();
         } else {
           showToast(peerErrorMessage(err?.type));
+          if (badge) badge.textContent = `Sala ${code} • Pronto para entrar`;
           btn.disabled = false;
           btn.textContent = '🔮 Entrar no Ritual';
         }
@@ -189,6 +199,7 @@ export const Phone = {
         this.handleHostDisconnect();
       } else {
         showToast(peerErrorMessage(err?.type));
+        if (badge) badge.textContent = `Sala ${code} • Pronto para entrar`;
         btn.disabled = false;
         btn.textContent = '🔮 Entrar no Ritual';
       }
@@ -198,6 +209,9 @@ export const Phone = {
   handleHostDisconnect() {
     if (this.leaving) return;
     document.getElementById('phone-timer-pill').classList.add('hidden');
+    document.getElementById('phone-reaction-bar')?.classList.add('hidden');
+    document.getElementById('phone-leader-reveal-controls')?.classList.add('hidden');
+    document.getElementById('phone-leader-new-round-wrap')?.classList.add('hidden');
     document.getElementById('phone-wait-title').textContent = 'Conexão com a TV perdida';
     document.getElementById('phone-wait-sub').textContent = 'Confira se a TV ainda está com a sala aberta e toque em Reconectar.';
     document.getElementById('btn-phone-reconnect').classList.remove('hidden');
@@ -214,9 +228,12 @@ export const Phone = {
     const btn = document.getElementById('btn-join-room');
     btn.disabled = false;
     btn.textContent = '🔮 Entrar no Ritual';
-    document.getElementById('phone-player-badge').textContent = 'Conectando...';
+    document.getElementById('phone-player-badge').textContent = 'Pronto para entrar';
     document.getElementById('phone-host-start-wrap').classList.add('hidden');
     document.getElementById('btn-phone-reconnect').classList.add('hidden');
+    document.getElementById('phone-reaction-bar')?.classList.add('hidden');
+    document.getElementById('phone-leader-reveal-controls')?.classList.add('hidden');
+    document.getElementById('phone-leader-new-round-wrap')?.classList.add('hidden');
     this.showView('phone-view-join');
   },
 
@@ -227,9 +244,21 @@ export const Phone = {
     vibrateMobile(60);
     this.send({ type: 'submit_vote', cardIdx });
     document.getElementById('btn-phone-reconnect').classList.add('hidden');
+    document.getElementById('phone-reaction-bar')?.classList.add('hidden');
+    document.getElementById('phone-leader-reveal-controls')?.classList.add('hidden');
     document.getElementById('phone-wait-title').textContent = 'Voto Registrado!';
     document.getElementById('phone-wait-sub').textContent = 'Olhe para a TV para ver o resultado!';
     this.showView('phone-view-wait');
+  },
+
+  sendReaction(emoji) {
+    if (!ALLOWED_REACTIONS.includes(emoji)) return false;
+    const now = Date.now();
+    if (now - this.lastReactionSentAt < 450) return false;
+    this.lastReactionSentAt = now;
+    vibrateMobile(20);
+    this.send({ type: 'send_reaction', emoji });
+    return true;
   },
 
   send(payload) {
@@ -241,6 +270,10 @@ export const Phone = {
     if (!msg) return;
     if (msg.type === 'error') {
       showToast(msg.message);
+      if (this.playerIdx < 0) {
+        const badge = document.getElementById('phone-player-badge');
+        if (badge) badge.textContent = this.roomCode ? `Sala ${this.roomCode} • Pronto para entrar` : 'Pronto para entrar';
+      }
       const btn = document.getElementById('btn-join-room');
       btn.disabled = false;
       btn.textContent = '🔮 Entrar no Ritual';
@@ -256,12 +289,26 @@ export const Phone = {
       this.showView('phone-view-lobby');
     }
     if (msg.type === 'lobby_update') {
-      document.getElementById('phone-lobby-msg').textContent = msg.count < 4
-        ? `${msg.count} de 4 jogadores conectados. Aguardando o círculo fechar...`
-        : 'Os 4 jogadores estão na mesa! O ritual já pode começar.';
+      const count = msg.count;
+      document.getElementById('phone-lobby-msg').textContent = count < 3
+        ? `${count} conectado(s) • mínimo 3 para iniciar (até 8 jogadores).`
+        : `${count} jogador(es) na mesa! O ritual já pode começar.`;
+      const playersList = document.getElementById('phone-lobby-players');
+      if (playersList && Array.isArray(msg.players)) {
+        playersList.innerHTML = '';
+        msg.players.forEach((pName, i) => {
+          const li = document.createElement('li');
+          li.className = 'px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-400/35 font-mono-code text-[11px]';
+          li.textContent = i === 0 ? `👑 ${pName}` : pName;
+          playersList.appendChild(li);
+        });
+      }
+      const botHint = document.getElementById('phone-lobby-bot-hint');
+      if (botHint) botHint.classList.toggle('hidden', count !== 2);
       const wrap = document.getElementById('phone-host-start-wrap');
-      if (msg.canStart) wrap.classList.remove('hidden');
-      else wrap.classList.add('hidden');
+      if (wrap) wrap.classList.toggle('hidden', !msg.canStart);
+      const startBtn = document.getElementById('btn-phone-start-ritual');
+      if (startBtn) startBtn.textContent = `🔥 Começar Ritual (${count} na Mesa)`;
     }
     if (msg.type === 'timer_sync') {
       document.getElementById('phone-timer-pill').classList.remove('hidden');
@@ -270,6 +317,7 @@ export const Phone = {
     if (msg.type === 'phase_step1') {
       hideReconnect();
       vibrateMobile([90, 60, 90]);
+      if (msg.packId) this.currentPackId = msg.packId;
       document.getElementById('phone-s1-emojis').textContent = `${msg.emojis[0]} ${msg.emojis[1]}`;
       document.getElementById('input-card-name').value = '';
       document.getElementById('input-secret-question').value = '';
@@ -310,9 +358,18 @@ export const Phone = {
     if (msg.type === 'phase_wait') {
       hideReconnect();
       document.getElementById('phone-timer-pill').classList.add('hidden');
+      document.getElementById('phone-reaction-bar')?.classList.toggle('hidden', !msg.allowReactions);
+      const leaderControls = document.getElementById('phone-leader-reveal-controls');
+      if (leaderControls) leaderControls.classList.toggle('hidden', !msg.showRevealControls);
+      const pauseBtn = document.getElementById('btn-phone-reveal-pause');
+      if (pauseBtn) pauseBtn.textContent = msg.autoRevealPaused ? '▶️ Retomar' : '⏸️ Pausar';
       document.getElementById('phone-wait-title').textContent = msg.title || 'Olhe para a TV!';
       document.getElementById('phone-wait-sub').textContent = msg.sub || '';
       this.showView('phone-view-wait');
+    }
+    if (msg.type === 'reveal_control_state') {
+      const pauseBtn = document.getElementById('btn-phone-reveal-pause');
+      if (pauseBtn) pauseBtn.textContent = msg.paused ? '▶️ Retomar' : '⏸️ Pausar';
     }
     if (msg.type === 'phase_vote') {
       hideReconnect();
@@ -358,20 +415,26 @@ export const Phone = {
       this.lastReadings = readings;
       vibrateMobile(100);
       document.getElementById('phone-timer-pill').classList.add('hidden');
+      const maxVotes = Math.max(0, ...readings.map(item => Number(item.votes) || 0));
       const list = document.getElementById('phone-gallery-list');
       list.innerHTML = '';
       readings.forEach(r => {
         const seal = DESTINY_SEALS.find(s => s.id === r.sealId) || DESTINY_SEALS[0];
+        const isWinner = maxVotes > 0 && r.votes === maxVotes;
+        const isMineTarget = r.targetIdx === this.playerIdx;
+        const badges = [];
+        if (isWinner) badges.push('<span class="px-2 py-0.5 rounded-full bg-amber-400/20 border border-amber-400/60 text-amber-200 text-[10px] font-mono-code">🏆 Vencedora</span>');
+        if (isMineTarget) badges.push('<span class="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 text-[10px] font-mono-code">✨ Sua Sorte</span>');
         const card = document.createElement('div');
-        card.className = 'xilo-card-tarot rounded-xl p-4';
-        card.innerHTML = `<div class="flex justify-between items-center text-xs font-mono-code text-amber-300"><span>Sorte de ${escapeHtml(r.targetName)}</span><span class="text-lg">${r.emojis[0]}${r.emojis[1]} ${seal.icon}</span></div><p class="text-xs italic text-[#f4ecd8]/70 mb-1">“${escapeHtml(r.question)}”</p><p class="font-serif-drama text-sm text-[#f4ecd8] mb-3">“${escapeHtml(r.startText)} <strong class="text-amber-300">${escapeHtml(formatBridgeWord(r.bridge.word))}</strong> ${escapeHtml(r.endText)}”</p>`;
+        card.className = `xilo-card-tarot rounded-xl p-4 ${isWinner ? 'border-amber-400' : ''}`;
+        card.innerHTML = `<div class="flex justify-between items-center text-xs font-mono-code text-amber-300"><span>Sorte de ${escapeHtml(r.targetName)}</span><span class="text-lg">${r.emojis[0]}${r.emojis[1]} ${seal.icon}</span></div>${badges.length ? `<div class="flex flex-wrap gap-1.5 mt-1.5 mb-1.5">${badges.join('')}</div>` : ''}<p class="text-xs italic text-[#f4ecd8]/70 mb-1">“${escapeHtml(r.question)}”</p><p class="font-serif-drama text-sm text-[#f4ecd8] mb-3">“${escapeHtml(cleanStartText(r.startText))} <strong class="text-amber-300">${escapeHtml(formatBridgeWord(r.bridge.word))}</strong> ${escapeHtml(r.endText)}”</p>`;
         const btn = document.createElement('button');
         btn.className = 'btn-gold w-full py-2.5 rounded-xl text-xs font-mono-code cursor-pointer';
-        btn.textContent = '📸 Baixar Carta 9:16 (PNG para Story)';
+        btn.textContent = '📤 Compartilhar / Salvar Story (9:16)';
         btn.onclick = async () => {
           try {
-            const { downloadStoryCard } = await import('./story-card.js');
-            downloadStoryCard(r);
+            const { shareOrDownloadStoryCard } = await import('./story-card.js');
+            await shareOrDownloadStoryCard({ ...r, isWinner });
           } catch (e) {
             showToast('Não foi possível gerar a carta agora.');
           }
@@ -379,6 +442,11 @@ export const Phone = {
         card.appendChild(btn);
         list.appendChild(card);
       });
+      const leaderNewRound = document.getElementById('phone-leader-new-round-wrap');
+      if (leaderNewRound) {
+        const showNewRound = 'canStartNewRound' in msg ? Boolean(msg.canStartNewRound) : this.playerIdx === 0;
+        leaderNewRound.classList.toggle('hidden', !showNewRound);
+      }
       this.showView('phone-view-gallery');
     }
   }
