@@ -424,21 +424,20 @@ test('story-card.js (#30): renderização 9:16 com banner vencedor, destaque dou
 
 test('QUESTION_PACKS e títulos do placar (#33)', async () => {
   const { QUESTION_PACKS, SECRET_QUESTIONS } = await import('../games/kukukaya/js/data.js');
-  const { getQuestionsForPack, assignScoreboardTitles } = await import('../games/kukukaya/js/utils.js');
+  const { assignScoreboardTitles } = await import('../games/kukukaya/js/utils.js');
 
   assert.equal(QUESTION_PACKS.length, 4);
   const ids = QUESTION_PACKS.map(p => p.id);
   assert.deepEqual(ids, ['classico', 'role', 'firma', 'amor']);
-  assert.equal(SECRET_QUESTIONS, QUESTION_PACKS[0].questions);
+  const totalQuestions = QUESTION_PACKS.reduce((sum, pack) => sum + pack.questions.length, 0);
+  assert.equal(SECRET_QUESTIONS.length, totalQuestions);
+  assert.equal(SECRET_QUESTIONS.length, 46);
 
   for (const pack of QUESTION_PACKS) {
     assert.ok(pack.label && pack.icon);
     assert.ok(Array.isArray(pack.questions) && pack.questions.length >= 8);
-    pack.questions.forEach(q => assert.ok(typeof q === 'string' && q.trim().length > 5));
+    pack.questions.forEach(q => assert.ok(typeof q === 'string' && q.trim().length > 5 && SECRET_QUESTIONS.includes(q)));
   }
-
-  assert.deepEqual(getQuestionsForPack('firma', QUESTION_PACKS), QUESTION_PACKS[2].questions);
-  assert.deepEqual(getQuestionsForPack('inexistente', QUESTION_PACKS), QUESTION_PACKS[0].questions);
 
   const players = [
     { name: 'Ana', score: 200 },

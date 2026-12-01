@@ -216,14 +216,6 @@ export function buildRoundDeck(playerCount, witchCards, destinySeals, drawEmojis
   }));
 }
 
-export function getQuestionsForPack(packId, packs = []) {
-  const found = packs.find(p => p.id === packId);
-  if (found && Array.isArray(found.questions) && found.questions.length) {
-    return found.questions;
-  }
-  return packs[0]?.questions || [];
-}
-
 export function assignScoreboardTitles(players = [], cards = []) {
   const topScore = Math.max(0, ...players.map(p => Number(p.score) || 0));
   const sortedCards = [...cards].sort((a, b) => (b.votes || 0) - (a.votes || 0));
