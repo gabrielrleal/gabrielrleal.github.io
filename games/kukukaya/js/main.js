@@ -1,5 +1,4 @@
 import { SoundFX } from './sound.js';
-import { SoundFX } from './sound.js';
 import { showToast, vibrateMobile, randomItem, getPublicInviteUrl, validateStartText, cleanEndText } from './utils.js';
 
 let tvPromise = null;

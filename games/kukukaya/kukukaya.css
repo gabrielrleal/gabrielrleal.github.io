@@ -557,6 +557,16 @@ textarea:focus-visible,
   font-family: 'Space Mono', monospace;
 }
 
+.live-prophecy-meta > :first-child {
+  min-width: 0;
+}
+
+.step2-card-emojis {
+  font-size: 3rem;
+  line-height: 1;
+  margin: 4px 0;
+}
+
 .live-bridge-pill {
   display: inline-block;
   padding: 1px 7px;

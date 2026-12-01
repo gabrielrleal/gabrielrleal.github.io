@@ -1,0 +1,496 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const { checkJsFileSyntax } = require('../scripts/ci-check.js');
+
+const ROOT = path.resolve(__dirname, '..');
+
+function createFakeClassList(initial = '') {
+  const set = new Set(String(initial).split(/\s+/).filter(Boolean));
+  return {
+    add(...tokens) {
+      for (const t of tokens) if (t) set.add(t);
+    },
+    remove(...tokens) {
+      for (const t of tokens) set.delete(t);
+    },
+    toggle(token, force) {
+      if (force === undefined) {
+        if (set.has(token)) {
+          set.delete(token);
+          return false;
+        }
+        set.add(token);
+        return true;
+      }
+      if (force) {
+        set.add(token);
+        return true;
+      }
+      set.delete(token);
+      return false;
+    },
+    contains(token) {
+      return set.has(token);
+    },
+    toArray() {
+      return Array.from(set);
+    }
+  };
+}
+
+function createFakeElement(tag = 'div', id = '') {
+  let classNameValue = '';
+  const classList = createFakeClassList();
+  const children = [];
+  const attributes = new Map();
+
+  const el = {
+    tagName: String(tag).toUpperCase(),
+    id,
+    style: {},
+    value: '',
+    placeholder: '',
+    disabled: false,
+    textContent: '',
+    _innerHTML: '',
+    children,
+    classList,
+    onclick: null,
+    get className() {
+      return classNameValue;
+    },
+    set className(val) {
+      classNameValue = String(val || '');
+      for (const existing of classList.toArray()) classList.remove(existing);
+      for (const token of classNameValue.split(/\s+/).filter(Boolean)) classList.add(token);
+    },
+    get innerHTML() {
+      return this._innerHTML;
+    },
+    set innerHTML(val) {
+      this._innerHTML = String(val || '');
+      if (this._innerHTML === '') children.length = 0;
+    },
+    appendChild(child) {
+      children.push(child);
+      return child;
+    },
+    remove() {},
+    focus() {},
+    setSelectionRange() {},
+    setAttribute(name, val) {
+      attributes.set(name, String(val));
+    },
+    getAttribute(name) {
+      return attributes.has(name) ? attributes.get(name) : null;
+    },
+    querySelectorAll(selector) {
+      const sel = String(selector || '').trim();
+      if (sel.startsWith('.')) {
+        const cls = sel.slice(1);
+        return children.filter(c => c.classList.contains(cls));
+      }
+      const tagUpper = sel.toUpperCase();
+      return children.filter(c => c.tagName === tagUpper);
+    }
+  };
+
+  return el;
+}
+
+function installFakeBrowserEnv() {
+  const prevWindow = globalThis.window;
+  const prevDocument = globalThis.document;
+  const elements = new Map();
+
+  const getOrCreate = (id, tag = 'div') => {
+    if (!elements.has(id)) elements.set(id, createFakeElement(tag, id));
+    return elements.get(id);
+  };
+
+  const doc = {
+    getElementById(id) {
+      return getOrCreate(id);
+    },
+    createElement(tag) {
+      return createFakeElement(tag);
+    },
+    querySelectorAll(selector) {
+      const parts = String(selector || '').trim().split(/\s+/);
+      if (parts.length === 2 && parts[0].startsWith('#')) {
+        const parent = elements.get(parts[0].slice(1));
+        return parent ? parent.querySelectorAll(parts[1]) : [];
+      }
+      return [];
+    }
+  };
+
+  globalThis.document = doc;
+  globalThis.window = {
+    location: { protocol: 'http:', hostname: '127.0.0.1', origin: 'http://127.0.0.1:8765', pathname: '/games/kukukaya/index.html', href: 'http://127.0.0.1:8765/games/kukukaya/index.html' }
+  };
+
+  return {
+    doc,
+    elements,
+    getOrCreate,
+    restore() {
+      if (prevWindow === undefined) delete globalThis.window;
+      else globalThis.window = prevWindow;
+      if (prevDocument === undefined) delete globalThis.document;
+      else globalThis.document = prevDocument;
+    }
+  };
+}
+
+test('TDD: main.js deve ser um ES Module sintaticamente válido (sem imports duplicados)', () => {
+  const mainPath = path.join(ROOT, 'games/kukukaya/js/main.js');
+  assert.doesNotThrow(() => checkJsFileSyntax(mainPath, true));
+});
+
+test('TDD: todas as classes CSS usadas nos Passos 2 e 3 de index.html existem no CSS compilado ou local', () => {
+  const html = fs.readFileSync(path.join(ROOT, 'games/kukukaya/index.html'), 'utf8');
+  const tw = fs.readFileSync(path.join(ROOT, 'games/kukukaya/tailwind.local.css'), 'utf8');
+  const css = fs.readFileSync(path.join(ROOT, 'games/kukukaya/kukukaya.css'), 'utf8');
+  const combined = `${tw}\n${css}`;
+
+  const step2Start = html.indexOf('id="phone-view-step2"');
+  const step3End = html.indexOf('id="phone-view-wait"');
+  assert.ok(step2Start !== -1 && step3End > step2Start);
+
+  const sectionHtml = html.slice(step2Start, step3End);
+  const usedClasses = new Set();
+  for (const match of sectionHtml.matchAll(/class="([^"]+)"/g)) {
+    for (const cls of match[1].split(/\s+/)) {
+      if (cls) usedClasses.add(cls);
+    }
+  }
+
+  const missing = [...usedClasses].filter(cls => {
+    const escaped = cls.replace(/([:/[\]#%.])/g, '\\$1');
+    return !combined.includes(`.${cls}`) && !combined.includes(`.${escaped}`);
+  });
+
+  assert.deepEqual(missing, []);
+});
+
+test('TDD funcional: fluxo completo do Celular simulando os 4 perfis de usuários', async () => {
+  const env = installFakeBrowserEnv();
+  try {
+    const { Phone } = await import('../games/kukukaya/js/phone-controller.js');
+    const { validateStartText, cleanEndText } = await import('../games/kukukaya/js/utils.js');
+
+    const sent = [];
+    const origSend = Phone.send;
+    Phone.send = payload => sent.push(payload);
+
+    try {
+      // 1. Entrada na sala como jogadora 0 (Ana)
+      Phone.handleHostMessage({
+        type: 'joined',
+        playerIdx: 0,
+        name: 'Ana',
+        isLeader: true,
+        roomCode: 'TEST'
+      });
+      assert.equal(Phone.playerIdx, 0);
+      assert.equal(env.getOrCreate('phone-player-badge').textContent, 'Ana • Sala TEST');
+
+      // 2. Passo 1
+      Phone.handleHostMessage({
+        type: 'phase_step1',
+        emojis: ['🐕', '🔥'],
+        timeLeft: 90
+      });
+      assert.equal(env.getOrCreate('phone-s1-emojis').textContent, '🐕 🔥');
+
+      // 3. Passo 2 — chips, placeholder visível, erros dos 4 perfis e limpeza
+      Phone.handleHostMessage({
+        type: 'phase_step2',
+        emojis: ['🐕', '🔥'],
+        cardName: 'O Cachorro em Brasa',
+        timeLeft: 90
+      });
+
+      const startersContainer = env.getOrCreate('phone-s2-starters');
+      const startInput = env.getOrCreate('input-start-text', 'textarea');
+      const prefixBar = env.getOrCreate('phone-s2-prefix-bar');
+      const prefixText = env.getOrCreate('phone-s2-prefix-text');
+
+      assert.equal(startersContainer.children.length, 4);
+      assert.equal(startInput.value, '');
+      assert.equal(prefixText.textContent, 'O Cachorro em Brasa anuncia');
+      assert.equal(prefixBar.classList.contains('hidden'), false);
+      assert.equal(startersContainer.children[0].getAttribute('aria-pressed'), 'true');
+      assert.match(startInput.placeholder, /^Ex: /);
+
+      // Perfil apressado envia vazio
+      assert.deepEqual(
+        validateStartText(startInput.value, Phone.selectedStep2Starter.prefix),
+        { ok: false, error: 'Complete a frase com a sua ideia!' }
+      );
+
+      // Perfil perdido escreve uma pergunta
+      assert.deepEqual(
+        validateStartText('vai dar bom?', Phone.selectedStep2Starter.prefix),
+        { ok: false, error: 'Escreva uma previsão, não uma pergunta!' }
+      );
+
+      // Troca para chip Você vai... e depois Livre
+      startersContainer.children[2].onclick();
+      assert.equal(prefixText.textContent, 'Você vai');
+      assert.equal(startersContainer.children[2].getAttribute('aria-pressed'), 'true');
+
+      startersContainer.children[3].onclick();
+      assert.equal(prefixBar.classList.contains('hidden'), true);
+      assert.equal(startersContainer.children[3].getAttribute('aria-pressed'), 'true');
+
+      // Perfil apressado no modo Livre envia 1 palavra
+      assert.deepEqual(
+        validateStartText('Cogumelo', Phone.selectedStep2Starter.prefix),
+        { ok: false, error: 'Escreva pelo menos uma frase curta!' }
+      );
+
+      // Volta para ...anuncia e repete prefixo + ponto final
+      startersContainer.children[0].onclick();
+      assert.equal(prefixBar.classList.contains('hidden'), false);
+      const step2Res = validateStartText(
+        'O Cachorro em Brasa anuncia um boleto gigante.',
+        Phone.selectedStep2Starter.prefix
+      );
+      assert.deepEqual(step2Res, {
+        ok: true,
+        value: 'O Cachorro em Brasa anuncia um boleto gigante'
+      });
+
+      // 4. Passo 3 — Profecia ao Vivo com O Tempo (ENQUANTO) e A Condição (A NÃO SER QUE)
+      Phone.handleHostMessage({
+        type: 'phase_step3',
+        emojis: ['🐕', '🔥'],
+        cardName: 'O Cachorro em Brasa da Meia-Noite',
+        startText: 'O Cachorro em Brasa da Meia-Noite anuncia um boleto gigante.',
+        bridgeId: 'tempo',
+        timeLeft: 90
+      });
+
+      assert.equal(env.getOrCreate('phone-s3-bridge-title').textContent, 'O Tempo');
+      assert.equal(env.getOrCreate('phone-s3-bridge-word').textContent, 'ENQUANTO');
+      assert.equal(env.getOrCreate('phone-s3-start').textContent, 'O Cachorro em Brasa da Meia-Noite anuncia um boleto gigante');
+
+      const endInput = env.getOrCreate('input-end-text', 'textarea');
+      const liveEnd = env.getOrCreate('phone-s3-live-end');
+      assert.equal(liveEnd.classList.contains('is-placeholder'), true);
+
+      endInput.value = '...enquanto você só queria dormir em paz';
+      Phone.updateStep3LivePreview();
+      assert.equal(liveEnd.classList.contains('is-placeholder'), false);
+      assert.equal(liveEnd.textContent, 'você só queria dormir em paz');
+
+      Phone.handleHostMessage({
+        type: 'phase_step3',
+        emojis: ['👁️', '🍄'],
+        cardName: 'O Olho Cogumelo',
+        startText: 'Você vai achar dinheiro no bolso',
+        bridgeId: 'condicao',
+        timeLeft: 90
+      });
+      assert.equal(env.getOrCreate('phone-s3-bridge-word').textContent, 'A NÃO SER QUE');
+      assert.match(endInput.placeholder, /antes da meia-noite/);
+
+      const cleanedEnd = cleanEndText('...a não ser que você esqueça a carteira.', Phone.currentStep3Bridge.word);
+      assert.equal(cleanedEnd, 'você esqueça a carteira.');
+
+      // 5. Votação em duas etapas (carta própria bloqueada)
+      const voteReadings = [
+        {
+          idx: 0,
+          emojis: ['🐕', '🔥'],
+          cardName: 'O Cachorro em Brasa',
+          startText: 'O Cachorro em Brasa anuncia um boleto gigante',
+          bridge: { id: 'tempo', title: 'O Tempo', word: 'ENQUANTO...', icon: '⏳' },
+          endText: 'você só queria dormir em paz.',
+          sealId: 'bobo',
+          targetName: 'Ana',
+          question: 'Vou ficar rico?',
+          endAuthorIdx: 0,
+          votes: 0
+        },
+        {
+          idx: 1,
+          emojis: ['👁️', '🍄'],
+          cardName: 'O Olho Cogumelo',
+          startText: 'Você vai encontrar O Olho Cogumelo',
+          bridge: { id: 'oposicao', title: 'A Oposição', word: 'MAS...', icon: '⚔️' },
+          endText: 'ele só quer café.',
+          sealId: 'lua',
+          targetName: 'Bruno',
+          question: 'Por que estou solteiro?',
+          endAuthorIdx: 1,
+          votes: 0
+        }
+      ];
+
+      Phone.handleHostMessage({ type: 'phase_vote', myIdx: 0, readings: voteReadings });
+      const voteList = env.getOrCreate('phone-vote-list');
+      const btnConfirmVote = env.getOrCreate('btn-confirm-vote', 'button');
+      assert.equal(voteList.children.length, 2);
+      assert.equal(voteList.children[0].disabled, true);
+      assert.equal(voteList.children[1].disabled, false);
+      assert.equal(btnConfirmVote.disabled, true);
+
+      voteList.children[1].onclick();
+      assert.equal(btnConfirmVote.disabled, false);
+      assert.match(btnConfirmVote.textContent, /Bruno/);
+      Phone.confirmVote();
+      assert.deepEqual(sent.at(-1), { type: 'submit_vote', cardIdx: 1 });
+
+      // 6. Galeria com delta de votos
+      Phone.handleHostMessage({ type: 'phase_gallery', votes: [0, 1] });
+      const galleryList = env.getOrCreate('phone-gallery-list');
+      assert.equal(galleryList.children.length, 2);
+      assert.equal(galleryList.children[0].innerHTML.includes('ENQUANTO...'), false);
+      assert.equal(galleryList.children[0].innerHTML.includes('ENQUANTO'), true);
+    } finally {
+      Phone.send = origSend;
+    }
+  } finally {
+    env.restore();
+  }
+});
+
+test('TDD funcional: simulação completa de 4 jogadores na TV (lobby até placar final)', async () => {
+  const env = installFakeBrowserEnv();
+  const { TV } = await import('../games/kukukaya/js/tv-host.js');
+
+  const prevState = {
+    phase: TV.phase,
+    players: TV.players,
+    cards: TV.cards,
+    round: TV.round,
+    minWritingPhaseMs: TV.minWritingPhaseMs,
+    autoReveal: TV.autoReveal
+  };
+
+  try {
+    TV.minWritingPhaseMs = 0;
+    TV.autoReveal = false;
+    TV.players = [];
+    TV.cards = [];
+    TV.round = 1;
+    TV.phase = 'lobby';
+    TV.phaseController = null;
+
+    const makeConn = peerId => {
+      const sentMessages = [];
+      return {
+        peer: peerId,
+        open: true,
+        sentMessages,
+        send(payload) {
+          sentMessages.push(payload);
+        }
+      };
+    };
+
+    const conns = ['p1', 'p2', 'p3', 'p4'].map(makeConn);
+    const names = ['Ana', 'Bruno', 'Carla', 'Diego'];
+
+    names.forEach((name, idx) => {
+      TV.handlePlayerMessage(conns[idx], { type: 'join', name });
+    });
+    assert.equal(TV.players.length, 4);
+
+    // Rejeita nome duplicado ativo e 5º jogador
+    const dupConn = makeConn('p-dup');
+    TV.handlePlayerMessage(dupConn, { type: 'join', name: 'ana' });
+    assert.equal(dupConn.sentMessages[0].type, 'error');
+
+    const fifthConn = makeConn('p-5');
+    TV.handlePlayerMessage(fifthConn, { type: 'join', name: 'Eva' });
+    assert.equal(fifthConn.sentMessages[0].type, 'error');
+
+    // Inicia rodada
+    TV.startRound();
+    assert.equal(TV.phase, 'step1');
+    assert.equal(TV.cards.length, 4);
+
+    // Passo 1
+    conns.forEach((conn, idx) => {
+      TV.handlePlayerMessage(conn, {
+        type: 'submit_step1',
+        cardName: `Carta ${idx + 1}`,
+        question: `Pergunta ${idx + 1}?`
+      });
+    });
+    await new Promise(r => setTimeout(r, 650));
+    assert.equal(TV.phase, 'step2');
+
+    // Passo 2 (com pontuação final que deve ser limpa)
+    conns.forEach((conn, idx) => {
+      TV.handlePlayerMessage(conn, {
+        type: 'submit_step2',
+        startText: `Carta ${idx + 1} anuncia sorte inesperada...`
+      });
+    });
+    await new Promise(r => setTimeout(r, 650));
+    assert.equal(TV.phase, 'step3');
+
+    // Passo 3 (repetindo conjunção da própria carta para validar limpeza na TV)
+    conns.forEach((conn, idx) => {
+      const cardIdx = (idx + 2) % 4;
+      const bridgeWord = TV.cards[cardIdx].bridge.word.replace(/\.+$/, '');
+      TV.handlePlayerMessage(conn, {
+        type: 'submit_step3',
+        endText: `${bridgeWord} você precisa pagar o café.`,
+        sealId: 'lua'
+      });
+    });
+    await new Promise(r => setTimeout(r, 650));
+    assert.equal(TV.phase, 'reveal');
+
+    // Revelação das 4 tiragens (tempos 0..3) sem '...' duplos no meio
+    for (let card = 0; card < 4; card++) {
+      for (let tempo = 0; tempo < 3; tempo++) {
+        TV.advanceReveal();
+      }
+      assert.equal(env.getOrCreate('interp-part1').textContent.endsWith('...'), false);
+      assert.equal(env.getOrCreate('interp-part2').textContent.includes('...'), false);
+      assert.match(env.getOrCreate('interp-part3').textContent, /\.”$/);
+      TV.advanceReveal();
+    }
+    assert.equal(TV.phase, 'voting');
+
+    // Tentativa de auto-voto na carta fechada pelo próprio jogador deve ser ignorada
+    const selfCardIdx = TV.cards.findIndex(c => c.endAuthorIdx === 0);
+    TV.handlePlayerMessage(conns[0], { type: 'submit_vote', cardIdx: selfCardIdx });
+    assert.equal(TV.players[0].submitted, false);
+
+    // Todos os 4 votam validamente na carta 0 (ou 1 se endAuthorIdx === 0)
+    const targetForP0 = selfCardIdx === 0 ? 1 : 0;
+    TV.handlePlayerMessage(conns[0], { type: 'submit_vote', cardIdx: targetForP0 });
+    TV.handlePlayerMessage(conns[1], { type: 'submit_vote', cardIdx: TV.cards[0].endAuthorIdx === 1 ? 1 : 0 });
+    TV.handlePlayerMessage(conns[2], { type: 'submit_vote', cardIdx: TV.cards[0].endAuthorIdx === 2 ? 1 : 0 });
+    TV.handlePlayerMessage(conns[3], { type: 'submit_vote', cardIdx: TV.cards[0].endAuthorIdx === 3 ? 1 : 0 });
+
+    await new Promise(r => setTimeout(r, 650));
+    assert.equal(TV.phase, 'results');
+
+    const totalScore = TV.players.reduce((acc, p) => acc + p.score, 0);
+    assert.ok(totalScore >= 200);
+    assert.equal(env.getOrCreate('tv-scoreboard').children.length, 4);
+    assert.equal(env.getOrCreate('tv-gallery').children.length, 4);
+  } finally {
+    clearInterval(TV.timer);
+    clearTimeout(TV.autoRevealTimer);
+    TV.phase = prevState.phase;
+    TV.players = prevState.players;
+    TV.cards = prevState.cards;
+    TV.round = prevState.round;
+    TV.minWritingPhaseMs = prevState.minWritingPhaseMs;
+    TV.autoReveal = prevState.autoReveal;
+    env.restore();
+  }
+});
