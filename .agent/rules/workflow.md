@@ -4,7 +4,7 @@
 - Nunca faça commit direto na `main`. Sempre sincronize a `main` (`git checkout main && git pull --ff-only origin main`) e crie uma branch nova por tarefa com prefixo semântico (`feat/`, `fix/`, `perf/`, `refactor/`, `chore/`).
 - Use **Conventional Commits** em português (ex.: `feat(kukukaya): ...`, `fix(launcher): ...`).
 - Abra o Pull Request padronizado via `gh pr create` referenciando a Issue (`Closes #<num>`) quando aplicável.
-- **Nunca faça merge automático na `main`:** pare no PR pronto com CI verde para aprovação humana.
+- **Nunca execute `gh pr merge` (nem ofereça fazer o merge pelo chat):** pare sempre no PR pronto com CI verde para que o humano revise o diff e faça o merge manualmente no GitHub.
 - Em tarefas autônomas (`/goal`, `/schedule` ou agente na nuvem), trabalhe apenas em Issues marcadas com a label `ready-for-ai`.
 - **Kanban (GitHub Projects — Arcana Roadmap #5):** mantenha os cards sincronizados com o estado real via `gh project item-edit` — mova para `In progress` ao iniciar a branch/implementação, para `In review` ao abrir o PR e confirme `Done` após o merge na `main` (se faltar permissão no `gh`, peça `gh auth refresh -s project`).
 - **Tags de release:** ao fechar uma versão ou marco estável na `main`, crie uma tag semântica anotada (`git tag -a vX.Y.Z -m "..."` e `git push origin vX.Y.Z`) para facilitar comparações, `git bisect` e rollback.
