@@ -30,6 +30,13 @@ export function parseClientMessage(raw, validSealIds = []) {
     case 'host_start_from_phone':
       return { type: 'host_start_from_phone' };
 
+    case 'host_reveal_control':
+      if (raw.action !== 'toggle_pause' && raw.action !== 'next') return null;
+      return { type: 'host_reveal_control', action: raw.action };
+
+    case 'host_new_round_from_phone':
+      return { type: 'host_new_round_from_phone' };
+
     case 'submit_step1':
       return {
         type: 'submit_step1',
@@ -138,8 +145,13 @@ export function parseHostMessage(raw) {
         sub: sanitizeText(raw.sub, 160)
       };
       if ('allowReactions' in raw) out.allowReactions = Boolean(raw.allowReactions);
+      if ('showRevealControls' in raw) out.showRevealControls = Boolean(raw.showRevealControls);
+      if ('autoRevealPaused' in raw) out.autoRevealPaused = Boolean(raw.autoRevealPaused);
       return out;
     }
+
+    case 'reveal_control_state':
+      return { type: 'reveal_control_state', paused: Boolean(raw.paused) };
 
     case 'phase_vote':
       if (!Array.isArray(raw.readings) || !Number.isInteger(raw.myIdx)) return null;
@@ -149,11 +161,13 @@ export function parseHostMessage(raw) {
       const hasReadings = Array.isArray(raw.readings);
       const hasVotes = Array.isArray(raw.votes);
       if (!hasReadings && !hasVotes) return null;
-      return {
+      const out = {
         type: 'phase_gallery',
         readings: hasReadings ? raw.readings : null,
         votes: hasVotes ? raw.votes : null
       };
+      if ('canStartNewRound' in raw) out.canStartNewRound = Boolean(raw.canStartNewRound);
+      return out;
     }
 
     default:

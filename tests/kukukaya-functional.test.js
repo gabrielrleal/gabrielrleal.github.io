@@ -768,3 +768,116 @@ test('Reações ao vivo na revelação (#31): throttle no celular/TV, XSS-safe e
     env.restore();
   }
 });
+
+test('Modo Show Automático na revelação e controles exclusivos do líder (#34)', async () => {
+  const env = installFakeBrowserEnv();
+  const { Phone } = await import('../games/kukukaya/js/phone-controller.js');
+  const { TV } = await import('../games/kukukaya/js/tv-host.js');
+  const { Typewriter } = await import('../games/kukukaya/js/utils.js');
+
+  const prevState = {
+    phase: TV.phase,
+    players: TV.players,
+    cards: TV.cards,
+    round: TV.round,
+    autoReveal: TV.autoReveal,
+    revealTempo: TV.revealTempo,
+    revealCardIdx: TV.revealCardIdx
+  };
+
+  try {
+    const sent0 = [];
+    const sent1 = [];
+    const conn0 = { peer: 'p0', open: true, send: p => sent0.push(p) };
+    const conn1 = { peer: 'p1', open: true, send: p => sent1.push(p) };
+    TV.phaseController = null;
+    TV.phase = 'step3';
+    TV.players = [
+      { id: 'p0', name: 'Ana', conn: conn0, isBot: false, score: 0, question: 'Q0?', submitted: false },
+      { id: 'p1', name: 'Beto', conn: conn1, isBot: false, score: 0, question: 'Q1?', submitted: false },
+      { id: 'p2', name: 'Caio', conn: null, isBot: true, score: 0, question: 'Q2?', submitted: false }
+    ];
+    TV.cards = [
+      { idx: 0, targetIdx: 0, creatorIdx: 0, emojis: ['🐕', '🔥'], cardName: 'C1', startAuthorIdx: 1, startText: 'Início 1', bridge: { id: 'mas', title: 'A Oposição', word: 'MAS...', icon: '⚔️' }, endAuthorIdx: 2, endText: 'fim 1.', sealId: 'lua', votes: 2 },
+      { idx: 1, targetIdx: 1, creatorIdx: 1, emojis: ['🐈', '🌊'], cardName: 'C2', startAuthorIdx: 2, startText: 'Início 2', bridge: { id: 'mas', title: 'A Oposição', word: 'MAS...', icon: '⚔️' }, endAuthorIdx: 0, endText: 'fim 2.', sealId: 'lua', votes: 1 },
+      { idx: 2, targetIdx: 2, creatorIdx: 2, emojis: ['🦉', '⚡'], cardName: 'C3', startAuthorIdx: 0, startText: 'Início 3', bridge: { id: 'mas', title: 'A Oposição', word: 'MAS...', icon: '⚔️' }, endAuthorIdx: 1, endText: 'fim 3.', sealId: 'lua', votes: 0 }
+    ];
+
+    TV.startRevealPhase();
+    assert.equal(TV.phase, 'reveal');
+    assert.equal(TV.autoReveal, true);
+    assert.equal(sent0.find(m => m.type === 'phase_wait').showRevealControls, true);
+    assert.equal(sent1.find(m => m.type === 'phase_wait').showRevealControls, false);
+
+    // Não-líder é ignorado
+    TV.handlePlayerMessage(conn1, { type: 'host_reveal_control', action: 'toggle_pause' });
+    assert.equal(TV.autoReveal, true);
+    TV.handlePlayerMessage(conn1, { type: 'host_reveal_control', action: 'next' });
+    assert.equal(TV.revealTempo, 0);
+
+    // Líder pausa, retoma e avança
+    TV.handlePlayerMessage(conn0, { type: 'host_reveal_control', action: 'toggle_pause' });
+    assert.equal(TV.autoReveal, false);
+    assert.equal(sent0.at(-1).type, 'reveal_control_state');
+    assert.equal(sent0.at(-1).paused, true);
+
+    TV.handlePlayerMessage(conn0, { type: 'host_reveal_control', action: 'toggle_pause' });
+    assert.equal(TV.autoReveal, true);
+
+    TV.handlePlayerMessage(conn0, { type: 'host_reveal_control', action: 'next' });
+    assert.equal(TV.revealTempo, 1);
+
+    // Extensão de +3s no Tempo 3 por reações nos últimos segundos (máx. 2x)
+    TV.revealTempo = 3;
+    TV.revealPauseDeadline = Date.now() + 2000;
+    TV.revealReactionExtensions = 0;
+    assert.equal(TV.extendRevealPauseForReaction(), true);
+    assert.equal(TV.revealReactionExtensions, 1);
+    TV.revealPauseDeadline = Date.now() + 2000;
+    assert.equal(TV.extendRevealPauseForReaction(), true);
+    assert.equal(TV.revealReactionExtensions, 2);
+    TV.revealPauseDeadline = Date.now() + 2000;
+    assert.equal(TV.extendRevealPauseForReaction(), false); // teto atingido
+
+    // Celular do líder exibe controles durante revelação e nova rodada na galeria
+    Phone.playerIdx = 0;
+    Phone.handleHostMessage({
+      type: 'phase_wait',
+      title: 'Olhe para a TV!',
+      sub: '...',
+      allowReactions: true,
+      showRevealControls: true,
+      autoRevealPaused: false
+    });
+    assert.equal(env.getOrCreate('phone-leader-reveal-controls').classList.contains('hidden'), false);
+    assert.match(env.getOrCreate('btn-phone-reveal-pause', 'button').textContent, /Pausar/);
+    Phone.handleHostMessage({ type: 'reveal_control_state', paused: true });
+    assert.match(env.getOrCreate('btn-phone-reveal-pause', 'button').textContent, /Retomar/);
+
+    Phone.handleHostMessage({ type: 'phase_gallery', readings: TV.getReadingsPayload(), canStartNewRound: true });
+    assert.equal(env.getOrCreate('phone-leader-new-round-wrap').classList.contains('hidden'), false);
+    Phone.handleHostMessage({ type: 'phase_gallery', readings: TV.getReadingsPayload(), canStartNewRound: false });
+    assert.equal(env.getOrCreate('phone-leader-new-round-wrap').classList.contains('hidden'), true);
+
+    // Nova rodada via celular: ignora não-líder e aceita líder em results
+    TV.phase = 'results';
+    const prevRound = TV.round;
+    TV.handlePlayerMessage(conn1, { type: 'host_new_round_from_phone' });
+    assert.equal(TV.round, prevRound);
+    TV.handlePlayerMessage(conn0, { type: 'host_new_round_from_phone' });
+    assert.equal(TV.round, prevRound + 1);
+    assert.equal(TV.phase, 'step1');
+  } finally {
+    clearInterval(TV.timer);
+    clearTimeout(TV.autoRevealTimer);
+    Typewriter.stopAndFlush();
+    TV.phase = prevState.phase;
+    TV.players = prevState.players;
+    TV.cards = prevState.cards;
+    TV.round = prevState.round;
+    TV.autoReveal = prevState.autoReveal;
+    TV.revealTempo = prevState.revealTempo;
+    TV.revealCardIdx = prevState.revealCardIdx;
+    env.restore();
+  }
+});

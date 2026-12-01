@@ -82,13 +82,9 @@ window.addEventListener('DOMContentLoaded', () => {
     const TV = await loadTV();
     TV.advanceReveal();
   });
-  document.getElementById('btn-reveal-auto').addEventListener('click', async event => {
-    const btn = event.currentTarget;
+  document.getElementById('btn-reveal-auto').addEventListener('click', async () => {
     const TV = await loadTV();
-    TV.autoReveal = !TV.autoReveal;
-    btn.textContent = `⏱️ Modo Automático: ${TV.autoReveal ? 'ON' : 'OFF'}`;
-    if (TV.autoReveal) TV.autoRevealTimer = setTimeout(() => TV.advanceReveal(), 2500);
-    else clearTimeout(TV.autoRevealTimer);
+    TV.toggleAutoReveal();
   });
   document.getElementById('btn-toggle-sound').addEventListener('click', event => {
     SoundFX.enabled = !SoundFX.enabled;
@@ -162,6 +158,21 @@ window.addEventListener('DOMContentLoaded', () => {
       Phone.sendReaction(btn.dataset.reaction);
     });
   });
+  document.getElementById('btn-phone-reveal-pause')?.addEventListener('click', async () => {
+    vibrateMobile(30);
+    const Phone = await loadPhone();
+    Phone.send({ type: 'host_reveal_control', action: 'toggle_pause' });
+  });
+  document.getElementById('btn-phone-reveal-next')?.addEventListener('click', async () => {
+    vibrateMobile(30);
+    const Phone = await loadPhone();
+    Phone.send({ type: 'host_reveal_control', action: 'next' });
+  });
+  document.getElementById('btn-phone-new-round')?.addEventListener('click', async () => {
+    vibrateMobile(40);
+    const Phone = await loadPhone();
+    Phone.send({ type: 'host_new_round_from_phone' });
+  });
   document.getElementById('btn-submit-step1').addEventListener('click', async () => {
     const cardName = document.getElementById('input-card-name').value.trim();
     const question = document.getElementById('input-secret-question').value.trim();
@@ -172,6 +183,7 @@ window.addEventListener('DOMContentLoaded', () => {
     Phone.send({ type: 'submit_step1', cardName, question });
     document.getElementById('btn-phone-reconnect').classList.add('hidden');
     document.getElementById('phone-reaction-bar')?.classList.add('hidden');
+    document.getElementById('phone-leader-reveal-controls')?.classList.add('hidden');
     document.getElementById('phone-wait-title').textContent = 'Presságio Enviado!';
     document.getElementById('phone-wait-sub').textContent = 'Aguardando os outros jogadores do círculo...';
     Phone.showView('phone-view-wait');
@@ -190,6 +202,7 @@ window.addEventListener('DOMContentLoaded', () => {
     Phone.send({ type: 'submit_step2', startText: res.value });
     document.getElementById('btn-phone-reconnect').classList.add('hidden');
     document.getElementById('phone-reaction-bar')?.classList.add('hidden');
+    document.getElementById('phone-leader-reveal-controls')?.classList.add('hidden');
     document.getElementById('phone-wait-title').textContent = 'Início Enviado!';
     document.getElementById('phone-wait-sub').textContent = 'A Bruxa está puxando a próxima carta...';
     Phone.showView('phone-view-wait');
@@ -203,6 +216,7 @@ window.addEventListener('DOMContentLoaded', () => {
     Phone.send({ type: 'submit_step3', endText, sealId: Phone.selectedSealId || null });
     document.getElementById('btn-phone-reconnect').classList.add('hidden');
     document.getElementById('phone-reaction-bar')?.classList.add('hidden');
+    document.getElementById('phone-leader-reveal-controls')?.classList.add('hidden');
     document.getElementById('phone-wait-title').textContent = 'Destino Selado!';
     document.getElementById('phone-wait-sub').textContent = 'Prepare-se e olhe para a TV!';
     Phone.showView('phone-view-wait');

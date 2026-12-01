@@ -727,4 +727,9 @@ textarea:focus-visible,
   animation: floatReactionUp 1.85s ease-out forwards;
 }
 
+#tv-reveal-progress-bar {
+  will-change: transform;
+  transform: scaleX(1);
+}
+
 .hidden { display: none !important; }

@@ -354,6 +354,9 @@
           <div id="tv-interpretation-credits" class="hidden text-[11px] font-mono-code text-amber-300/70 mt-2.5 pt-2 border-t border-amber-500/20 anim-fade">
             <!-- Créditos dos 3 autores -->
           </div>
+          <div id="tv-reveal-progress-wrap" class="hidden w-full h-1.5 rounded-full bg-[#090b14]/80 overflow-hidden mt-2.5 border border-amber-500/20">
+            <div id="tv-reveal-progress-bar" class="h-full bg-gradient-to-r from-amber-500 to-amber-200 origin-left"></div>
+          </div>
         </div>
 
         <!-- Controles da Revelação -->
@@ -362,7 +365,7 @@
             Carta I — O Presságio
           </button>
           <button id="btn-reveal-auto" class="btn-ghost px-5 py-3 rounded-xl text-xs sm:text-sm cursor-pointer">
-            ⏱️ Modo Automático: OFF
+            ⏱️ Show Automático: ON
           </button>
         </div>
       </div>
@@ -632,6 +635,19 @@
           <button type="button" class="reaction-btn" data-reaction="🔥" aria-label="Reagir com fogo">🔥</button>
         </div>
       </div>
+      <div id="phone-leader-reveal-controls" class="hidden w-full max-w-xs mt-5 pt-4 border-t border-amber-500/20">
+        <p class="text-[10px] font-mono-code uppercase tracking-wider text-amber-300/75 mb-2">
+          Controles do Líder (opcional)
+        </p>
+        <div class="grid grid-cols-2 gap-2">
+          <button id="btn-phone-reveal-pause" type="button" class="btn-ghost py-3 px-3 rounded-xl text-xs font-mono-code min-h-[44px] cursor-pointer">
+            ⏸️ Pausar
+          </button>
+          <button id="btn-phone-reveal-next" type="button" class="btn-gold py-3 px-3 rounded-xl text-xs font-mono-code min-h-[44px] cursor-pointer">
+            ⏭️ Próxima
+          </button>
+        </div>
+      </div>
       <button id="btn-phone-reconnect" class="hidden btn-gold w-full py-3.5 rounded-xl text-base mt-6 cursor-pointer">
         🔄 Reconectar
       </button>
@@ -663,8 +679,13 @@
         <h2 class="font-ritual text-2xl text-[#f4ecd8]">Suas Cartas da Noite</h2>
         <p class="text-xs text-[#f4ecd8]/70 mt-1">Baixe sua sorte em 9:16 pronta para o Story!</p>
       </div>
-      <div id="phone-gallery-list" class="flex flex-col gap-3 pb-6">
+      <div id="phone-gallery-list" class="flex flex-col gap-3 pb-4">
         <!-- Galeria via JS -->
+      </div>
+      <div id="phone-leader-new-round-wrap" class="hidden pt-1 pb-6">
+        <button id="btn-phone-new-round" type="button" class="btn-gold w-full py-3.5 rounded-xl text-sm font-mono-code min-h-[44px] cursor-pointer">
+          🌙 Nova Rodada (Mesmos Jogadores)
+        </button>
       </div>
     </div>
   </section>

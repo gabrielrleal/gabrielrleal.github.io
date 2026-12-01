@@ -44,8 +44,19 @@ export const TV = {
   timeLeft: 0,
   revealCardIdx: 0,
   revealTempo: 0, // 0=abertura, 1=Presságio, 2=Bruxa, 3=Destino
-  autoReveal: false,
+  autoReveal: true,
   autoRevealTimer: null,
+  revealPauseDeadline: 0,
+  revealRemainingMs: 0,
+  revealReactionExtensions: 0,
+  revealCadence: {
+    openingMs: 4000,
+    card1BreathMs: 3000,
+    card2BreathMs: 3000,
+    card3PauseMs: 10000,
+    reactionExtendMs: 3000,
+    maxReactionExtensions: 2
+  },
   phaseController: null,
 
   startHost() {
@@ -299,6 +310,18 @@ export const TV = {
       if (p.lastReactionAt && now - p.lastReactionAt < 450) return;
       p.lastReactionAt = now;
       this.spawnTvReaction(msg.emoji, p.name);
+      this.extendRevealPauseForReaction();
+    }
+
+    if (msg.type === 'host_reveal_control') {
+      if (senderIdx !== 0 || this.phase !== 'reveal') return;
+      if (msg.action === 'toggle_pause') this.toggleAutoReveal();
+      else if (msg.action === 'next') this.advanceReveal();
+    }
+
+    if (msg.type === 'host_new_round_from_phone') {
+      if (senderIdx !== 0 || this.phase !== 'results') return;
+      this.newRound();
     }
   },
 
@@ -342,11 +365,18 @@ export const TV = {
       const c = this.cards.find(card => card.endAuthorIdx === idx);
       if (c) this.sendToPlayer(p, { type: 'phase_step3', emojis: c.emojis, cardName: c.cardName, startText: c.startText, bridgeId: c.bridge.id, timeLeft: this.timeLeft });
     } else if (this.phase === 'reveal')
-      this.sendToPlayer(p, { type: 'phase_wait', title: 'Olhe para a TV!', sub: 'A Bruxa está virando as cartas!', allowReactions: true });
+      this.sendToPlayer(p, {
+        type: 'phase_wait',
+        title: 'Olhe para a TV!',
+        sub: 'A Bruxa está virando as cartas!',
+        allowReactions: true,
+        showRevealControls: idx === 0,
+        autoRevealPaused: !this.autoReveal
+      });
     else if (this.phase === 'voting' && !p.submitted)
       this.sendToPlayer(p, { type: 'phase_vote', readings: this.getReadingsPayload(), myIdx: idx });
     else if (this.phase === 'results')
-      this.sendToPlayer(p, { type: 'phase_gallery', readings: this.getReadingsPayload() });
+      this.sendToPlayer(p, { type: 'phase_gallery', readings: this.getReadingsPayload(), canStartNewRound: idx === 0 });
   },
 
   fillWithBots() {
@@ -624,19 +654,120 @@ export const TV = {
   },
 
   /* --- PASSO 4: MESA DA BRUXA (3 CARTAS 2:3 + DIGITAÇÃO UNIFICADA) --- */
+  updateAutoRevealButton() {
+    const autoBtn = document.getElementById('btn-reveal-auto');
+    if (autoBtn) {
+      autoBtn.textContent = this.autoReveal ? '⏱️ Show Automático: ON' : '⏸️ Show Automático: PAUSADO';
+    }
+    if (this.players[0]) {
+      this.sendToPlayer(this.players[0], { type: 'reveal_control_state', paused: !this.autoReveal });
+    }
+  },
+
+  resetRevealProgressBar(durationMs = 0) {
+    const wrap = document.getElementById('tv-reveal-progress-wrap');
+    const bar = document.getElementById('tv-reveal-progress-bar');
+    if (!wrap || !bar) return;
+    if (!durationMs || durationMs <= 0) {
+      wrap.classList.add('hidden');
+      bar.style.transition = 'none';
+      bar.style.transform = 'scaleX(1)';
+      return;
+    }
+    wrap.classList.remove('hidden');
+    bar.style.transition = 'none';
+    bar.style.transform = 'scaleX(1)';
+    const startAnim = () => {
+      bar.style.transition = `transform ${durationMs}ms linear`;
+      bar.style.transform = 'scaleX(0)';
+    };
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => requestAnimationFrame(startAnim));
+    } else {
+      startAnim();
+    }
+  },
+
+  scheduleAutoRevealStep(delayMs, showBar = false) {
+    clearTimeout(this.autoRevealTimer);
+    if (!this.autoReveal || this.phase !== 'reveal') {
+      this.revealPauseDeadline = 0;
+      this.resetRevealProgressBar(0);
+      return;
+    }
+    this.revealRemainingMs = delayMs;
+    this.revealPauseDeadline = Date.now() + delayMs;
+    if (showBar) this.resetRevealProgressBar(delayMs);
+    else this.resetRevealProgressBar(0);
+    this.autoRevealTimer = setTimeout(() => {
+      this.revealPauseDeadline = 0;
+      this.revealRemainingMs = 0;
+      this.advanceReveal();
+    }, delayMs);
+  },
+
+  toggleAutoReveal(forceValue) {
+    this.autoReveal = typeof forceValue === 'boolean' ? forceValue : !this.autoReveal;
+    if (this.autoReveal) {
+      if (this.phase === 'reveal') {
+        if (Typewriter.timer) {
+          this.resetRevealProgressBar(0);
+        } else {
+          const fallbackDelay = this.revealRemainingMs > 400
+            ? this.revealRemainingMs
+            : (this.revealTempo === 3 ? this.revealCadence.card3PauseMs : 2200);
+          this.scheduleAutoRevealStep(fallbackDelay, this.revealTempo === 3);
+        }
+      }
+    } else {
+      clearTimeout(this.autoRevealTimer);
+      if (this.revealPauseDeadline > 0) {
+        this.revealRemainingMs = Math.max(800, this.revealPauseDeadline - Date.now());
+      }
+      this.revealPauseDeadline = 0;
+      this.resetRevealProgressBar(0);
+    }
+    this.updateAutoRevealButton();
+    return this.autoReveal;
+  },
+
+  extendRevealPauseForReaction() {
+    if (this.phase !== 'reveal' || this.revealTempo !== 3 || !this.autoReveal || this.revealPauseDeadline <= 0) {
+      return false;
+    }
+    const remaining = this.revealPauseDeadline - Date.now();
+    if (remaining <= 4500 && this.revealReactionExtensions < this.revealCadence.maxReactionExtensions) {
+      this.revealReactionExtensions += 1;
+      const extendedMs = Math.max(1000, remaining) + this.revealCadence.reactionExtendMs;
+      this.scheduleAutoRevealStep(extendedMs, true);
+      return true;
+    }
+    return false;
+  },
+
   startRevealPhase() {
     clearInterval(this.timer);
+    clearTimeout(this.autoRevealTimer);
     this.setPhase('reveal');
     this.phaseStartedAt = Date.now();
     this.transitionPending = false;
     this.revealCardIdx = 0;
     this.revealTempo = 0;
+    this.autoReveal = true;
+    this.revealPauseDeadline = 0;
+    this.revealRemainingMs = 0;
+    this.revealReactionExtensions = 0;
+    this.updateAutoRevealButton();
 
-    this.broadcast({
-      type: 'phase_wait',
-      title: 'Olhe para a TV!',
-      sub: 'A Bruxa vai revelar o Presságio, a Carta da Bruxa e o Destino.',
-      allowReactions: true
+    this.players.forEach((p, idx) => {
+      this.sendToPlayer(p, {
+        type: 'phase_wait',
+        title: 'Olhe para a TV!',
+        sub: 'A Bruxa vai revelar o Presságio, a Carta da Bruxa e o Destino.',
+        allowReactions: true,
+        showRevealControls: idx === 0,
+        autoRevealPaused: false
+      });
     });
 
     this.renderRevealState();
@@ -645,6 +776,8 @@ export const TV = {
 
   advanceReveal() {
     clearTimeout(this.autoRevealTimer);
+    this.revealPauseDeadline = 0;
+    this.revealRemainingMs = 0;
     if (this.revealTempo < 3) {
       this.revealTempo++;
       this.renderRevealState();
@@ -654,7 +787,8 @@ export const TV = {
       this.renderRevealState();
     } else {
       this.autoReveal = false;
-      document.getElementById('btn-reveal-auto').textContent = '⏱️ Modo Automático: OFF';
+      this.resetRevealProgressBar(0);
+      this.updateAutoRevealButton();
       this.startVotingPhase();
     }
   },
@@ -710,22 +844,43 @@ export const TV = {
     const s2Text = ` ${formatBridgeWord(c.bridge.word)} `;
     const s3Text = `${ensureEndPunctuation(c.endText)}”`;
 
+    clearTimeout(this.autoRevealTimer);
+    this.revealPauseDeadline = 0;
+    this.revealRemainingMs = 0;
+    this.revealReactionExtensions = 0;
+    this.resetRevealProgressBar(0);
+
     if (this.revealTempo === 0) {
       part1El.textContent = '';
       part2El.textContent = '';
       part3El.textContent = '';
+      if (this.autoReveal && this.phase === 'reveal') {
+        this.scheduleAutoRevealStep(this.revealCadence.openingMs, false);
+      }
     } else if (this.revealTempo === 1) {
       part2El.textContent = '';
       part3El.textContent = '';
-      Typewriter.typeInto(part1El, s1Text, 24);
+      Typewriter.typeInto(part1El, s1Text, 24, () => {
+        if (this.autoReveal && this.phase === 'reveal' && this.revealTempo === 1) {
+          this.scheduleAutoRevealStep(this.revealCadence.card1BreathMs, false);
+        }
+      });
     } else if (this.revealTempo === 2) {
       part1El.textContent = s1Text;
       part3El.textContent = '';
-      Typewriter.typeInto(part2El, s2Text, 28);
+      Typewriter.typeInto(part2El, s2Text, 28, () => {
+        if (this.autoReveal && this.phase === 'reveal' && this.revealTempo === 2) {
+          this.scheduleAutoRevealStep(this.revealCadence.card2BreathMs, false);
+        }
+      });
     } else {
       part1El.textContent = s1Text;
       part2El.textContent = s2Text;
-      Typewriter.typeInto(part3El, s3Text, 24);
+      Typewriter.typeInto(part3El, s3Text, 24, () => {
+        if (this.autoReveal && this.phase === 'reveal' && this.revealTempo === 3) {
+          this.scheduleAutoRevealStep(this.revealCadence.card3PauseMs, true);
+        }
+      });
     }
 
     const credits = document.getElementById('tv-interpretation-credits');
@@ -745,12 +900,6 @@ export const TV = {
       : this.revealTempo === 2 ? 'Carta III — Revelar o Destino'
       : this.revealCardIdx < this.cards.length - 1 ? '➡️ Próxima Tiragem'
       : '🗳️ Abrir Votação nos Celulares';
-
-    clearTimeout(this.autoRevealTimer);
-    if (this.autoReveal && this.phase === 'reveal') {
-      const delay = this.revealTempo === 3 ? 5600 : 3400;
-      this.autoRevealTimer = setTimeout(() => this.advanceReveal(), delay);
-    }
   },
 
   /* --- PASSO 5: VOTAÇÃO, PLACAR & GALERIA --- */
@@ -775,6 +924,8 @@ export const TV = {
   },
 
   startVotingPhase() {
+    clearTimeout(this.autoRevealTimer);
+    this.resetRevealProgressBar(0);
     Typewriter.stopAndFlush();
     const reactionsLayer = document.getElementById('tv-reactions-layer');
     if (reactionsLayer) reactionsLayer.innerHTML = '';
@@ -910,11 +1061,17 @@ export const TV = {
 
     this.showTvView('tv-view-results');
     // Envia apenas o delta de votos; celulares já possuem as leituras da fase de votação
-    this.broadcast({ type: 'phase_gallery', votes: readings.map(r => r.votes) });
+    const votes = readings.map(r => r.votes);
+    this.players.forEach((p, idx) => {
+      this.sendToPlayer(p, { type: 'phase_gallery', votes, canStartNewRound: idx === 0 });
+    });
     document.getElementById('btn-new-round')?.focus();
   },
 
   newRound() {
+    clearTimeout(this.autoRevealTimer);
+    clearInterval(this.timer);
+    this.resetRevealProgressBar(0);
     this.round++;
     this.setPhase('lobby');
     this.startRound();

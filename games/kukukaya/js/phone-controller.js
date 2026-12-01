@@ -209,6 +209,8 @@ export const Phone = {
     if (this.leaving) return;
     document.getElementById('phone-timer-pill').classList.add('hidden');
     document.getElementById('phone-reaction-bar')?.classList.add('hidden');
+    document.getElementById('phone-leader-reveal-controls')?.classList.add('hidden');
+    document.getElementById('phone-leader-new-round-wrap')?.classList.add('hidden');
     document.getElementById('phone-wait-title').textContent = 'Conexão com a TV perdida';
     document.getElementById('phone-wait-sub').textContent = 'Confira se a TV ainda está com a sala aberta e toque em Reconectar.';
     document.getElementById('btn-phone-reconnect').classList.remove('hidden');
@@ -228,6 +230,9 @@ export const Phone = {
     document.getElementById('phone-player-badge').textContent = 'Pronto para entrar';
     document.getElementById('phone-host-start-wrap').classList.add('hidden');
     document.getElementById('btn-phone-reconnect').classList.add('hidden');
+    document.getElementById('phone-reaction-bar')?.classList.add('hidden');
+    document.getElementById('phone-leader-reveal-controls')?.classList.add('hidden');
+    document.getElementById('phone-leader-new-round-wrap')?.classList.add('hidden');
     this.showView('phone-view-join');
   },
 
@@ -239,6 +244,7 @@ export const Phone = {
     this.send({ type: 'submit_vote', cardIdx });
     document.getElementById('btn-phone-reconnect').classList.add('hidden');
     document.getElementById('phone-reaction-bar')?.classList.add('hidden');
+    document.getElementById('phone-leader-reveal-controls')?.classList.add('hidden');
     document.getElementById('phone-wait-title').textContent = 'Voto Registrado!';
     document.getElementById('phone-wait-sub').textContent = 'Olhe para a TV para ver o resultado!';
     this.showView('phone-view-wait');
@@ -351,9 +357,17 @@ export const Phone = {
       hideReconnect();
       document.getElementById('phone-timer-pill').classList.add('hidden');
       document.getElementById('phone-reaction-bar')?.classList.toggle('hidden', !msg.allowReactions);
+      const leaderControls = document.getElementById('phone-leader-reveal-controls');
+      if (leaderControls) leaderControls.classList.toggle('hidden', !msg.showRevealControls);
+      const pauseBtn = document.getElementById('btn-phone-reveal-pause');
+      if (pauseBtn) pauseBtn.textContent = msg.autoRevealPaused ? '▶️ Retomar' : '⏸️ Pausar';
       document.getElementById('phone-wait-title').textContent = msg.title || 'Olhe para a TV!';
       document.getElementById('phone-wait-sub').textContent = msg.sub || '';
       this.showView('phone-view-wait');
+    }
+    if (msg.type === 'reveal_control_state') {
+      const pauseBtn = document.getElementById('btn-phone-reveal-pause');
+      if (pauseBtn) pauseBtn.textContent = msg.paused ? '▶️ Retomar' : '⏸️ Pausar';
     }
     if (msg.type === 'phase_vote') {
       hideReconnect();
@@ -426,6 +440,11 @@ export const Phone = {
         card.appendChild(btn);
         list.appendChild(card);
       });
+      const leaderNewRound = document.getElementById('phone-leader-new-round-wrap');
+      if (leaderNewRound) {
+        const showNewRound = 'canStartNewRound' in msg ? Boolean(msg.canStartNewRound) : this.playerIdx === 0;
+        leaderNewRound.classList.toggle('hidden', !showNewRound);
+      }
       this.showView('phone-view-gallery');
     }
   }
