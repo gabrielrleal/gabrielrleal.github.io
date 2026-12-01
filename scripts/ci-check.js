@@ -157,6 +157,23 @@ function collectJsFiles(dir, result = []) {
   return result;
 }
 
+function isEsmModuleFile(rootDir, filePath) {
+  const rel = toPosix(path.relative(path.resolve(rootDir), path.resolve(filePath)));
+  return /^games\/[^/]+\/js\/.*\.js$/.test(rel);
+}
+
+function checkJsFileSyntax(filePath, isModule = false) {
+  if (isModule) {
+    const source = fs.readFileSync(filePath, 'utf8');
+    execFileSync(process.execPath, ['--input-type=module', '--check'], {
+      input: source,
+      stdio: ['pipe', 'pipe', 'pipe']
+    });
+    return;
+  }
+  execFileSync(process.execPath, ['--check', filePath], { stdio: 'pipe' });
+}
+
 function checkJsSyntax() {
   const beforeErrors = errors.length;
   const files = [
@@ -167,7 +184,7 @@ function checkJsSyntax() {
 
   for (const file of files) {
     try {
-      execFileSync(process.execPath, ['--check', file], { stdio: 'pipe' });
+      checkJsFileSyntax(file, isEsmModuleFile(ROOT, file));
     } catch (err) {
       const rel = path.relative(ROOT, file);
       fail(`Erro de sintaxe em ${rel}: ${err.stderr?.toString().trim() || err.message}`);
@@ -549,6 +566,8 @@ module.exports = {
   IMPURE_GAME_MODULES,
   collectJsFiles,
   collectGameDirectories,
+  isEsmModuleFile,
+  checkJsFileSyntax,
   stripJsComments,
   extractModuleSpecifiers,
   analyzeArchitectureGraph

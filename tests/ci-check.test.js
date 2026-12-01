@@ -6,6 +6,8 @@ const path = require('node:path');
 
 const {
   collectGameDirectories,
+  isEsmModuleFile,
+  checkJsFileSyntax,
   stripJsComments,
   extractModuleSpecifiers,
   analyzeArchitectureGraph
@@ -217,4 +219,30 @@ test('repositório real games/ passa sem violações arquiteturais', () => {
   assert.deepEqual(result.violations, []);
   assert.ok(result.checkedFiles.includes('games/kukukaya/js/tv-host.js'));
   assert.ok(result.checkedFiles.includes('games/kukukaya/js/phone-controller.js'));
+});
+
+test('isEsmModuleFile e checkJsFileSyntax detectam import duplicado em ES Modules', () => {
+  withTempWorkspace(
+    {
+      'games/kukukaya/js/bad.js': [
+        "import { SoundFX } from './sound.js';",
+        "import { SoundFX } from './sound.js';",
+        'export const ok = SoundFX;'
+      ].join('\n'),
+      'games/kukukaya/js/good.js': "import { SoundFX } from './sound.js';\nexport const ok = SoundFX;\n",
+      'launcher.js': 'const x = 1;\n'
+    },
+    root => {
+      const badPath = path.join(root, 'games/kukukaya/js/bad.js');
+      const goodPath = path.join(root, 'games/kukukaya/js/good.js');
+      const launcherPath = path.join(root, 'launcher.js');
+
+      assert.equal(isEsmModuleFile(root, badPath), true);
+      assert.equal(isEsmModuleFile(root, launcherPath), false);
+
+      assert.throws(() => checkJsFileSyntax(badPath, true));
+      assert.doesNotThrow(() => checkJsFileSyntax(goodPath, true));
+      assert.doesNotThrow(() => checkJsFileSyntax(launcherPath, false));
+    }
+  );
 });
