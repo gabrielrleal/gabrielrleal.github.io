@@ -720,3 +720,51 @@ test('Mesas dinâmicas de 3 a 8 jogadores e lista de conectados no celular (#32)
     env.restore();
   }
 });
+
+test('Reações ao vivo na revelação (#31): throttle no celular/TV, XSS-safe e animação GPU', async () => {
+  const css = fs.readFileSync(path.join(ROOT, 'games/kukukaya/kukukaya.css'), 'utf8');
+  assert.match(css, /@keyframes\s+floatReactionUp[\s\S]*transform:\s*translate3d/);
+  assert.match(css, /\.reaction-btn[\s\S]*min-height:\s*48px/);
+
+  const env = installFakeBrowserEnv();
+  const { Phone } = await import('../games/kukukaya/js/phone-controller.js');
+  const { TV } = await import('../games/kukukaya/js/tv-host.js');
+
+  const prevPhase = TV.phase;
+  const prevPlayers = TV.players;
+  const origSend = Phone.send;
+  const sent = [];
+  Phone.send = payload => sent.push(payload);
+  Phone.lastReactionSentAt = 0;
+
+  try {
+    Phone.handleHostMessage({ type: 'phase_wait', title: 'TV', sub: 'Olhe', allowReactions: true });
+    assert.equal(env.getOrCreate('phone-reaction-bar').classList.contains('hidden'), false);
+
+    assert.equal(Phone.sendReaction('🔥'), true);
+    assert.equal(Phone.sendReaction('😂'), false); // throttled < 450ms
+    assert.equal(sent.length, 1);
+    assert.deepEqual(sent[0], { type: 'send_reaction', emoji: '🔥' });
+
+    Phone.handleHostMessage({ type: 'phase_wait', title: 'Aguardando', sub: '', allowReactions: false });
+    assert.equal(env.getOrCreate('phone-reaction-bar').classList.contains('hidden'), true);
+
+    const conn1 = { peer: 'p1', open: true, send() {} };
+    TV.phase = 'reveal';
+    TV.players = [{ id: 'p1', name: '<img src=x onerror=alert(1)>', conn: conn1, isBot: false, score: 0 }];
+    const layer = env.getOrCreate('tv-reactions-layer');
+    layer.innerHTML = '';
+
+    TV.handlePlayerMessage(conn1, { type: 'send_reaction', emoji: '💀' });
+    TV.handlePlayerMessage(conn1, { type: 'send_reaction', emoji: '😂' }); // throttled < 450ms
+    assert.equal(layer.children.length, 1);
+    const bubble = layer.children[0];
+    assert.equal(bubble.children[0].textContent, '💀');
+    assert.equal(bubble.children[1].textContent, '<img src=x onerror=alert(1)>');
+  } finally {
+    Phone.send = origSend;
+    TV.phase = prevPhase;
+    TV.players = prevPlayers;
+    env.restore();
+  }
+});

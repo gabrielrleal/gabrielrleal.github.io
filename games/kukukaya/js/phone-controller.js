@@ -11,7 +11,7 @@ import {
   cleanStartText,
   cleanEndText
 } from './utils.js';
-import { parseHostMessage, applyVotesDelta } from './protocol.js';
+import { parseHostMessage, applyVotesDelta, ALLOWED_REACTIONS } from './protocol.js';
 
 export const Phone = {
   peer: null,
@@ -26,6 +26,7 @@ export const Phone = {
   currentStep2Starters: [],
   selectedStep2Starter: null,
   currentStep3Bridge: null,
+  lastReactionSentAt: 0,
 
   openPhoneMode(prefillRoom = '') {
     document.getElementById('screen-landing').classList.add('hidden');
@@ -207,6 +208,7 @@ export const Phone = {
   handleHostDisconnect() {
     if (this.leaving) return;
     document.getElementById('phone-timer-pill').classList.add('hidden');
+    document.getElementById('phone-reaction-bar')?.classList.add('hidden');
     document.getElementById('phone-wait-title').textContent = 'Conexão com a TV perdida';
     document.getElementById('phone-wait-sub').textContent = 'Confira se a TV ainda está com a sala aberta e toque em Reconectar.';
     document.getElementById('btn-phone-reconnect').classList.remove('hidden');
@@ -236,9 +238,20 @@ export const Phone = {
     vibrateMobile(60);
     this.send({ type: 'submit_vote', cardIdx });
     document.getElementById('btn-phone-reconnect').classList.add('hidden');
+    document.getElementById('phone-reaction-bar')?.classList.add('hidden');
     document.getElementById('phone-wait-title').textContent = 'Voto Registrado!';
     document.getElementById('phone-wait-sub').textContent = 'Olhe para a TV para ver o resultado!';
     this.showView('phone-view-wait');
+  },
+
+  sendReaction(emoji) {
+    if (!ALLOWED_REACTIONS.includes(emoji)) return false;
+    const now = Date.now();
+    if (now - this.lastReactionSentAt < 450) return false;
+    this.lastReactionSentAt = now;
+    vibrateMobile(20);
+    this.send({ type: 'send_reaction', emoji });
+    return true;
   },
 
   send(payload) {
@@ -337,6 +350,7 @@ export const Phone = {
     if (msg.type === 'phase_wait') {
       hideReconnect();
       document.getElementById('phone-timer-pill').classList.add('hidden');
+      document.getElementById('phone-reaction-bar')?.classList.toggle('hidden', !msg.allowReactions);
       document.getElementById('phone-wait-title').textContent = msg.title || 'Olhe para a TV!';
       document.getElementById('phone-wait-sub').textContent = msg.sub || '';
       this.showView('phone-view-wait');

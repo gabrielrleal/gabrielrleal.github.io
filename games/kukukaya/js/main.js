@@ -156,6 +156,12 @@ window.addEventListener('DOMContentLoaded', () => {
     const { SECRET_QUESTIONS } = await loadData();
     document.getElementById('input-secret-question').value = randomItem(SECRET_QUESTIONS);
   });
+  document.querySelectorAll('.reaction-btn').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const Phone = await loadPhone();
+      Phone.sendReaction(btn.dataset.reaction);
+    });
+  });
   document.getElementById('btn-submit-step1').addEventListener('click', async () => {
     const cardName = document.getElementById('input-card-name').value.trim();
     const question = document.getElementById('input-secret-question').value.trim();
@@ -165,6 +171,7 @@ window.addEventListener('DOMContentLoaded', () => {
     const Phone = await loadPhone();
     Phone.send({ type: 'submit_step1', cardName, question });
     document.getElementById('btn-phone-reconnect').classList.add('hidden');
+    document.getElementById('phone-reaction-bar')?.classList.add('hidden');
     document.getElementById('phone-wait-title').textContent = 'Presságio Enviado!';
     document.getElementById('phone-wait-sub').textContent = 'Aguardando os outros jogadores do círculo...';
     Phone.showView('phone-view-wait');
@@ -182,6 +189,7 @@ window.addEventListener('DOMContentLoaded', () => {
     vibrateMobile(60);
     Phone.send({ type: 'submit_step2', startText: res.value });
     document.getElementById('btn-phone-reconnect').classList.add('hidden');
+    document.getElementById('phone-reaction-bar')?.classList.add('hidden');
     document.getElementById('phone-wait-title').textContent = 'Início Enviado!';
     document.getElementById('phone-wait-sub').textContent = 'A Bruxa está puxando a próxima carta...';
     Phone.showView('phone-view-wait');
@@ -194,6 +202,7 @@ window.addEventListener('DOMContentLoaded', () => {
     vibrateMobile(60);
     Phone.send({ type: 'submit_step3', endText, sealId: Phone.selectedSealId || null });
     document.getElementById('btn-phone-reconnect').classList.add('hidden');
+    document.getElementById('phone-reaction-bar')?.classList.add('hidden');
     document.getElementById('phone-wait-title').textContent = 'Destino Selado!';
     document.getElementById('phone-wait-sub').textContent = 'Prepare-se e olhe para a TV!';
     Phone.showView('phone-view-wait');

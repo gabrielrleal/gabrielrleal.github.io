@@ -54,6 +54,13 @@ test('protocol.js: parseClientMessage valida join, submits e rejeita payloads ma
   });
   assert.equal(parseClientMessage({ type: 'submit_vote', cardIdx: 8 }), null);
   assert.equal(parseClientMessage({ type: 'submit_vote', cardIdx: '1' }), null);
+
+  assert.deepEqual(parseClientMessage({ type: 'send_reaction', emoji: '😂' }), {
+    type: 'send_reaction',
+    emoji: '😂'
+  });
+  assert.equal(parseClientMessage({ type: 'send_reaction', emoji: '🤖' }), null);
+  assert.equal(parseClientMessage({ type: 'send_reaction', emoji: '<script>' }), null);
 });
 
 test('protocol.js: parseHostMessage valida eventos do Host incluindo delta de phase_gallery', async () => {
@@ -92,6 +99,11 @@ test('protocol.js: parseHostMessage valida eventos do Host incluindo delta de ph
     { type: 'lobby_update', count: 8, canStart: true, players: ['Ana', 'Beto'] }
   );
   assert.equal(parseHostMessage({ type: 'lobby_update', count: 9, canStart: true }), null);
+
+  assert.deepEqual(
+    parseHostMessage({ type: 'phase_wait', title: 'TV', sub: 'Olhe', allowReactions: true }),
+    { type: 'phase_wait', title: 'TV', sub: 'Olhe', allowReactions: true }
+  );
 });
 
 test('protocol.js: applyVotesDelta atualiza apenas votos mantendo leituras cacheadas', async () => {

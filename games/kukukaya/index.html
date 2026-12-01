@@ -215,7 +215,8 @@
     <!-- =========================================================
          TV VIEW 3: MESA DA BRUXA — 3 CARTAS 2:3 + INTERPRETAÇÃO UNIFICADA
     ========================================================== -->
-    <div id="tv-view-reveal" class="hidden flex-1 flex flex-col justify-between py-3 gap-4 anim-fade">
+    <div id="tv-view-reveal" class="hidden relative flex-1 flex flex-col justify-between py-3 gap-4 anim-fade">
+      <div id="tv-reactions-layer" aria-hidden="true"></div>
       <!-- TOPO: Pergunta Secreta -->
       <div class="text-center max-w-4xl mx-auto w-full">
         <div class="inline-flex items-center gap-2 text-[11px] sm:text-xs font-mono-code uppercase tracking-[0.22em] text-amber-400 mb-1.5">
@@ -620,6 +621,17 @@
       <p id="phone-wait-sub" class="text-sm text-[#f4ecd8]/75 mt-2 max-w-xs">
         A Bruxa está preparando a mesa...
       </p>
+      <div id="phone-reaction-bar" class="hidden w-full max-w-xs mt-6">
+        <p class="text-[11px] font-mono-code uppercase tracking-wider text-amber-300/80 mb-2">
+          Reaja ao vivo na TV!
+        </p>
+        <div class="grid grid-cols-4 gap-2">
+          <button type="button" class="reaction-btn" data-reaction="😂" aria-label="Reagir com risos">😂</button>
+          <button type="button" class="reaction-btn" data-reaction="😱" aria-label="Reagir com susto">😱</button>
+          <button type="button" class="reaction-btn" data-reaction="💀" aria-label="Reagir com caveira">💀</button>
+          <button type="button" class="reaction-btn" data-reaction="🔥" aria-label="Reagir com fogo">🔥</button>
+        </div>
+      </div>
       <button id="btn-phone-reconnect" class="hidden btn-gold w-full py-3.5 rounded-xl text-base mt-6 cursor-pointer">
         🔄 Reconectar
       </button>

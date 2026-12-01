@@ -1,5 +1,6 @@
 export const MIN_PLAYERS = 3;
 export const MAX_PLAYERS = 8;
+export const ALLOWED_REACTIONS = Object.freeze(['😂', '😱', '💀', '🔥']);
 
 export const LIMITS = Object.freeze({
   name: 16,
@@ -57,6 +58,10 @@ export function parseClientMessage(raw, validSealIds = []) {
       if (!Number.isInteger(raw.cardIdx) || raw.cardIdx < 0 || raw.cardIdx >= MAX_PLAYERS) return null;
       return { type: 'submit_vote', cardIdx: raw.cardIdx };
     }
+
+    case 'send_reaction':
+      if (!ALLOWED_REACTIONS.includes(raw.emoji)) return null;
+      return { type: 'send_reaction', emoji: raw.emoji };
 
     default:
       return null;
@@ -126,12 +131,15 @@ export function parseHostMessage(raw) {
         timeLeft: Math.max(0, Math.floor(raw.timeLeft))
       };
 
-    case 'phase_wait':
-      return {
+    case 'phase_wait': {
+      const out = {
         type: 'phase_wait',
         title: sanitizeText(raw.title, 80) || 'Olhe para a TV!',
         sub: sanitizeText(raw.sub, 160)
       };
+      if ('allowReactions' in raw) out.allowReactions = Boolean(raw.allowReactions);
+      return out;
+    }
 
     case 'phase_vote':
       if (!Array.isArray(raw.readings) || !Number.isInteger(raw.myIdx)) return null;

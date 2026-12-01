@@ -664,4 +664,67 @@ textarea:focus-visible,
   outline: none;
 }
 
+.reaction-btn {
+  min-height: 48px;
+  border-radius: 14px;
+  border: 1px solid rgba(212, 175, 55, 0.4);
+  background: rgba(19, 23, 41, 0.9);
+  font-size: 1.5rem;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.12s ease;
+}
+.reaction-btn:active {
+  transform: scale(0.92);
+  border-color: #fde68a;
+}
+
+#tv-reactions-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 40;
+}
+
+@keyframes floatReactionUp {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 24px, 0) scale(0.8);
+  }
+  15% {
+    opacity: 1;
+    transform: translate3d(0, -10px, 0) scale(1);
+  }
+  80% {
+    opacity: 0.95;
+    transform: translate3d(0, -180px, 0) scale(1.04);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, -240px, 0) scale(0.95);
+  }
+}
+
+.tv-reaction-bubble {
+  position: absolute;
+  bottom: 96px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(15, 19, 36, 0.88);
+  border: 1px solid rgba(212, 175, 55, 0.55);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+  color: var(--bone);
+  font-family: 'Space Mono', monospace;
+  font-size: 12px;
+  will-change: transform, opacity;
+  animation: floatReactionUp 1.85s ease-out forwards;
+}
+
 .hidden { display: none !important; }

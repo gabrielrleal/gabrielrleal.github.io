@@ -291,6 +291,42 @@ export const TV = {
         this.checkAllSubmitted(() => this.finishVoting());
       }
     }
+
+    if (msg.type === 'send_reaction' && this.phase === 'reveal') {
+      const p = this.players[senderIdx];
+      if (senderIdx < 0 || !p) return;
+      const now = Date.now();
+      if (p.lastReactionAt && now - p.lastReactionAt < 450) return;
+      p.lastReactionAt = now;
+      this.spawnTvReaction(msg.emoji, p.name);
+    }
+  },
+
+  spawnTvReaction(emoji, senderName) {
+    const layer = document.getElementById('tv-reactions-layer');
+    if (!layer) return;
+    while (layer.children.length >= 14) {
+      layer.firstChild?.remove?.();
+    }
+    const bubble = document.createElement('div');
+    bubble.className = 'tv-reaction-bubble';
+    const isLeftLane = Math.random() < 0.5;
+    const offset = isLeftLane ? 4 + Math.random() * 12 : 78 + Math.random() * 12;
+    bubble.style.left = `${offset.toFixed(1)}%`;
+
+    const emojiSpan = document.createElement('span');
+    emojiSpan.className = 'text-xl leading-none';
+    emojiSpan.textContent = emoji;
+
+    const nameSpan = document.createElement('span');
+    nameSpan.className = 'truncate max-w-[96px] text-amber-200';
+    nameSpan.textContent = senderName;
+
+    bubble.appendChild(emojiSpan);
+    bubble.appendChild(nameSpan);
+    layer.appendChild(bubble);
+
+    setTimeout(() => bubble.remove?.(), 1900);
   },
 
   syncSinglePlayer(idx) {
@@ -306,7 +342,7 @@ export const TV = {
       const c = this.cards.find(card => card.endAuthorIdx === idx);
       if (c) this.sendToPlayer(p, { type: 'phase_step3', emojis: c.emojis, cardName: c.cardName, startText: c.startText, bridgeId: c.bridge.id, timeLeft: this.timeLeft });
     } else if (this.phase === 'reveal')
-      this.sendToPlayer(p, { type: 'phase_wait', title: 'Olhe para a TV!', sub: 'A Bruxa está virando as cartas!' });
+      this.sendToPlayer(p, { type: 'phase_wait', title: 'Olhe para a TV!', sub: 'A Bruxa está virando as cartas!', allowReactions: true });
     else if (this.phase === 'voting' && !p.submitted)
       this.sendToPlayer(p, { type: 'phase_vote', readings: this.getReadingsPayload(), myIdx: idx });
     else if (this.phase === 'results')
@@ -599,7 +635,8 @@ export const TV = {
     this.broadcast({
       type: 'phase_wait',
       title: 'Olhe para a TV!',
-      sub: 'A Bruxa vai revelar o Presságio, a Carta da Bruxa e o Destino.'
+      sub: 'A Bruxa vai revelar o Presságio, a Carta da Bruxa e o Destino.',
+      allowReactions: true
     });
 
     this.renderRevealState();
@@ -739,6 +776,8 @@ export const TV = {
 
   startVotingPhase() {
     Typewriter.stopAndFlush();
+    const reactionsLayer = document.getElementById('tv-reactions-layer');
+    if (reactionsLayer) reactionsLayer.innerHTML = '';
     this.setPhase('voting');
     this.phaseStartedAt = Date.now();
     this.transitionPending = false;
