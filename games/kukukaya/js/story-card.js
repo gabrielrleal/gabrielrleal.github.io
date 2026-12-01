@@ -1,5 +1,5 @@
 import { DESTINY_SEALS } from './data.js';
-import { showToast } from './utils.js';
+import { showToast, cleanStartText, formatBridgeWord, ensureEndPunctuation } from './utils.js';
 
 export function wrapCanvasText(ctx, text, x, y, maxWidth, lineHeight, maxLines = 6) {
   const words = String(text).split(/\s+/);
@@ -29,11 +29,14 @@ export function drawWitchMotifCanvas(ctx, bridgeId, cx, cy, r) {
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
-  if (bridgeId === 'traicao') {
-    ctx.beginPath(); ctx.moveTo(cx - r, cy); ctx.lineTo(cx + r, cy); ctx.strokeStyle = '#d4af37'; ctx.stroke();
+  if (bridgeId === 'oposicao') {
+    ctx.strokeStyle = '#d4af37';
+    ctx.beginPath(); ctx.moveTo(cx - r * 0.75, cy + r * 0.75); ctx.lineTo(cx + r * 0.75, cy - r * 0.75); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx - r * 0.75, cy + r * 0.42); ctx.lineTo(cx - r * 0.42, cy + r * 0.75); ctx.stroke();
     ctx.strokeStyle = '#f4ecd8';
-    ctx.beginPath(); ctx.moveTo(cx, cy - r); ctx.lineTo(cx + 12, cy); ctx.lineTo(cx, cy + r); ctx.lineTo(cx - 12, cy); ctx.closePath(); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(cx - 26, cy - 18); ctx.lineTo(cx + 26, cy - 18); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx + r * 0.75, cy + r * 0.75); ctx.lineTo(cx - r * 0.75, cy - r * 0.75); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx + r * 0.42, cy + r * 0.75); ctx.lineTo(cx + r * 0.75, cy + r * 0.42); ctx.stroke();
+    ctx.beginPath(); ctx.arc(cx, cy, 5, 0, Math.PI * 2); ctx.fillStyle = '#d4af37'; ctx.fill();
   } else if (bridgeId === 'segredo') {
     ctx.beginPath(); ctx.moveTo(cx - r, cy); ctx.quadraticCurveTo(cx, cy - r * 0.85, cx + r, cy); ctx.quadraticCurveTo(cx, cy + r * 0.85, cx - r, cy); ctx.stroke();
     ctx.beginPath(); ctx.arc(cx, cy, r * 0.36, 0, Math.PI * 2); ctx.strokeStyle = '#d4af37'; ctx.stroke();
@@ -44,28 +47,44 @@ export function drawWitchMotifCanvas(ctx, bridgeId, cx, cy, r) {
     ctx.beginPath(); ctx.arc(cx - r * 0.65, cy + r * 0.15, 18, 0, Math.PI); ctx.stroke();
     ctx.beginPath(); ctx.arc(cx + r * 0.65, cy + r * 0.15, 18, 0, Math.PI); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(cx - 24, cy + r * 0.85); ctx.lineTo(cx + 24, cy + r * 0.85); ctx.stroke();
-  } else if (bridgeId === 'pacto') {
-    ctx.beginPath(); ctx.moveTo(cx, cy - r); ctx.quadraticCurveTo(cx + 16, cy - r * 0.5, cx, cy - r * 0.35); ctx.quadraticCurveTo(cx - 16, cy - r * 0.5, cx, cy - r); ctx.fill();
-    ctx.beginPath(); ctx.moveTo(cx - r * 0.65, cy - 4); ctx.lineTo(cx + r * 0.65, cy - 4); ctx.quadraticCurveTo(cx + r * 0.45, cy + r * 0.55, cx, cy + r * 0.55); ctx.quadraticCurveTo(cx - r * 0.45, cy + r * 0.55, cx - r * 0.65, cy - 4); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(cx, cy + r * 0.55); ctx.lineTo(cx, cy + r * 0.9); ctx.moveTo(cx - 22, cy + r * 0.9); ctx.lineTo(cx + 22, cy + r * 0.9); ctx.stroke();
-  } else if (bridgeId === 'teimosia') {
-    ctx.beginPath(); ctx.moveTo(cx - 28, cy + r * 0.85); ctx.lineTo(cx - 20, cy - r * 0.75); ctx.lineTo(cx + 20, cy - r * 0.75); ctx.lineTo(cx + 28, cy + r * 0.85); ctx.closePath(); ctx.stroke();
-    ctx.strokeStyle = '#d4af37';
-    ctx.beginPath(); ctx.moveTo(cx + 4, cy - r * 0.7); ctx.lineTo(cx - 8, cy - 6); ctx.lineTo(cx + 8, cy + 12); ctx.lineTo(cx - 6, cy + 38); ctx.stroke();
   } else if (bridgeId === 'espelho') {
     ctx.beginPath(); ctx.ellipse(cx, cy - 6, r * 0.6, r * 0.8, 0, 0, Math.PI * 2); ctx.strokeStyle = '#d4af37'; ctx.stroke();
     ctx.beginPath(); ctx.moveTo(cx, cy + r * 0.75); ctx.lineTo(cx, cy + r); ctx.stroke();
     ctx.fillStyle = '#d4af37';
     ctx.beginPath(); ctx.arc(cx, cy - 10, 7, 0, Math.PI * 2); ctx.fill();
-  } else {
-    // exagero (chama)
+  } else if (bridgeId === 'condicao') {
     ctx.beginPath();
-    ctx.moveTo(cx, cy - r);
-    ctx.bezierCurveTo(cx + r * 0.85, cy - 10, cx + r * 0.7, cy + r * 0.9, cx, cy + r * 0.9);
-    ctx.bezierCurveTo(cx - r * 0.7, cy + r * 0.9, cx - r * 0.85, cy - 10, cx, cy - r);
+    ctx.rect(cx - r * 0.58, cy - r * 0.72, r * 1.16, r * 1.44);
     ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx - r * 0.34, cy - r * 0.34); ctx.lineTo(cx + r * 0.34, cy - r * 0.34); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx - r * 0.34, cy - r * 0.08); ctx.lineTo(cx + r * 0.28, cy - r * 0.08); ctx.stroke();
+    ctx.beginPath(); ctx.arc(cx + r * 0.2, cy + r * 0.32, r * 0.2, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(212,175,55,0.45)'; ctx.fill();
+    ctx.strokeStyle = '#d4af37'; ctx.stroke();
+  } else if (bridgeId === 'escolha') {
+    ctx.beginPath(); ctx.arc(cx, cy, r * 0.78, 0, Math.PI * 2); ctx.strokeStyle = '#d4af37'; ctx.stroke();
+    ctx.strokeStyle = '#f4ecd8';
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - r * 0.62); ctx.lineTo(cx + r * 0.16, cy - r * 0.16);
+    ctx.lineTo(cx + r * 0.62, cy); ctx.lineTo(cx + r * 0.16, cy + r * 0.16);
+    ctx.lineTo(cx, cy + r * 0.62); ctx.lineTo(cx - r * 0.16, cy + r * 0.16);
+    ctx.lineTo(cx - r * 0.62, cy); ctx.lineTo(cx - r * 0.16, cy - r * 0.16);
+    ctx.closePath(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(cx, cy, 5, 0, Math.PI * 2); ctx.fillStyle = '#d4af37'; ctx.fill();
+  } else {
+    // tempo (ampulheta)
+    ctx.strokeStyle = '#d4af37';
+    ctx.beginPath(); ctx.moveTo(cx - r * 0.62, cy - r * 0.78); ctx.lineTo(cx + r * 0.62, cy - r * 0.78); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx - r * 0.62, cy + r * 0.78); ctx.lineTo(cx + r * 0.62, cy + r * 0.78); ctx.stroke();
+    ctx.strokeStyle = '#f4ecd8';
+    ctx.beginPath();
+    ctx.moveTo(cx - r * 0.5, cy - r * 0.78); ctx.lineTo(cx + r * 0.5, cy - r * 0.78);
+    ctx.lineTo(cx - r * 0.5, cy + r * 0.78); ctx.lineTo(cx + r * 0.5, cy + r * 0.78);
+    ctx.closePath(); ctx.stroke();
     ctx.fillStyle = 'rgba(212,175,55,0.5)';
-    ctx.beginPath(); ctx.arc(cx, cy + 16, 18, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(cx, cy + r * 0.24); ctx.lineTo(cx - r * 0.34, cy + r * 0.74); ctx.lineTo(cx + r * 0.34, cy + r * 0.74);
+    ctx.closePath(); ctx.fill();
   }
   ctx.restore();
 }
@@ -224,7 +243,7 @@ export function downloadStoryCard(reading) {
   ctx.font = 'bold 24px "Space Mono", monospace';
   ctx.fillText('✦  INTERPRETAÇÃO DA BRUXA  ✦', W / 2, boxY + 64);
 
-  const fullProphecy = `“${reading.startText} ${reading.bridge.word.toUpperCase()} ${reading.endText}”`;
+  const fullProphecy = `“${cleanStartText(reading.startText)} ${formatBridgeWord(reading.bridge.word).toUpperCase()} ${ensureEndPunctuation(reading.endText)}”`;
   ctx.fillStyle = '#f4ecd8';
   ctx.font = '46px "Playfair Display", Georgia, serif';
   wrapCanvasText(ctx, fullProphecy, W / 2, boxY + 150, W - 260, 64, 7);

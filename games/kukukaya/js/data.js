@@ -9,24 +9,27 @@ export const REALMS = [
 // 7 Cartas da Bruxa FIXAS com SVGs vetoriais exclusivos em estilo xilogravura
 export const WITCH_CARDS = [
   {
-    id: 'traicao',
-    title: 'A Traição',
+    id: 'oposicao',
+    title: 'A Oposição',
     word: 'MAS...',
-    icon: '🗡️',
+    placeholder: 'algo inesperado muda tudo no último segundo',
+    icon: '⚔️',
     svg: `<svg viewBox="0 0 120 120" class="w-full h-full" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
-      <line x1="16" y1="60" x2="104" y2="60" stroke="#d4af37" stroke-width="2.5" stroke-dasharray="6 5"/>
-      <path d="M60 12 L68 58 L60 108 L52 58 Z" fill="rgba(244,236,216,0.16)"/>
-      <line x1="60" y1="16" x2="60" y2="102" stroke-width="2"/>
-      <path d="M36 44 Q60 52 84 44" stroke="#d4af37" stroke-width="3.5"/>
-      <circle cx="60" cy="24" r="5" fill="#d4af37"/>
-      <path d="M55 30 L65 30 L63 44 L57 44 Z" fill="currentColor"/>
+      <line x1="24" y1="96" x2="96" y2="24" stroke="#d4af37" stroke-width="3.2"/>
+      <path d="M96 24 L82 28 L92 38 Z" fill="rgba(244,236,216,0.2)"/>
+      <line x1="22" y1="78" x2="42" y2="98" stroke="#d4af37" stroke-width="3.5"/>
+      <line x1="96" y1="96" x2="24" y2="24" stroke-width="3.2"/>
+      <path d="M24 24 L38 28 L28 38 Z" fill="rgba(244,236,216,0.2)"/>
+      <line x1="78" y1="98" x2="98" y2="78" stroke-width="3.5"/>
+      <circle cx="60" cy="60" r="6" fill="#d4af37" stroke="none"/>
     </svg>`
   },
   {
     id: 'segredo',
     title: 'O Segredo',
     word: 'PORQUE...',
-    icon: '🔑',
+    placeholder: 'o universo decidiu te pregar uma peça',
+    icon: '👁️',
     svg: `<svg viewBox="0 0 120 120" class="w-full h-full" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
       <path d="M60 12 L60 26 M60 94 L60 108 M22 26 L32 36 M98 26 L88 36 M22 94 L32 84 M98 94 L88 84" stroke="#d4af37" stroke-width="2.4"/>
       <path d="M14 60 Q60 22 106 60 Q60 98 14 60 Z" fill="rgba(244,236,216,0.14)"/>
@@ -39,6 +42,7 @@ export const WITCH_CARDS = [
     id: 'sentenca',
     title: 'A Sentença',
     word: 'PORTANTO...',
+    placeholder: 'prepare-se e já avise a família',
     icon: '⚖️',
     svg: `<svg viewBox="0 0 120 120" class="w-full h-full" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
       <line x1="60" y1="18" x2="60" y2="100" stroke="#d4af37" stroke-width="3.5"/>
@@ -52,34 +56,10 @@ export const WITCH_CARDS = [
     </svg>`
   },
   {
-    id: 'pacto',
-    title: 'O Pacto',
-    word: 'A NÃO SER QUE...',
-    icon: '🤝',
-    svg: `<svg viewBox="0 0 120 120" class="w-full h-full" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M60 12 C60 12 71 26 71 33 A11 11 0 0 1 49 33 C49 26 60 12 60 12 Z" fill="#d4af37" stroke="#f4ecd8" stroke-width="2"/>
-      <path d="M30 48 L90 48 C88 74 74 82 60 82 C46 82 32 74 30 48 Z" fill="rgba(244,236,216,0.15)"/>
-      <line x1="60" y1="82" x2="60" y2="102" stroke-width="3.5"/>
-      <path d="M40 104 L80 104" stroke="#d4af37" stroke-width="4"/>
-      <path d="M44 58 A14 14 0 0 0 76 58" stroke="#d4af37" stroke-width="2"/>
-    </svg>`
-  },
-  {
-    id: 'teimosia',
-    title: 'A Teimosia',
-    word: 'MESMO QUE...',
-    icon: '🧱',
-    svg: `<svg viewBox="0 0 120 120" class="w-full h-full" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M34 104 L42 26 L78 26 L86 104 Z" fill="rgba(244,236,216,0.14)"/>
-      <path d="M38 26 L38 16 L48 16 L48 22 L56 22 L56 16 L64 16 L64 22 L72 22 L72 16 L82 16 L82 26" stroke="#d4af37" stroke-width="2.8"/>
-      <path d="M62 26 L54 48 L66 60 L52 84" stroke="#d4af37" stroke-width="2.8"/>
-      <line x1="22" y1="104" x2="98" y2="104" stroke-width="4"/>
-    </svg>`
-  },
-  {
     id: 'espelho',
     title: 'O Espelho',
     word: 'ASSIM COMO...',
+    placeholder: 'aconteceu no teu último carnaval',
     icon: '🪞',
     svg: `<svg viewBox="0 0 120 120" class="w-full h-full" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
       <ellipse cx="60" cy="52" rx="30" ry="38" fill="rgba(244,236,216,0.12)" stroke="#d4af37" stroke-width="3.5"/>
@@ -92,15 +72,47 @@ export const WITCH_CARDS = [
     </svg>`
   },
   {
-    id: 'exagero',
-    title: 'O Exagero',
-    word: 'TANTO QUE...',
-    icon: '🔥',
+    id: 'condicao',
+    title: 'A Condição',
+    word: 'A NÃO SER QUE...',
+    placeholder: 'você faça algo para impedir antes da meia-noite',
+    icon: '📜',
     svg: `<svg viewBox="0 0 120 120" class="w-full h-full" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M60 12 C74 34  94 48 92 74 C90 94 76 106 60 106 C44 106 30 94 28 74 C26 52 44 40 50 26 C52 36 56 40 60 12 Z" fill="rgba(244,236,216,0.16)" stroke="#f4ecd8" stroke-width="3"/>
-      <path d="M60 44 C70 58 76 68 74 82 C72 92 66 98 60 98 C54 98 48 92 46 82 C44 70 54 60 60 44 Z" fill="rgba(212,175,55,0.45)" stroke="#d4af37" stroke-width="2.5"/>
-      <path d="M18 46 L26 50 L36 54 L46 50 L36 46 L26 42 Z" fill="currentColor"/>
-      <path d="M94 46 L86 50 L76 54 L66 50 L76 46 L86 42 Z" fill="currentColor"/>
+      <path d="M30 22 H84 A8 8 0 0 1 84 38 H38 V96 H86 A8 8 0 0 0 94 88 V30" fill="rgba(244,236,216,0.14)"/>
+      <path d="M30 22 A8 8 0 0 0 22 30 V90 A8 8 0 0 0 30 98 H86" stroke-width="3"/>
+      <line x1="46" y1="50" x2="78" y2="50" stroke-width="2.4"/>
+      <line x1="46" y1="62" x2="74" y2="62" stroke-width="2.4"/>
+      <circle cx="72" cy="80" r="10" fill="rgba(212,175,55,0.35)" stroke="#d4af37" stroke-width="2.6"/>
+      <path d="M68 90 L66 104 L72 99 L78 104 L76 90" stroke="#d4af37" stroke-width="2.2"/>
+    </svg>`
+  },
+  {
+    id: 'escolha',
+    title: 'A Escolha',
+    word: 'OU ENTÃO...',
+    placeholder: 'vai acabar numa situação ainda mais suspeita',
+    icon: '🧭',
+    svg: `<svg viewBox="0 0 120 120" class="w-full h-full" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="60" cy="60" r="40" fill="rgba(244,236,216,0.14)" stroke="#d4af37" stroke-width="3.2"/>
+      <circle cx="60" cy="60" r="30" stroke="currentColor" stroke-width="1.8" stroke-dasharray="4 4"/>
+      <path d="M60 24 L68 52 L96 60 L68 68 L60 96 L52 68 L24 60 L52 52 Z" fill="rgba(212,175,55,0.22)" stroke="currentColor" stroke-width="2.4"/>
+      <polygon points="60,28 65,60 60,55 55,60" fill="#d4af37" stroke="none"/>
+      <circle cx="60" cy="60" r="4" fill="#d4af37" stroke="none"/>
+    </svg>`
+  },
+  {
+    id: 'tempo',
+    title: 'O Tempo',
+    word: 'ENQUANTO...',
+    placeholder: 'você só queria viver um dia em paz',
+    icon: '⏳',
+    svg: `<svg viewBox="0 0 120 120" class="w-full h-full" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+      <line x1="30" y1="20" x2="90" y2="20" stroke="#d4af37" stroke-width="4"/>
+      <line x1="30" y1="100" x2="90" y2="100" stroke="#d4af37" stroke-width="4"/>
+      <path d="M36 20 C36 46 54 54 60 60 C66 54 84 46 84 20 Z" fill="rgba(244,236,216,0.14)"/>
+      <path d="M36 100 C36 74 54 66 60 60 C66 66 84 74 84 100 Z" fill="rgba(244,236,216,0.14)"/>
+      <path d="M44 96 L60 78 L76 96 Z" fill="rgba(212,175,55,0.45)" stroke="#d4af37" stroke-width="2"/>
+      <line x1="60" y1="60" x2="60" y2="76" stroke="#d4af37" stroke-width="2.2" stroke-dasharray="2 3"/>
     </svg>`
   }
 ];
@@ -234,20 +246,20 @@ export const BOT_CARD_NAMES = [
   'O Galo da Meia-Noite', 'A Vela do Bode', 'A Coroa de Pimenta', 'O Tambor Fantasma'
 ];
 export const BOT_STARTS = [
-  'Essa criatura entrou correndo na sala derrubando o café',
-  'Um presságio apareceu no meio da tua janta de terça-feira',
-  'Você tentou esconder esse segredo debaixo do colchão',
-  'O universo mandou um sinal claro bem na hora do boleto',
-  'Uma voz misteriosa sussurrou teu nome no ponto de ônibus',
-  'O destino bateu na tua porta usando chinelo trocado'
+  'Essa carta anuncia uma reviravolta inesperada no teu mês',
+  'Essa carta traz um sinal claro bem na hora do boleto',
+  'Você vai receber uma mensagem suspeita ainda esta semana',
+  'Essa carta revela uma fofoca pesada circulando sobre você',
+  'Você vai tropeçar numa sorte absurda no meio da rua',
+  'O destino traz uma surpresa bizarra para o teu fim de semana'
 ];
 export const BOT_ENDS = [
-  'a maré devolveu tudo e ainda levou teu último neurônio.',
-  'nem a própria Bruxa teve coragem de provar esse tempero.',
-  'você jogue um balde de água fria no vizinho antes da meia-noite.',
-  'o espelho rachou de puro desgosto com a tua cara.',
-  'todo mundo na sala já sabia disso desde o carnaval passado.',
-  'até o Wi-Fi caiu de vergonha alheia na mesma hora.'
+  'o universo devolve tudo em dobro na sexta-feira.',
+  'ninguém na sala tem coragem de te contar a verdade.',
+  'você finge costume e muda de assunto bem rápido.',
+  'o espelho racha de puro susto com a tua reação.',
+  'todo mundo no grupo já desconfiava desde o carnaval.',
+  'até o Wi-Fi cai de vergonha alheia na mesma hora.'
 ];
 
 export const STEP_DURATION = 90;

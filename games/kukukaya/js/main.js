@@ -1,5 +1,6 @@
 import { SoundFX } from './sound.js';
-import { showToast, vibrateMobile, randomItem, getPublicInviteUrl } from './utils.js';
+import { SoundFX } from './sound.js';
+import { showToast, vibrateMobile, randomItem, getPublicInviteUrl, validateStartText, cleanEndText } from './utils.js';
 
 let tvPromise = null;
 let phonePromise = null;
@@ -169,22 +170,29 @@ window.addEventListener('DOMContentLoaded', () => {
     document.getElementById('phone-wait-sub').textContent = 'Aguardando os outros jogadores do círculo...';
     Phone.showView('phone-view-wait');
   });
-  document.getElementById('btn-submit-step2').addEventListener('click', async () => {
-    const startText = document.getElementById('input-start-text').value.trim();
-    if (!startText) return showToast('Escreva uma frase inicial sobre a carta!');
-    vibrateMobile(60);
+  document.getElementById('input-end-text').addEventListener('input', async () => {
     const Phone = await loadPhone();
-    Phone.send({ type: 'submit_step2', startText });
+    Phone.updateStep3LivePreview();
+  });
+
+  document.getElementById('btn-submit-step2').addEventListener('click', async () => {
+    const rawStart = document.getElementById('input-start-text').value;
+    const Phone = await loadPhone();
+    const res = validateStartText(rawStart, Phone.selectedStep2Starter?.prefix || '');
+    if (!res.ok) return showToast(res.error);
+    vibrateMobile(60);
+    Phone.send({ type: 'submit_step2', startText: res.value });
     document.getElementById('btn-phone-reconnect').classList.add('hidden');
     document.getElementById('phone-wait-title').textContent = 'Início Enviado!';
-    document.getElementById('phone-wait-sub').textContent = 'A Bruxa já vai baixar a Ponte...';
+    document.getElementById('phone-wait-sub').textContent = 'A Bruxa está puxando a próxima carta...';
     Phone.showView('phone-view-wait');
   });
   document.getElementById('btn-submit-step3').addEventListener('click', async () => {
-    const endText = document.getElementById('input-end-text').value.trim();
-    if (!endText) return showToast('Escreva o fechamento após a Ponte!');
-    vibrateMobile(60);
+    const rawEnd = document.getElementById('input-end-text').value;
     const Phone = await loadPhone();
+    const endText = cleanEndText(rawEnd, Phone.currentStep3Bridge?.word || '');
+    if (!endText) return showToast('Escreva o final da profecia!');
+    vibrateMobile(60);
     Phone.send({ type: 'submit_step3', endText, sealId: Phone.selectedSealId || null });
     document.getElementById('btn-phone-reconnect').classList.add('hidden');
     document.getElementById('phone-wait-title').textContent = 'Destino Selado!';

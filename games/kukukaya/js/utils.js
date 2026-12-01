@@ -143,6 +143,138 @@ export function peerErrorMessage(type) {
   }
 }
 
+function normalizeToken(token) {
+  return String(token || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/^[.,;:!?…\-–—"“”'‘’()]+|[.,;:!?…\-–—"“”'‘’()]+$/g, '');
+}
+
+function stripLeadingTokens(text, prefixText) {
+  let cleaned = String(text || '');
+  const prefixTokens = formatBridgeWord(prefixText)
+    .split(/\s+/)
+    .map(normalizeToken)
+    .filter(Boolean);
+
+  if (prefixTokens.length > 0 && cleaned) {
+    const rawTokens = cleaned.split(/\s+/);
+    if (rawTokens.length >= prefixTokens.length) {
+      const matchesAll = prefixTokens.every((pt, idx) => normalizeToken(rawTokens[idx]) === pt);
+      if (matchesAll) {
+        cleaned = rawTokens
+          .slice(prefixTokens.length)
+          .join(' ')
+          .replace(/^[\s.…,:;\-–—]+/, '')
+          .trim();
+      }
+    }
+  }
+  return cleaned;
+}
+
+function lowercaseLeadingWord(text) {
+  if (!text) return '';
+  const firstToken = text.split(/\s+/)[0] || '';
+  if (
+    text.length >= 2 &&
+    /^[A-ZÀ-Ý][a-zà-ý]/.test(text) &&
+    !/^[A-ZÀ-Ý][a-zà-ý]*[A-ZÀ-Ý-]/.test(firstToken)
+  ) {
+    return text.charAt(0).toLowerCase() + text.slice(1);
+  }
+  return text;
+}
+
+export function formatBridgeWord(word) {
+  return String(word || '').trim().replace(/[.…]+$/, '').trim();
+}
+
+export function buildStep2Starters(cardName) {
+  const name = String(cardName || '').trim() || 'Essa carta';
+  return [
+    { id: 'anuncia', label: '...anuncia', prefix: `${name} anuncia `, placeholder: 'uma virada inesperada no teu mês' },
+    { id: 'traz', label: '...traz', prefix: `${name} traz `, placeholder: 'um sinal suspeito na hora do boleto' },
+    { id: 'voce_vai', label: 'Você vai...', prefix: 'Você vai ', placeholder: `encontrar ${name} no meio da rua` },
+    { id: 'livre', label: '✍️ Livre', prefix: '', placeholder: `${name} está te vigiando agora` }
+  ];
+}
+
+export function cleanStartText(text) {
+  return String(text || '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/[.,;:…]+$/, '')
+    .trim();
+}
+
+export function composeStartText(bodyText, selectedPrefix = '') {
+  const prefix = String(selectedPrefix || '').replace(/\s+/g, ' ').trim();
+  const bodyNormalized = String(bodyText || '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/^[\s.…,:;\-–—]+/, '')
+    .trim();
+
+  if (!prefix) {
+    return cleanStartText(bodyNormalized);
+  }
+
+  let body = stripLeadingTokens(bodyNormalized, prefix);
+  body = lowercaseLeadingWord(cleanStartText(body));
+  if (!body) return '';
+
+  return cleanStartText(`${prefix} ${body}`);
+}
+
+export function validateStartText(bodyText, selectedPrefix = '') {
+  const prefix = String(selectedPrefix || '').replace(/\s+/g, ' ').trim();
+  const normalized = String(bodyText || '').replace(/\s+/g, ' ').trim();
+  if (!normalized) {
+    return {
+      ok: false,
+      error: prefix ? 'Complete a frase com a sua ideia!' : 'Escreva o começo da profecia!'
+    };
+  }
+  if (normalized.endsWith('?')) {
+    return { ok: false, error: 'Escreva uma previsão, não uma pergunta!' };
+  }
+
+  const composed = composeStartText(normalized, prefix);
+  if (!composed) {
+    return { ok: false, error: 'Complete a frase com a sua ideia!' };
+  }
+
+  if (!prefix && composed.split(/\s+/).filter(Boolean).length < 2) {
+    return { ok: false, error: 'Escreva pelo menos uma frase curta!' };
+  }
+
+  return { ok: true, value: composed };
+}
+
+export function cleanEndText(text, bridgeWord = '') {
+  let cleaned = String(text || '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/^[\s.…,:;\-–—]+/, '')
+    .trim();
+
+  if (!cleaned) return '';
+
+  cleaned = stripLeadingTokens(cleaned, bridgeWord);
+  if (!cleaned) return '';
+
+  return lowercaseLeadingWord(cleaned);
+}
+
+export function ensureEndPunctuation(text) {
+  const trimmed = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!trimmed) return '';
+  if (/[.!?…]$/.test(trimmed)) return trimmed;
+  return `${trimmed}.`;
+}
+
 /* =========================================================================
    4. MOTOR DE DIGITAÇÃO LETRA POR LETRA (INTERPRETAÇÃO DA BRUXA)
 ========================================================================= */

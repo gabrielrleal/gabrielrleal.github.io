@@ -1,6 +1,16 @@
 import { WITCH_CARDS, DESTINY_SEALS } from './data.js';
 import { SoundFX } from './sound.js';
-import { showToast, vibrateMobile, requestWakeLock, escapeHtml, peerErrorMessage } from './utils.js';
+import {
+  showToast,
+  vibrateMobile,
+  requestWakeLock,
+  escapeHtml,
+  peerErrorMessage,
+  formatBridgeWord,
+  buildStep2Starters,
+  cleanStartText,
+  cleanEndText
+} from './utils.js';
 import { parseHostMessage, applyVotesDelta } from './protocol.js';
 
 export const Phone = {
@@ -13,6 +23,9 @@ export const Phone = {
   selectedVoteIdx: null,
   leaving: false,
   lastReadings: [],
+  currentStep2Starters: [],
+  selectedStep2Starter: null,
+  currentStep3Bridge: null,
 
   openPhoneMode(prefillRoom = '') {
     document.getElementById('screen-landing').classList.add('hidden');
@@ -62,6 +75,80 @@ export const Phone = {
       };
       grid.appendChild(btn);
     });
+  },
+
+  renderStep2Starters(cardName) {
+    const starters = buildStep2Starters(cardName);
+    this.currentStep2Starters = starters;
+    const container = document.getElementById('phone-s2-starters');
+    const input = document.getElementById('input-start-text');
+    if (!container || !input) return;
+
+    input.value = '';
+    container.innerHTML = '';
+
+    starters.forEach((starter, idx) => {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'starter-chip';
+      chip.setAttribute('aria-pressed', 'false');
+      chip.textContent = starter.label;
+      chip.onclick = () => {
+        vibrateMobile(20);
+        this.selectStep2Starter(idx, true);
+      };
+      container.appendChild(chip);
+    });
+
+    const defaultIdx = this.playerIdx >= 0 ? this.playerIdx % 3 : 0;
+    this.selectStep2Starter(defaultIdx, false);
+  },
+
+  selectStep2Starter(idx, focusInput = false) {
+    const starter = this.currentStep2Starters[idx] || this.currentStep2Starters[0];
+    if (!starter) return;
+    this.selectedStep2Starter = starter;
+
+    const chips = document.querySelectorAll('#phone-s2-starters .starter-chip');
+    chips.forEach((chip, chipIdx) => {
+      const active = chipIdx === idx;
+      chip.classList.toggle('is-selected', active);
+      chip.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+
+    const prefixBar = document.getElementById('phone-s2-prefix-bar');
+    const prefixText = document.getElementById('phone-s2-prefix-text');
+    const trimmedPrefix = (starter.prefix || '').trim();
+    if (prefixBar && prefixText) {
+      if (trimmedPrefix) {
+        prefixText.textContent = trimmedPrefix;
+        prefixBar.classList.remove('hidden');
+      } else {
+        prefixText.textContent = '';
+        prefixBar.classList.add('hidden');
+      }
+    }
+
+    const input = document.getElementById('input-start-text');
+    if (input) {
+      input.placeholder = `Ex: ${starter.placeholder}`;
+      if (focusInput) input.focus();
+    }
+  },
+
+  updateStep3LivePreview() {
+    const input = document.getElementById('input-end-text');
+    const liveEl = document.getElementById('phone-s3-live-end');
+    if (!liveEl) return;
+    const bridgeWord = this.currentStep3Bridge?.word || '';
+    const cleaned = cleanEndText(input?.value || '', bridgeWord);
+    if (cleaned) {
+      liveEl.textContent = cleaned;
+      liveEl.classList.remove('is-placeholder');
+    } else {
+      liveEl.textContent = this.currentStep3Bridge?.placeholder || 'complete o destino';
+      liveEl.classList.add('is-placeholder');
+    }
   },
 
   joinRoom() {
@@ -195,23 +282,26 @@ export const Phone = {
       vibrateMobile([90, 60, 90]);
       document.getElementById('phone-s2-emojis').textContent = `${msg.emojis[0]} ${msg.emojis[1]}`;
       document.getElementById('phone-s2-name').textContent = msg.cardName;
-      document.getElementById('input-start-text').value = '';
       document.getElementById('phone-timer-pill').classList.remove('hidden');
       document.getElementById('phone-timer-val').textContent = msg.timeLeft;
+      this.renderStep2Starters(msg.cardName);
       this.showView('phone-view-step2');
     }
     if (msg.type === 'phase_step3') {
       hideReconnect();
       vibrateMobile([120, 60, 120]);
       const bridge = WITCH_CARDS.find(w => w.id === msg.bridgeId) || WITCH_CARDS[0];
+      this.currentStep3Bridge = bridge;
       document.getElementById('phone-s3-emojis').textContent = `${msg.emojis[0]} ${msg.emojis[1]}`;
       document.getElementById('phone-s3-name').textContent = msg.cardName;
-      document.getElementById('phone-s3-start').textContent = `“${msg.startText}”`;
-      document.getElementById('phone-s3-bridge-svg').innerHTML = '';
-      document.getElementById('phone-s3-bridge-svg').textContent = bridge.icon || '✨';
+      document.getElementById('phone-s3-start').textContent = cleanStartText(msg.startText);
+      document.getElementById('phone-s3-bridge-icon').textContent = bridge.icon || '✨';
       document.getElementById('phone-s3-bridge-title').textContent = bridge.title;
-      document.getElementById('phone-s3-bridge-word').textContent = bridge.word;
-      document.getElementById('input-end-text').value = '';
+      document.getElementById('phone-s3-bridge-word').textContent = formatBridgeWord(bridge.word);
+      const endInput = document.getElementById('input-end-text');
+      endInput.value = '';
+      endInput.placeholder = `Ex: ${bridge.placeholder || 'algo inesperado acontece'}`;
+      this.updateStep3LivePreview();
       document.getElementById('phone-timer-pill').classList.remove('hidden');
       document.getElementById('phone-timer-val').textContent = msg.timeLeft;
       this.renderSealSelector();
@@ -243,7 +333,7 @@ export const Phone = {
         btn.disabled = isMine;
         btn.setAttribute('aria-pressed', 'false');
         btn.className = `text-left rounded-2xl p-4 border ${isMine ? 'bg-[#101322] border-amber-500/15 opacity-50 cursor-not-allowed' : 'xilo-card-tarot hover:border-amber-300 cursor-pointer active:scale-[0.98]'}`;
-        btn.innerHTML = `<div class="flex justify-between items-center text-xs font-mono-code text-amber-300"><span class="truncate">${escapeHtml(r.targetName)}</span><span class="text-lg">${r.emojis[0]}${r.emojis[1]} ${seal.icon}</span></div><p class="text-xs italic text-[#f4ecd8]/65 mb-1.5">“${escapeHtml(r.question)}”</p><p class="font-serif-drama text-sm text-[#f4ecd8] leading-snug">“${escapeHtml(r.startText)} <strong class="text-amber-300">${escapeHtml(r.bridge.word)}</strong> ${escapeHtml(r.endText)}”</p>${isMine ? '<div class="text-[11px] font-mono-code text-amber-400/75 mt-2">🔒 Você fechou esta profecia</div>' : ''}`;
+        btn.innerHTML = `<div class="flex justify-between items-center text-xs font-mono-code text-amber-300"><span class="truncate">${escapeHtml(r.targetName)}</span><span class="text-lg">${r.emojis[0]}${r.emojis[1]} ${seal.icon}</span></div><p class="text-xs italic text-[#f4ecd8]/65 mb-1.5">“${escapeHtml(r.question)}”</p><p class="font-serif-drama text-sm text-[#f4ecd8] leading-snug">“${escapeHtml(r.startText)} <strong class="text-amber-300">${escapeHtml(formatBridgeWord(r.bridge.word))}</strong> ${escapeHtml(r.endText)}”</p>${isMine ? '<div class="text-[11px] font-mono-code text-amber-400/75 mt-2">🔒 Você fechou esta profecia</div>' : ''}`;
         if (!isMine) {
           btn.onclick = () => {
             vibrateMobile(30);
@@ -274,7 +364,7 @@ export const Phone = {
         const seal = DESTINY_SEALS.find(s => s.id === r.sealId) || DESTINY_SEALS[0];
         const card = document.createElement('div');
         card.className = 'xilo-card-tarot rounded-xl p-4';
-        card.innerHTML = `<div class="flex justify-between items-center text-xs font-mono-code text-amber-300"><span>Sorte de ${escapeHtml(r.targetName)}</span><span class="text-lg">${r.emojis[0]}${r.emojis[1]} ${seal.icon}</span></div><p class="text-xs italic text-[#f4ecd8]/70 mb-1">“${escapeHtml(r.question)}”</p><p class="font-serif-drama text-sm text-[#f4ecd8] mb-3">“${escapeHtml(r.startText)} <strong class="text-amber-300">${escapeHtml(r.bridge.word)}</strong> ${escapeHtml(r.endText)}”</p>`;
+        card.innerHTML = `<div class="flex justify-between items-center text-xs font-mono-code text-amber-300"><span>Sorte de ${escapeHtml(r.targetName)}</span><span class="text-lg">${r.emojis[0]}${r.emojis[1]} ${seal.icon}</span></div><p class="text-xs italic text-[#f4ecd8]/70 mb-1">“${escapeHtml(r.question)}”</p><p class="font-serif-drama text-sm text-[#f4ecd8] mb-3">“${escapeHtml(r.startText)} <strong class="text-amber-300">${escapeHtml(formatBridgeWord(r.bridge.word))}</strong> ${escapeHtml(r.endText)}”</p>`;
         const btn = document.createElement('button');
         btn.className = 'btn-gold w-full py-2.5 rounded-xl text-xs font-mono-code cursor-pointer';
         btn.textContent = '📸 Baixar Carta 9:16 (PNG para Story)';
