@@ -871,4 +871,21 @@ textarea:focus-visible,
   }
 }
 
+.lobby-remove-btn {
+  margin-top: 8px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  font-size: 11px;
+  font-family: 'Space Mono', monospace;
+  color: rgba(244, 236, 216, 0.85);
+  background: rgba(143, 29, 32, 0.32);
+  border: 1px solid rgba(212, 175, 55, 0.35);
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+.lobby-remove-btn:hover {
+  background: rgba(143, 29, 32, 0.65);
+  border-color: var(--gold);
+}
+
 .hidden { display: none !important; }

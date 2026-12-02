@@ -419,6 +419,32 @@ export const TV = {
     showToast(`Círculo pronto com ${this.players.length} participantes! Hora do ritual.`);
   },
 
+  removePlayerFromLobby(idx) {
+    if (this.phase !== 'lobby' || idx < 0 || idx >= this.players.length) return;
+    const [removed] = this.players.splice(idx, 1);
+    if (!removed.isBot && removed.conn) {
+      this.sendToPlayer(removed, {
+        type: 'error',
+        message: 'Você foi removido da mesa pelo anfitrião.'
+      });
+      try { removed.conn.close?.(); } catch (e) {}
+    }
+    this.players.forEach((pl, newIdx) => {
+      if (!pl.isBot) {
+        this.sendToPlayer(pl, {
+          type: 'joined',
+          playerIdx: newIdx,
+          name: pl.name,
+          isLeader: newIdx === 0,
+          roomCode: this.roomCode
+        });
+      }
+    });
+    this.renderLobbySlots();
+    this.notifyLobbyReady(true);
+    showToast(`${removed.name} saiu da mesa.`);
+  },
+
   renderLobbySlots() {
     const container = document.getElementById('tv-lobby-slots');
     container.innerHTML = '';
@@ -429,6 +455,13 @@ export const TV = {
       if (p) {
         div.className = 'xilo-card-tarot rounded-xl p-4 text-center anim-fade';
         div.innerHTML = `<div class="text-3xl mb-2">${p.isBot ? '🤖' : '🧙'}</div><div class="font-serif-drama font-bold text-amber-300 text-sm truncate">${escapeHtml(p.name)}</div><div class="text-[10px] font-mono-code text-emerald-400 uppercase mt-1">Conectado</div>`;
+        const removeBtn = document.createElement('button');
+        removeBtn.type = 'button';
+        removeBtn.className = 'lobby-remove-btn';
+        removeBtn.textContent = '✕ Remover';
+        removeBtn.setAttribute('aria-label', `Remover ${p.name}`);
+        removeBtn.onclick = () => this.removePlayerFromLobby(i);
+        div.appendChild(removeBtn);
       } else {
         div.className = 'rounded-xl border-2 border-dashed border-amber-500/25 bg-[#111527]/50 p-4 text-center flex flex-col items-center justify-center min-h-[122px]';
         div.innerHTML = `<div class="text-2xl opacity-30 mb-1">✦</div><div class="text-xs font-mono-code text-[#f4ecd8]/40">Lugar ${i + 1}</div>`;

@@ -999,3 +999,52 @@ test('TV.initPeer exibe erros amigáveis e reconecta sinalização automaticamen
     env.restore();
   }
 });
+
+test('TV.removePlayerFromLobby remove bots ou libera assento no lobby e promove próximo líder', async () => {
+  const env = installFakeBrowserEnv();
+  const { TV } = await import('../games/kukukaya/js/tv-host.js');
+  const prevState = {
+    phase: TV.phase,
+    players: TV.players,
+    roomCode: TV.roomCode
+  };
+
+  try {
+    const sent0 = [];
+    const sent1 = [];
+    let closed0 = false;
+    const conn0 = { peer: 'p0', open: true, send: p => sent0.push(p), close() { closed0 = true; } };
+    const conn1 = { peer: 'p1', open: true, send: p => sent1.push(p) };
+
+    TV.phase = 'lobby';
+    TV.roomCode = 'ROOM';
+    TV.players = [
+      { id: 'p0', name: 'Ana', isBot: false, conn: conn0, score: 0, question: '', submitted: false },
+      { id: 'p1', name: 'Beto', isBot: false, conn: conn1, score: 0, question: '', submitted: false },
+      { id: 'bot-1', name: 'Zefa (Bot)', isBot: true, conn: null, score: 0, question: '', submitted: false }
+    ];
+    TV.renderLobbySlots();
+
+    const slots = env.getOrCreate('tv-lobby-slots');
+    const removeBotBtn = slots.children[2].children.find(c => c.tagName === 'BUTTON');
+    assert.ok(removeBotBtn);
+    removeBotBtn.onclick();
+    assert.equal(TV.players.length, 2);
+    assert.equal(env.getOrCreate('btn-start-ritual', 'button').disabled, true);
+
+    TV.removePlayerFromLobby(0);
+    assert.equal(TV.players.length, 1);
+    assert.equal(closed0, true);
+    assert.equal(sent0.some(m => m.type === 'error'), true);
+    assert.equal(sent1.some(m => m.type === 'joined' && m.isLeader === true && m.playerIdx === 0), true);
+
+    TV.phase = 'step1';
+    TV.removePlayerFromLobby(0);
+    assert.equal(TV.players.length, 1);
+  } finally {
+    TV.phase = prevState.phase;
+    TV.players = prevState.players;
+    TV.roomCode = prevState.roomCode;
+    env.restore();
+  }
+});
