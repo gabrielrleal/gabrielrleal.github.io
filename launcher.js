@@ -100,14 +100,38 @@ async function init() {
   }
 }
 
-document.getElementById('fullscreen-button').addEventListener('click', async () => {
-  if (!document.fullscreenEnabled || !document.documentElement.requestFullscreen) return;
-  try {
-    await document.documentElement.requestFullscreen();
-  } catch (error) {
-    console.warn(error);
+const fullscreenBtn = document.getElementById('fullscreen-button');
+const fullscreenSupported = Boolean(document.fullscreenEnabled && document.documentElement.requestFullscreen);
+
+function syncFullscreenButton() {
+  if (!fullscreenBtn) return;
+  const isFs = Boolean(document.fullscreenElement);
+  const label = isFs ? 'Sair da tela cheia' : 'Tela cheia';
+  fullscreenBtn.setAttribute('aria-label', label);
+  fullscreenBtn.title = label;
+  const textEl = fullscreenBtn.querySelector('.icon-button__label');
+  if (textEl) textEl.textContent = isFs ? 'Sair' : 'Tela cheia';
+}
+
+if (fullscreenBtn) {
+  if (!fullscreenSupported) {
+    fullscreenBtn.classList.add('hidden');
+  } else {
+    syncFullscreenButton();
+    document.addEventListener('fullscreenchange', syncFullscreenButton);
+    fullscreenBtn.addEventListener('click', async () => {
+      try {
+        if (document.fullscreenElement) {
+          await document.exitFullscreen?.();
+        } else {
+          await document.documentElement.requestFullscreen();
+        }
+      } catch (error) {
+        console.warn(error);
+      }
+    });
   }
-});
+}
 
 const BACK_KEYS = new Set(['Escape', 'BrowserBack', 'XF86Back']);
 let pendingCloseTimer = null;

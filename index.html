@@ -15,10 +15,18 @@
         <p class="eyebrow">Central de jogos</p>
         <h1>Arcana</h1>
       </div>
-      <button id="fullscreen-button" class="icon-button" type="button" aria-label="Tela cheia">⛶</button>
+      <button id="fullscreen-button" class="icon-button" type="button" aria-label="Tela cheia" title="Tela cheia">
+        <span aria-hidden="true">⛶</span>
+        <span class="icon-button__label">Tela cheia</span>
+      </button>
     </header>
 
     <section id="game-grid" class="game-grid" aria-label="Jogos disponíveis"></section>
+
+    <footer class="launcher__footer">
+      <span>📺 Abra na TV e conecte pelos celulares</span>
+      <span class="launcher__keys">↑↓←→ Navegar • OK Abrir • Voltar</span>
+    </footer>
   </main>
 
   <section id="game-stage" class="game-stage hidden" aria-label="Jogo selecionado">
