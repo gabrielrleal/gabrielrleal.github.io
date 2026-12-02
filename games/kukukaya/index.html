@@ -71,8 +71,8 @@
           <span aria-hidden="true">←</span> Central
         </button>
       </div>
-      <div class="inline-flex items-center gap-2 px-4 py-1 rounded-full border border-amber-500/40 bg-amber-500/10 text-amber-300 text-xs tracking-[0.22em] uppercase mb-4 font-mono-code">
-        <span>🌙</span> Tarô de Improviso • 4 Jogadores
+      <div class="inline-flex items-center gap-2 px-4 py-1 rounded-full border border-amber-500/40 bg-amber-500/10 text-amber-300 text-xs tracking-[0.22em] uppercase mb-4 font-mono-code landing-pill">
+        <span>🌙</span> Tarô de Improviso • 3 a 8 Jogadores
       </div>
 
       <h1 class="font-ritual text-4xl sm:text-6xl text-[#f4ecd8] tracking-wider drop-shadow-[0_4px_14px_rgba(212,175,55,0.35)]">
@@ -110,8 +110,8 @@
         </button>
       </div>
 
-      <p class="text-xs text-[#f4ecd8]/50 mt-8 max-w-md mx-auto">
-        100% P2P via PeerJS sem servidor central. Para testar sozinho agora, abra a <strong>Mesa na TV</strong> e clique em <em>Preencher com Bots</em>.
+      <p class="text-xs text-[#f4ecd8]/75 mt-8 max-w-md mx-auto">
+        100% P2P via PeerJS sem servidor central. Para testar sozinho agora, abra a <strong>Mesa na TV</strong> e clique em <em>Completar com Bots (Mín. 3)</em>.
       </p>
     </div>
   </main>
@@ -272,7 +272,7 @@
               <div class="tarot-corner bl"></div><div class="tarot-corner br"></div>
               <div class="font-tarot text-sm sm:text-base font-bold tracking-[0.25em] text-amber-300/90">I</div>
               <!-- Medalhão Místico com os 2 Emojis -->
-              <div class="w-[82%] aspect-square rounded-full border border-amber-400/50 bg-[#080b16]/90 shadow-[inset_0_0_20px_rgba(212,175,55,0.18)] flex items-center justify-center px-1">
+              <div class="w-[82%] aspect-square rounded-full border border-amber-400/50 bg-[#080b16]/90 card1-medallion shadow-[inset_0_0_20px_rgba(212,175,55,0.18)] flex items-center justify-center px-1">
                 <span id="card1-emojis" class="no-wrap select-none">🐕🔥</span>
               </div>
               <div class="w-full px-2.5 card-footer-pad">
@@ -465,10 +465,12 @@
 
         <label for="input-room-code" class="block text-xs font-mono-code uppercase text-amber-200/85 mb-1">Código da Sala</label>
         <input id="input-room-code" type="text" maxlength="4" placeholder="Ex: KUKU"
+          autocomplete="off" autocapitalize="characters" enterkeyhint="next"
           class="w-full rounded-xl bg-[#090b14] border border-amber-500/40 px-4 py-3 text-center font-mono-code text-2xl uppercase tracking-[0.25em] text-amber-300 focus:outline-none focus:border-amber-300 mb-4">
 
         <label for="input-player-name" class="block text-xs font-mono-code uppercase text-amber-200/85 mb-1">Seu Nome</label>
         <input id="input-player-name" type="text" maxlength="16" placeholder="Como a Bruxa te chama?"
+          autocomplete="nickname" enterkeyhint="go"
           class="w-full rounded-xl bg-[#090b14] border border-amber-500/40 px-4 py-3 text-base text-[#f4ecd8] focus:outline-none focus:border-amber-300 mb-5">
 
         <button id="btn-join-room" class="btn-gold w-full py-3.5 rounded-xl text-base cursor-pointer">

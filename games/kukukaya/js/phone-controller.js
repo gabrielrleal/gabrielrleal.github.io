@@ -65,7 +65,7 @@ export const Phone = {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.setAttribute('role', 'radio');
-      btn.setAttribute('aria-pressed', 'false');
+      btn.setAttribute('aria-checked', 'false');
       btn.setAttribute('aria-label', seal.title);
       btn.className = 'seal-btn rounded-xl p-2 flex flex-col items-center justify-center gap-0.5 cursor-pointer';
       btn.innerHTML = `<span class="text-xl leading-none" aria-hidden="true">${seal.icon}</span><span class="text-[9px] font-mono-code uppercase truncate w-full text-center">${seal.title}</span>`;
@@ -74,10 +74,10 @@ export const Phone = {
         this.selectedSealId = seal.id;
         grid.querySelectorAll('.seal-btn').forEach(b => {
           b.classList.remove('selected');
-          b.setAttribute('aria-pressed', 'false');
+          b.setAttribute('aria-checked', 'false');
         });
         btn.classList.add('selected');
-        btn.setAttribute('aria-pressed', 'true');
+        btn.setAttribute('aria-checked', 'true');
       };
       grid.appendChild(btn);
     });
@@ -427,7 +427,7 @@ export const Phone = {
         card.className = `xilo-card-tarot rounded-xl p-4 ${isWinner ? 'border-amber-400' : ''}`;
         card.innerHTML = `<div class="flex justify-between items-center text-xs font-mono-code text-amber-300"><span>Sorte de ${escapeHtml(r.targetName)}</span><span class="text-lg">${r.emojis[0]}${r.emojis[1]} ${seal.icon}</span></div>${badges.length ? `<div class="flex flex-wrap gap-1.5 gallery-badges-row">${badges.join('')}</div>` : ''}<p class="text-xs italic text-[#f4ecd8]/70 mb-1">“${escapeHtml(r.question)}”</p><p class="font-serif-drama text-sm text-[#f4ecd8] mb-3">“${escapeHtml(cleanStartText(r.startText))} <strong class="text-amber-300">${escapeHtml(formatBridgeWord(r.bridge.word))}</strong> ${escapeHtml(r.endText)}”</p>`;
         const btn = document.createElement('button');
-        btn.className = 'btn-gold w-full py-2.5 rounded-xl text-xs font-mono-code cursor-pointer';
+        btn.className = 'btn-gold w-full py-2.5 rounded-xl text-xs font-mono-code touch-target cursor-pointer';
         btn.textContent = '📤 Compartilhar / Salvar Story (9:16)';
         btn.onclick = async () => {
           try {

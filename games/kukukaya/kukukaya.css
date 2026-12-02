@@ -240,6 +240,7 @@ textarea:focus-visible,
 
 /* Seletor de Selos no Celular */
 .seal-btn {
+  min-height: 44px;
   background: rgba(244, 236, 216, 0.06);
   border: 1.5px solid rgba(212, 175, 55, 0.3);
   transition: transform 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
@@ -844,6 +845,30 @@ textarea:focus-visible,
 
 .gallery-card-footer {
   padding-top: 4px;
+}
+
+.landing-pill {
+  white-space: nowrap;
+  font-size: clamp(10px, 2.7vw, 12px);
+  letter-spacing: 0.14em;
+}
+
+.card1-medallion {
+  background: radial-gradient(circle, rgba(244, 236, 216, 0.22) 0%, rgba(8, 11, 22, 0.92) 72%);
+}
+
+@media (max-height: 560px) {
+  #screen-phone > header {
+    padding-bottom: 8px;
+    margin-bottom: 10px;
+  }
+  #phone-view-join {
+    justify-content: flex-start;
+    padding-top: 4px;
+  }
+  #phone-view-join > div {
+    padding: 16px;
+  }
 }
 
 .hidden { display: none !important; }

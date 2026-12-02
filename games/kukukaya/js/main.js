@@ -132,6 +132,13 @@ window.addEventListener('DOMContentLoaded', () => {
   document.getElementById('btn-copy-link').addEventListener('click', async () => {
     const TV = await loadTV();
     const inviteUrl = getPublicInviteUrl(TV.roomCode);
+    if (navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(inviteUrl);
+        showToast('Link da sala copiado!');
+        return;
+      } catch (e) {}
+    }
     const tmp = document.createElement('textarea');
     tmp.value = inviteUrl;
     document.body.appendChild(tmp);

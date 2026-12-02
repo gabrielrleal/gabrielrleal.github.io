@@ -321,6 +321,13 @@ test('TDD funcional: fluxo completo do Celular simulando os 4 perfis de usuário
       const cleanedEnd = cleanEndText('...a não ser que você esqueça a carteira.', Phone.currentStep3Bridge.word);
       assert.equal(cleanedEnd, 'você esqueça a carteira.');
 
+      const sealGrid = env.getOrCreate('phone-seal-grid');
+      assert.ok(sealGrid.children.length > 0);
+      assert.equal(sealGrid.children[0].getAttribute('role'), 'radio');
+      assert.equal(sealGrid.children[0].getAttribute('aria-checked'), 'false');
+      sealGrid.children[0].onclick();
+      assert.equal(sealGrid.children[0].getAttribute('aria-checked'), 'true');
+
       // 5. Votação em duas etapas (carta própria bloqueada)
       const voteReadings = [
         {
@@ -371,6 +378,8 @@ test('TDD funcional: fluxo completo do Celular simulando os 4 perfis de usuário
       assert.equal(galleryList.children.length, 2);
       assert.equal(galleryList.children[0].innerHTML.includes('ENQUANTO...'), false);
       assert.equal(galleryList.children[0].innerHTML.includes('ENQUANTO'), true);
+      const shareBtn = galleryList.children[0].children.find(c => c.tagName === 'BUTTON');
+      assert.equal(shareBtn.classList.contains('touch-target'), true);
     } finally {
       Phone.send = origSend;
     }

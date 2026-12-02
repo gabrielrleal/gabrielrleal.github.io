@@ -978,7 +978,7 @@ export const TV = {
             <span>Sorte de ${escapeHtml(r.targetName)}</span>
             <span class="text-base">${r.emojis[0]}${r.emojis[1]} → ${seal.icon}</span>
           </div>
-          <p class="text-xs italic text-[#f4ecd8]/65 mb-1.5">“${escapeHtml(r.question)}”</p>
+          <p class="text-xs italic text-[#f4ecd8]/85 mb-1.5">“${escapeHtml(r.question)}”</p>
           <p class="font-serif-drama text-sm text-[#f4ecd8] leading-snug">
             “${escapeHtml(cleanStartText(r.startText))}
             <span class="inline-block px-2 py-0.5 mx-1 rounded bg-[#8f1d20] text-amber-200 font-mono-code text-xs font-bold">${escapeHtml(formatBridgeWord(r.bridge.word))}</span>
