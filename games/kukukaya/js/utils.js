@@ -126,6 +126,11 @@ export function getPublicInviteUrl(roomCode) {
   });
 }
 
+export function shouldConfirmExit({ tvVisible, phase, playerCount = 0 } = {}) {
+  if (!tvVisible) return false;
+  return phase !== 'lobby' || playerCount > 0;
+}
+
 export function peerErrorMessage(type) {
   switch (type) {
     case 'peer-unavailable':

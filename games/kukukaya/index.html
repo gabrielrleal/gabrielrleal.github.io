@@ -47,6 +47,20 @@
     </div>
   </div>
 
+  <!-- Modal de Confirmação ao Sair de Partida Ativa -->
+  <div id="modal-exit-confirm" class="hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="modal-exit-title">
+    <div class="xilo-frame rounded-2xl bg-[#111527] max-w-md w-full p-6 anim-fade text-center">
+      <h3 id="modal-exit-title" class="font-ritual text-xl text-amber-300 mb-2">Sair da partida?</h3>
+      <p class="text-sm text-[#f4ecd8]/85 mb-5 leading-relaxed">
+        Os celulares conectados serão desconectados e o progresso desta mesa será perdido.
+      </p>
+      <div class="flex gap-3 justify-center">
+        <button id="btn-cancel-exit" type="button" class="btn-gold px-5 py-2.5 rounded-xl text-sm touch-target cursor-pointer">Continuar jogando</button>
+        <button id="btn-confirm-exit" type="button" class="btn-crimson px-5 py-2.5 rounded-xl text-sm touch-target cursor-pointer">Sair para a Central</button>
+      </div>
+    </div>
+  </div>
+
   <!-- =========================================================
        TELA 0: ESCOLHA DE MODO (LANDING)
   ========================================================== -->

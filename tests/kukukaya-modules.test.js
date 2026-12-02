@@ -137,6 +137,16 @@ test('utils.js: peerErrorMessage retorna mensagens amigáveis sem expor códigos
   assert.match(peerErrorMessage('network'), /Wi-Fi|conexão/i);
 });
 
+test('utils.js: shouldConfirmExit exige confirmação apenas com mesa ativa ou jogadores no lobby', async () => {
+  const { shouldConfirmExit } = await import('../games/kukukaya/js/utils.js');
+  assert.equal(shouldConfirmExit({ tvVisible: false, phase: 'step1', playerCount: 4 }), false);
+  assert.equal(shouldConfirmExit({ tvVisible: true, phase: 'lobby', playerCount: 0 }), false);
+  assert.equal(shouldConfirmExit({ tvVisible: true, phase: 'lobby', playerCount: 2 }), true);
+  assert.equal(shouldConfirmExit({ tvVisible: true, phase: 'step1', playerCount: 3 }), true);
+  assert.equal(shouldConfirmExit({ tvVisible: true, phase: 'reveal', playerCount: 3 }), true);
+  assert.equal(shouldConfirmExit({ tvVisible: true, phase: 'voting', playerCount: 3 }), true);
+});
+
 test('utils.js: formatBridgeWord e buildStep2Starters formatam corretamente', async () => {
   const { formatBridgeWord, buildStep2Starters } = await import('../games/kukukaya/js/utils.js');
   assert.equal(formatBridgeWord('MAS...'), 'MAS');

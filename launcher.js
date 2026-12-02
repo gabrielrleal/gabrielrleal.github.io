@@ -24,6 +24,7 @@ function openGame(game) {
 }
 
 function closeGame() {
+  clearTimeout(pendingCloseTimer);
   frame.src = 'about:blank';
   stage.classList.add('hidden');
   launcher.classList.remove('hidden');
@@ -109,6 +110,7 @@ document.getElementById('fullscreen-button').addEventListener('click', async () 
 });
 
 const BACK_KEYS = new Set(['Escape', 'BrowserBack', 'XF86Back']);
+let pendingCloseTimer = null;
 
 function handleLauncherArrows(key) {
   const focusables = Array.from(document.querySelectorAll('#fullscreen-button, .game-card'))
@@ -129,9 +131,12 @@ function handleLauncherArrows(key) {
 window.addEventListener('keydown', event => {
   const stageOpen = !stage.classList.contains('hidden');
   if (stageOpen) {
-    if (BACK_KEYS.has(event.key) || event.key === 'Backspace') {
+    if (BACK_KEYS.has(event.key)) {
       event.preventDefault();
-      closeGame();
+      clearTimeout(pendingCloseTimer);
+      const targetOrigin = location.origin === 'null' ? '*' : location.origin;
+      frame.contentWindow?.postMessage({ type: 'arcana:request-close' }, targetOrigin);
+      pendingCloseTimer = setTimeout(closeGame, 150);
     }
     return;
   }
@@ -144,7 +149,14 @@ window.addEventListener('keydown', event => {
 window.addEventListener('message', event => {
   if (event.source !== frame.contentWindow) return;
   if (event.origin !== location.origin && event.origin !== 'null') return;
-  if (event.data?.type === 'kukukaya:close' || event.data?.type === 'arcana:close') closeGame();
+  if (event.data?.type === 'arcana:close-deferred') {
+    clearTimeout(pendingCloseTimer);
+    return;
+  }
+  if (event.data?.type === 'kukukaya:close' || event.data?.type === 'arcana:close') {
+    clearTimeout(pendingCloseTimer);
+    closeGame();
+  }
 });
 
 init();
