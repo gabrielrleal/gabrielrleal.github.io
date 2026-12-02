@@ -421,11 +421,11 @@ export const Phone = {
         const isWinner = maxVotes > 0 && r.votes === maxVotes;
         const isMineTarget = r.targetIdx === this.playerIdx;
         const badges = [];
-        if (isWinner) badges.push('<span class="px-2 py-0.5 rounded-full bg-amber-400/20 border border-amber-400/60 text-amber-200 text-[10px] font-mono-code">🏆 Vencedora</span>');
-        if (isMineTarget) badges.push('<span class="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 text-[10px] font-mono-code">✨ Sua Sorte</span>');
+        if (isWinner) badges.push('<span class="px-2 py-0.5 rounded-full gallery-badge-winner border text-amber-200 text-[10px] font-mono-code">🏆 Vencedora</span>');
+        if (isMineTarget) badges.push('<span class="px-2 py-0.5 rounded-full gallery-badge-mine border text-[10px] font-mono-code">✨ Sua Sorte</span>');
         const card = document.createElement('div');
         card.className = `xilo-card-tarot rounded-xl p-4 ${isWinner ? 'border-amber-400' : ''}`;
-        card.innerHTML = `<div class="flex justify-between items-center text-xs font-mono-code text-amber-300"><span>Sorte de ${escapeHtml(r.targetName)}</span><span class="text-lg">${r.emojis[0]}${r.emojis[1]} ${seal.icon}</span></div>${badges.length ? `<div class="flex flex-wrap gap-1.5 mt-1.5 mb-1.5">${badges.join('')}</div>` : ''}<p class="text-xs italic text-[#f4ecd8]/70 mb-1">“${escapeHtml(r.question)}”</p><p class="font-serif-drama text-sm text-[#f4ecd8] mb-3">“${escapeHtml(cleanStartText(r.startText))} <strong class="text-amber-300">${escapeHtml(formatBridgeWord(r.bridge.word))}</strong> ${escapeHtml(r.endText)}”</p>`;
+        card.innerHTML = `<div class="flex justify-between items-center text-xs font-mono-code text-amber-300"><span>Sorte de ${escapeHtml(r.targetName)}</span><span class="text-lg">${r.emojis[0]}${r.emojis[1]} ${seal.icon}</span></div>${badges.length ? `<div class="flex flex-wrap gap-1.5 gallery-badges-row">${badges.join('')}</div>` : ''}<p class="text-xs italic text-[#f4ecd8]/70 mb-1">“${escapeHtml(r.question)}”</p><p class="font-serif-drama text-sm text-[#f4ecd8] mb-3">“${escapeHtml(cleanStartText(r.startText))} <strong class="text-amber-300">${escapeHtml(formatBridgeWord(r.bridge.word))}</strong> ${escapeHtml(r.endText)}”</p>`;
         const btn = document.createElement('button');
         btn.className = 'btn-gold w-full py-2.5 rounded-xl text-xs font-mono-code cursor-pointer';
         btn.textContent = '📤 Compartilhar / Salvar Story (9:16)';

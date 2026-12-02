@@ -343,7 +343,7 @@ export const TV = {
     emojiSpan.textContent = emoji;
 
     const nameSpan = document.createElement('span');
-    nameSpan.className = 'truncate max-w-[96px] text-amber-200';
+    nameSpan.className = 'truncate reaction-sender-name text-amber-200';
     nameSpan.textContent = senderName;
 
     bubble.appendChild(emojiSpan);
@@ -1048,14 +1048,14 @@ export const TV = {
         <div>
           <div class="flex justify-between items-center text-xs font-mono-code text-amber-300">
             <span class="truncate">${escapeHtml(r.targetName)}</span>
-            <span class="text-lg whitespace-nowrap">${r.emojis[0]}${r.emojis[1]} ${seal.icon}</span>
+            <span class="text-lg no-wrap">${r.emojis[0]}${r.emojis[1]} ${seal.icon}</span>
           </div>
           <div class="font-tarot text-xs font-bold text-[#f4ecd8] uppercase mt-1">${escapeHtml(r.cardName)}</div>
           <p class="text-[11px] text-[#f4ecd8]/75 mt-1 line-clamp-2">
             ${escapeHtml(cleanStartText(r.startText))} <strong>${escapeHtml(formatBridgeWord(r.bridge.word))}</strong> ${escapeHtml(ensureEndPunctuation(r.endText))}
           </p>
         </div>
-        <div class="flex items-center justify-between text-[10px] font-mono-code text-amber-300/80 pt-1 border-t border-amber-500/20">
+        <div class="flex items-center justify-between text-[10px] font-mono-code text-amber-300/80 gallery-card-footer border-t border-amber-500/20">
           <span>🗳️ ${r.votes} voto(s)</span>
           <span>📱 Story no celular</span>
         </div>

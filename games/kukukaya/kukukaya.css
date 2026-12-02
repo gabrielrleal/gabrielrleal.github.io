@@ -732,4 +732,87 @@ textarea:focus-visible,
   transform: scaleX(1);
 }
 
+/* Classes semânticas para estilos ausentes no tailwind.local.css */
+.modal-backdrop {
+  background: rgba(0, 0, 0, 0.85);
+}
+
+.text-display-xl {
+  font-size: 3rem;
+  line-height: 1;
+}
+
+.no-wrap {
+  white-space: nowrap;
+}
+
+.card-footer-pad {
+  padding-bottom: 4px;
+}
+
+.reveal-progress-wrap {
+  height: 6px;
+  background: rgba(9, 11, 20, 0.8);
+}
+
+.reveal-progress-bar {
+  background: linear-gradient(90deg, #f59e0b 0%, #fde68a 100%);
+  transform-origin: left center;
+}
+
+.reveal-controls {
+  padding-top: 16px;
+}
+
+@media (min-width: 640px) {
+  .reveal-controls {
+    padding-top: 20px;
+  }
+}
+
+.lobby-roster-box {
+  background: rgba(16, 20, 36, 0.9);
+}
+
+.lobby-start-wrap {
+  margin-top: 20px;
+}
+
+.leader-controls-wrap {
+  margin-top: 20px;
+  padding-top: 16px;
+}
+
+.touch-target {
+  min-height: 44px;
+}
+
+.leader-new-round-wrap {
+  padding-top: 4px;
+}
+
+.reaction-sender-name {
+  max-width: 96px;
+}
+
+.gallery-badge-winner {
+  background: rgba(251, 191, 36, 0.2);
+  border-color: rgba(251, 191, 36, 0.6);
+}
+
+.gallery-badge-mine {
+  background: rgba(16, 185, 129, 0.2);
+  border-color: rgba(52, 211, 153, 0.5);
+  color: #a7f3d0;
+}
+
+.gallery-badges-row {
+  margin-top: 6px;
+  margin-bottom: 6px;
+}
+
+.gallery-card-footer {
+  padding-top: 4px;
+}
+
 .hidden { display: none !important; }

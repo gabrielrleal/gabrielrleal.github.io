@@ -151,33 +151,47 @@ test('TDD: main.js deve ser um ES Module sintaticamente válido (sem imports dup
   assert.doesNotThrow(() => checkJsFileSyntax(mainPath, true));
 });
 
-test('TDD: todas as classes CSS usadas nos Passos 2 e 3 de index.html existem no CSS compilado ou local', () => {
-  const html = fs.readFileSync(path.join(ROOT, 'games/kukukaya/index.html'), 'utf8');
+test('TDD: todas as classes CSS usadas em index.html e módulos JS do Kukukaya existem no CSS compilado ou local', () => {
   const tw = fs.readFileSync(path.join(ROOT, 'games/kukukaya/tailwind.local.css'), 'utf8');
   const css = fs.readFileSync(path.join(ROOT, 'games/kukukaya/kukukaya.css'), 'utf8');
   const combined = `${tw}\n${css}`;
 
-  const step2Start = html.indexOf('id="phone-view-step2"');
-  const step3End = html.indexOf('id="phone-view-wait"');
-  assert.ok(step2Start !== -1 && step3End > step2Start);
+  const defined = new Set();
+  const classDefRe = /\.((?:\\[0-9a-fA-F]{1,6}\s?|\\.|[a-zA-Z0-9_-])+)/g;
+  let match;
+  while ((match = classDefRe.exec(combined))) {
+    const unescaped = match[1]
+      .replace(/\\([0-9a-fA-F]{1,6})\s?/g, (_, hex) => String.fromCodePoint(parseInt(hex, 16)))
+      .replace(/\\(.)/g, '$1');
+    defined.add(unescaped);
+  }
 
-  const sectionHtml = html.slice(step2Start, step3End);
+  const targetFiles = [
+    'games/kukukaya/index.html',
+    'games/kukukaya/js/tv-host.js',
+    'games/kukukaya/js/phone-controller.js',
+    'games/kukukaya/js/main.js'
+  ];
+
   const usedClasses = new Set();
-  for (const match of sectionHtml.matchAll(/class="([^"]+)"/g)) {
-    for (const cls of match[1].split(/\s+/)) {
-      if (cls) usedClasses.add(cls);
+  for (const relPath of targetFiles) {
+    const content = fs.readFileSync(path.join(ROOT, relPath), 'utf8');
+    for (const cm of content.matchAll(/class(?:Name)?\s*=\s*(?:"([^"]*)"|'([^']*)'|`([^`]*)`)/g)) {
+      const raw = cm[1] ?? cm[2] ?? cm[3] ?? '';
+      const resolved = raw.replace(/\$\{[^}]*\}/g, expr => {
+        const literals = [];
+        for (const sm of expr.matchAll(/'([^']*)'|"([^"]*)"/g)) {
+          literals.push(sm[1] ?? sm[2]);
+        }
+        return ` ${literals.join(' ')} `;
+      });
+      for (const cls of resolved.split(/\s+/)) {
+        if (cls) usedClasses.add(cls);
+      }
     }
   }
 
-  const escapeRegExp = str => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const missing = [...usedClasses].filter(cls => {
-    const escaped = cls.replace(/([:/[\]#%.])/g, '\\$1');
-    const re = new RegExp(
-      `\\.(?:${escapeRegExp(cls)}|${escapeRegExp(escaped)})(?=$|[\\s,{:>~+.[#])`
-    );
-    return !re.test(combined);
-  });
-
+  const missing = [...usedClasses].filter(cls => !defined.has(cls)).sort();
   assert.deepEqual(missing, []);
 });
 
