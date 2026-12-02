@@ -25,7 +25,8 @@ import {
   formatBotStart,
   buildRoundDeck,
   assignScoreboardTitles,
-  ensureEndPunctuation
+  ensureEndPunctuation,
+  peerErrorMessage
 } from './utils.js';
 import { parseClientMessage, MIN_PLAYERS, MAX_PLAYERS } from './protocol.js';
 
@@ -33,6 +34,9 @@ const VALID_SEAL_IDS = DESTINY_SEALS.map(s => s.id);
 
 export const TV = {
   peer: null,
+  peerReconnectAttempts: 0,
+  peerReconnectTimer: null,
+  peerReconnectBaseMs: 1500,
   roomCode: '',
   round: 1,
   phase: 'lobby',
@@ -95,17 +99,38 @@ export const TV = {
 
   initPeer() {
     const statusEl = document.getElementById('tv-peer-status');
+    clearTimeout(this.peerReconnectTimer);
+    this.peerReconnectAttempts = 0;
     statusEl.textContent = 'Conectando à rede PeerJS...';
 
     try {
       this.peer = new Peer('kukukaya-' + this.roomCode, { debug: 1 });
     } catch (e) {
-      statusEl.textContent = 'Erro ao iniciar PeerJS. Recarregue a página.';
+      statusEl.textContent = 'Erro ao iniciar a conexão P2P. Recarregue a página.';
       return;
     }
 
     this.peer.on('open', () => {
+      this.peerReconnectAttempts = 0;
+      clearTimeout(this.peerReconnectTimer);
       statusEl.textContent = '● Portal P2P ativo! Aguardando celulares...';
+    });
+
+    this.peer.on('disconnected', () => {
+      if (!this.peer || this.peer.destroyed) return;
+      if (this.peerReconnectAttempts >= 5) {
+        statusEl.textContent = peerErrorMessage('disconnected');
+        return;
+      }
+      this.peerReconnectAttempts += 1;
+      statusEl.textContent = 'Reconectando portal P2P...';
+      clearTimeout(this.peerReconnectTimer);
+      const delayMs = Math.min(10000, this.peerReconnectBaseMs * this.peerReconnectAttempts);
+      this.peerReconnectTimer = setTimeout(() => {
+        if (this.peer && !this.peer.destroyed && this.peer.disconnected) {
+          try { this.peer.reconnect(); } catch (e) {}
+        }
+      }, delayMs);
     });
 
     this.peer.on('error', (err) => {
@@ -116,7 +141,7 @@ export const TV = {
         this.renderQRCode();
         this.initPeer();
       } else {
-        statusEl.textContent = 'Aviso PeerJS: ' + err.type;
+        statusEl.textContent = peerErrorMessage(err?.type);
       }
     });
 

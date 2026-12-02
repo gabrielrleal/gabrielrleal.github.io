@@ -936,3 +936,57 @@ test('Sem seletor na TV e com títulos cômicos no placar (#33)', async () => {
     env.restore();
   }
 });
+
+test('TV.initPeer exibe erros amigáveis e reconecta sinalização automaticamente', async () => {
+  const env = installFakeBrowserEnv();
+  const prevPeer = globalThis.Peer;
+  const { TV } = await import('../games/kukukaya/js/tv-host.js');
+  const prevBaseMs = TV.peerReconnectBaseMs;
+  const prevPeerInst = TV.peer;
+  const prevRoomCode = TV.roomCode;
+
+  try {
+    let listeners = {};
+    let reconnectCalls = 0;
+    globalThis.Peer = function FakePeer() {
+      const inst = {
+        destroyed: false,
+        disconnected: true,
+        on(event, fn) {
+          listeners[event] = fn;
+        },
+        reconnect() {
+          reconnectCalls += 1;
+        }
+      };
+      return inst;
+    };
+
+    TV.roomCode = 'ABCD';
+    TV.peerReconnectBaseMs = 10;
+    TV.initPeer();
+
+    const statusEl = env.getOrCreate('tv-peer-status');
+    listeners.error({ type: 'socket-error' });
+    assert.equal(statusEl.textContent.includes('socket-error'), false);
+    assert.equal(statusEl.textContent.includes('PeerJS'), false);
+    assert.match(statusEl.textContent, /conexão|Wi-Fi/i);
+
+    listeners.disconnected();
+    assert.match(statusEl.textContent, /Reconectando portal P2P/i);
+    await new Promise(resolve => setTimeout(resolve, 35));
+    assert.equal(reconnectCalls, 1);
+
+    listeners.open();
+    assert.equal(TV.peerReconnectAttempts, 0);
+    assert.match(statusEl.textContent, /Portal P2P ativo/i);
+  } finally {
+    clearTimeout(TV.peerReconnectTimer);
+    TV.peerReconnectBaseMs = prevBaseMs;
+    TV.peer = prevPeerInst;
+    TV.roomCode = prevRoomCode;
+    if (prevPeer === undefined) delete globalThis.Peer;
+    else globalThis.Peer = prevPeer;
+    env.restore();
+  }
+});
