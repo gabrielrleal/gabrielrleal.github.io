@@ -101,7 +101,7 @@ export const TV = {
     this.renderLobbySlots();
     this.initPeer();
     trackEvent(TELEMETRY_EVENTS.ROOM_CREATED, { embedded: isEmbeddedOrLocal() });
-    document.getElementById('btn-fill-bots')?.focus();
+    document.getElementById('btn-fill-bots')?.focus({ preventScroll: true });
   },
 
   initPeer() {
