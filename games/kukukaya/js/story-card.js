@@ -2,6 +2,7 @@ import { DESTINY_SEALS } from './data.js';
 import { showToast, cleanStartText, formatBridgeWord, ensureEndPunctuation } from './utils.js';
 import { drawOmenPairCanvas, drawWitchCardCanvas, drawDestinySealCanvas } from './tarot-art.js';
 import { resolveBrandConfig, getBrandFooterText } from './brand.js';
+import { trackEvent, TELEMETRY_EVENTS } from './telemetry.js';
 
 export function wrapCanvasText(ctx, text, x, y, maxWidth, lineHeight, maxLines = 6) {
   const words = String(text || '').split(/\s+/).filter(Boolean);
@@ -325,7 +326,7 @@ export function renderStoryCardCanvas(reading, canvasEl = null, options = {}) {
   return canvas;
 }
 
-function triggerCanvasDownload(canvas, filename, targetName) {
+function triggerCanvasDownload(canvas, filename, targetName, isWinner = false) {
   try {
     const link = document.createElement('a');
     link.download = filename;
@@ -334,6 +335,10 @@ function triggerCanvasDownload(canvas, filename, targetName) {
     link.click();
     link.remove();
     showToast(`Carta 9:16 de ${targetName} salva em PNG!`);
+    trackEvent(TELEMETRY_EVENTS.STORY_EXPORTED, {
+      method: 'download',
+      isWinner: Boolean(isWinner)
+    });
     return 'downloaded';
   } catch (err) {
     showToast('Não foi possível baixar a imagem neste navegador.');
@@ -360,6 +365,7 @@ export async function shareOrDownloadStoryCard(reading, deps = {}) {
   const canvas = renderStoryCardCanvas(reading, deps.canvas || null, { brand });
   const safeName = String(reading?.targetName || '').toLowerCase().replace(/[^a-z0-9]/g, '');
   const filename = `kukukaya-sorte-${safeName || 'bruxa'}.png`;
+  const isWinner = Boolean(reading?.isWinner);
 
   if (nav && typeof nav.share === 'function' && typeof File === 'function') {
     try {
@@ -372,6 +378,10 @@ export async function shareOrDownloadStoryCard(reading, deps = {}) {
           title: `Kukukaya — A Sorte de ${reading.targetName}`,
           text: `Minha profecia no ${brand.gameName} — Jogue em ${brand.shortUrl}`
         });
+        trackEvent(TELEMETRY_EVENTS.STORY_EXPORTED, {
+          method: 'share',
+          isWinner
+        });
         return 'shared';
       }
     } catch (err) {
@@ -379,12 +389,12 @@ export async function shareOrDownloadStoryCard(reading, deps = {}) {
     }
   }
 
-  return triggerCanvasDownload(canvas, filename, reading.targetName);
+  return triggerCanvasDownload(canvas, filename, reading.targetName, isWinner);
 }
 
 export function downloadStoryCard(reading) {
   const canvas = renderStoryCardCanvas(reading);
   const safeName = String(reading?.targetName || '').toLowerCase().replace(/[^a-z0-9]/g, '');
   const filename = `kukukaya-sorte-${safeName || 'bruxa'}.png`;
-  return triggerCanvasDownload(canvas, filename, reading.targetName);
+  return triggerCanvasDownload(canvas, filename, reading.targetName, Boolean(reading?.isWinner));
 }

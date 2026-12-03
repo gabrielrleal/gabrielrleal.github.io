@@ -577,7 +577,9 @@ test('Polimento mobile e placar (#28): badge, bots oculto em 4/4, formatBotStart
     assert.ok(!sb.children[2].className.includes('bg-amber-500/15'));
     assert.match(sb.children[2].innerHTML, /#3/);
 
-    // Bug #5: em caso de empate, o banner vencedor deve exibir TODAS as profecias empatadas
+    // Bug #5 + Telemetria: em caso de empate, o banner vencedor exibe TODAS as profecias empatadas e registra round_completed
+    const { TELEMETRY_EVENTS, getTelemetryBuffer, clearTelemetryBuffer } = await import('../games/kukukaya/js/telemetry.js');
+    clearTelemetryBuffer();
     TV.phase = 'voting';
     TV.cards[0].votes = 2;
     TV.cards[1].votes = 2;
@@ -590,6 +592,11 @@ test('Polimento mobile e placar (#28): badge, bots oculto em 4/4, formatBotStart
     assert.match(tieBannerHtml, /A Sorte de Beto/);
     assert.match(tieBannerHtml, /S1/);
     assert.match(tieBannerHtml, /S2/);
+    const completedEvt = getTelemetryBuffer().find(e => e.event === TELEMETRY_EVENTS.ROUND_COMPLETED);
+    assert.ok(completedEvt);
+    assert.equal(completedEvt.payload.winnerCount, 2);
+    assert.equal(completedEvt.payload.hadTie, true);
+    clearTelemetryBuffer();
 
     // (#29 + Fase 1) Revelação TV: 3 cartas com arte autoral de gravura em SVG, just-flipped exclusivo, Typewriter e galeria sem botões PNG na TV
     const html = fs.readFileSync(path.join(ROOT, 'games/kukukaya/index.html'), 'utf8');

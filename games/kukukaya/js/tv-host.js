@@ -34,6 +34,7 @@ import {
   renderWitchCardSvg,
   renderDestinySealSvg
 } from './tarot-art.js';
+import { trackEvent, TELEMETRY_EVENTS } from './telemetry.js';
 
 const VALID_SEAL_IDS = DESTINY_SEALS.map(s => s.id);
 
@@ -99,6 +100,7 @@ export const TV = {
     this.renderQRCode();
     this.renderLobbySlots();
     this.initPeer();
+    trackEvent(TELEMETRY_EVENTS.ROOM_CREATED, { embedded: isEmbeddedOrLocal() });
     document.getElementById('btn-fill-bots')?.focus();
   },
 
@@ -578,6 +580,11 @@ export const TV = {
     document.getElementById('tv-round-badge').textContent = `Rodada ${this.round} • Mesa da Bruxa`;
 
     this.cards = buildRoundDeck(this.players.length, WITCH_CARDS, DESTINY_SEALS, drawTwoRealmEmojis);
+    trackEvent(TELEMETRY_EVENTS.ROUND_STARTED, {
+      round: this.round,
+      playerCount: this.players.length,
+      botCount: this.players.filter(p => p.isBot).length
+    });
 
     this.players.forEach(p => { p.submitted = false; p.question = ''; });
 
@@ -1055,6 +1062,13 @@ export const TV = {
     winners.forEach(w => {
       this.players[w.startAuthorIdx].score += 100;
       this.players[w.endAuthorIdx].score += 100;
+    });
+
+    trackEvent(TELEMETRY_EVENTS.ROUND_COMPLETED, {
+      round: this.round,
+      playerCount: this.players.length,
+      winnerCount: winners.length,
+      hadTie: winners.length > 1
     });
 
     const readings = this.getReadingsPayload();
