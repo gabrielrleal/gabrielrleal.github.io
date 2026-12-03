@@ -477,3 +477,71 @@ test('QUESTION_PACKS e títulos do placar (#33)', async () => {
   assert.equal(titles[2], '🔮 Forjador da Carta');
   assert.ok(titles[1].length > 3);
 });
+
+test('tarot-art.js cobre todos os 40 símbolos, 7 cartas da bruxa e 8 selos do destino em SVG e Canvas', async () => {
+  const { REALMS, WITCH_CARDS, DESTINY_SEALS } = await import('../games/kukukaya/js/data.js');
+  const {
+    REALM_GLYPHS,
+    WITCH_ART,
+    SEAL_ART,
+    renderOmenPairSvg,
+    renderWitchCardSvg,
+    renderDestinySealSvg,
+    drawOmenPairCanvas,
+    drawWitchCardCanvas,
+    drawDestinySealCanvas
+  } = await import('../games/kukukaya/js/tarot-art.js');
+
+  let drawOps = 0;
+  const fakeCtx = {
+    lineWidth: 1,
+    lineCap: 'round',
+    lineJoin: 'round',
+    fillStyle: '',
+    strokeStyle: '',
+    save() {},
+    restore() {},
+    setLineDash() {},
+    beginPath() {},
+    arc() { drawOps += 1; },
+    ellipse() { drawOps += 1; },
+    rect() { drawOps += 1; },
+    moveTo() {},
+    lineTo() {},
+    quadraticCurveTo() {},
+    closePath() {},
+    fill() { drawOps += 1; },
+    stroke() { drawOps += 1; }
+  };
+
+  const allEmojis = REALMS.flatMap(r => r.emojis);
+  assert.equal(allEmojis.length, 40);
+  for (const emoji of allEmojis) {
+    assert.ok(Array.isArray(REALM_GLYPHS[emoji]), `Falta glifo para ${emoji}`);
+    const svg = renderOmenPairSvg([emoji, '🌙']);
+    assert.match(svg, /^<svg /);
+    assert.match(svg, /<\/svg>$/);
+  }
+
+  for (const card of WITCH_CARDS) {
+    assert.ok(Array.isArray(WITCH_ART[card.id]), `Falta arte para ${card.id}`);
+    const svg = renderWitchCardSvg(card.id);
+    assert.match(svg, /^<svg /);
+    drawWitchCardCanvas(fakeCtx, card.id, 100, 100, 60);
+  }
+
+  for (const seal of DESTINY_SEALS) {
+    assert.ok(Array.isArray(SEAL_ART[seal.id]), `Falta selo para ${seal.id}`);
+    const svg = renderDestinySealSvg(seal.id);
+    assert.match(svg, /^<svg /);
+    drawDestinySealCanvas(fakeCtx, seal.id, 100, 100, 60);
+  }
+
+  drawOmenPairCanvas(fakeCtx, ['🐕', '🔥'], 100, 100, 60);
+  assert.ok(drawOps > 50);
+
+  // Fallbacks seguros para entradas desconhecidas
+  assert.match(renderOmenPairSvg(['❓', '⁉️']), /<svg /);
+  assert.match(renderWitchCardSvg('desconhecida'), /<svg /);
+  assert.match(renderDestinySealSvg('desconhecido'), /<svg /);
+});

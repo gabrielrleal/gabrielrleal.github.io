@@ -591,25 +591,28 @@ test('Polimento mobile e placar (#28): badge, bots oculto em 4/4, formatBotStart
     assert.match(tieBannerHtml, /S1/);
     assert.match(tieBannerHtml, /S2/);
 
-    // (#29) Revelação TV: 3 cartas com medalhões de emoji, just-flipped exclusivo, Typewriter e galeria sem botões PNG na TV
+    // (#29 + Fase 1) Revelação TV: 3 cartas com arte autoral de gravura em SVG, just-flipped exclusivo, Typewriter e galeria sem botões PNG na TV
     const html = fs.readFileSync(path.join(ROOT, 'games/kukukaya/index.html'), 'utf8');
-    assert.match(css, /#card1-emojis\s*\{[^}]*white-space:\s*nowrap/);
+    assert.match(css, /\.card-medallion-omen/);
     assert.match(css, /\.card-medallion-witch/);
     assert.match(css, /\.card-medallion-destiny/);
+    assert.match(css, /\.card-art-slot svg/);
     assert.match(html, /Baixe seu Story pelo celular/);
 
     TV.cards = [
-      { idx: 0, targetIdx: 0, creatorIdx: 0, emojis: ['🐕', '🔥'], cardName: 'A Sentença', question: 'Q1?', startAuthorIdx: 0, startText: 'Tudo muda hoje', bridge: { id: 'mas', title: 'A Oposição', word: 'MAS', icon: '⚔️' }, endAuthorIdx: 1, endText: 'ninguém vai acreditar.', sealId: 'lua', votes: 3 }
+      { idx: 0, targetIdx: 0, creatorIdx: 0, emojis: ['🐕', '🔥'], cardName: 'A Sentença', question: 'Q1?', startAuthorIdx: 0, startText: 'Tudo muda hoje', bridge: { id: 'oposicao', title: 'A Oposição', word: 'MAS', icon: '⚔️' }, endAuthorIdx: 1, endText: 'ninguém vai acreditar.', sealId: 'lua', votes: 3 }
     ];
     TV.phase = 'reveal';
     TV.autoReveal = false;
     TV.revealCardIdx = 0;
     TV.revealTempo = 1;
     TV.renderRevealState();
-    assert.equal(env.getOrCreate('card2-svg').textContent, '⚔️');
-    assert.equal(env.getOrCreate('card3-svg').textContent, '🌙');
-    assert.equal(env.getOrCreate('card2-svg').innerHTML.includes('<svg'), false);
-    assert.equal(env.getOrCreate('card3-svg').innerHTML.includes('<svg'), false);
+    assert.match(env.getOrCreate('card1-emojis').innerHTML, /<svg/);
+    assert.match(env.getOrCreate('card2-svg').innerHTML, /<svg/);
+    assert.match(env.getOrCreate('card3-svg').innerHTML, /<svg/);
+    assert.equal(env.getOrCreate('card1-emojis').getAttribute('aria-label'), '🐕 🔥');
+    assert.equal(env.getOrCreate('card2-svg').getAttribute('aria-label'), 'A Oposição');
+    assert.equal(env.getOrCreate('card3-svg').getAttribute('aria-label'), 'A Lua');
     assert.equal(env.getOrCreate('tarot-slot-1').classList.contains('is-flipped'), true);
     assert.equal(env.getOrCreate('tarot-slot-1').classList.contains('just-flipped'), true);
     assert.equal(env.getOrCreate('tarot-slot-2').classList.contains('just-flipped'), false);
