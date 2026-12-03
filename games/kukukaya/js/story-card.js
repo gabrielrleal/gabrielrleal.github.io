@@ -74,184 +74,6 @@ export function drawHighlightedProphecyCanvas(ctx, segments, centerX, startY, ma
   return startY + lines.length * lineHeight;
 }
 
-// Desenho vetorial nativo no Canvas para o símbolo da Carta da Bruxa (sem risco de taint)
-export function drawWitchMotifCanvas(ctx, bridgeId, cx, cy, r) {
-  ctx.save();
-  ctx.strokeStyle = '#f4ecd8';
-  ctx.fillStyle = '#d4af37';
-  ctx.lineWidth = 4;
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-
-  if (bridgeId === 'oposicao') {
-    ctx.strokeStyle = '#d4af37';
-    ctx.beginPath(); ctx.moveTo(cx - r * 0.75, cy + r * 0.75); ctx.lineTo(cx + r * 0.75, cy - r * 0.75); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(cx - r * 0.75, cy + r * 0.42); ctx.lineTo(cx - r * 0.42, cy + r * 0.75); ctx.stroke();
-    ctx.strokeStyle = '#f4ecd8';
-    ctx.beginPath(); ctx.moveTo(cx + r * 0.75, cy + r * 0.75); ctx.lineTo(cx - r * 0.75, cy - r * 0.75); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(cx + r * 0.42, cy + r * 0.75); ctx.lineTo(cx + r * 0.75, cy + r * 0.42); ctx.stroke();
-    ctx.beginPath(); ctx.arc(cx, cy, 5, 0, Math.PI * 2); ctx.fillStyle = '#d4af37'; ctx.fill();
-  } else if (bridgeId === 'segredo') {
-    ctx.beginPath(); ctx.moveTo(cx - r, cy); ctx.quadraticCurveTo(cx, cy - r * 0.85, cx + r, cy); ctx.quadraticCurveTo(cx, cy + r * 0.85, cx - r, cy); ctx.stroke();
-    ctx.beginPath(); ctx.arc(cx, cy, r * 0.36, 0, Math.PI * 2); ctx.strokeStyle = '#d4af37'; ctx.stroke();
-    ctx.beginPath(); ctx.arc(cx, cy, r * 0.16, 0, Math.PI * 2); ctx.fillStyle = '#f4ecd8'; ctx.fill();
-  } else if (bridgeId === 'sentenca') {
-    ctx.beginPath(); ctx.moveTo(cx, cy - r * 0.8); ctx.lineTo(cx, cy + r * 0.85); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(cx - r * 0.8, cy - r * 0.45); ctx.lineTo(cx + r * 0.8, cy - r * 0.45); ctx.stroke();
-    ctx.beginPath(); ctx.arc(cx - r * 0.65, cy + r * 0.15, 18, 0, Math.PI); ctx.stroke();
-    ctx.beginPath(); ctx.arc(cx + r * 0.65, cy + r * 0.15, 18, 0, Math.PI); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(cx - 24, cy + r * 0.85); ctx.lineTo(cx + 24, cy + r * 0.85); ctx.stroke();
-  } else if (bridgeId === 'espelho') {
-    ctx.beginPath(); ctx.ellipse(cx, cy - 6, r * 0.6, r * 0.8, 0, 0, Math.PI * 2); ctx.strokeStyle = '#d4af37'; ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(cx, cy + r * 0.75); ctx.lineTo(cx, cy + r); ctx.stroke();
-    ctx.fillStyle = '#d4af37';
-    ctx.beginPath(); ctx.arc(cx, cy - 10, 7, 0, Math.PI * 2); ctx.fill();
-  } else if (bridgeId === 'condicao') {
-    ctx.beginPath();
-    ctx.rect(cx - r * 0.58, cy - r * 0.72, r * 1.16, r * 1.44);
-    ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(cx - r * 0.34, cy - r * 0.34); ctx.lineTo(cx + r * 0.34, cy - r * 0.34); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(cx - r * 0.34, cy - r * 0.08); ctx.lineTo(cx + r * 0.28, cy - r * 0.08); ctx.stroke();
-    ctx.beginPath(); ctx.arc(cx + r * 0.2, cy + r * 0.32, r * 0.2, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(212,175,55,0.45)'; ctx.fill();
-    ctx.strokeStyle = '#d4af37'; ctx.stroke();
-  } else if (bridgeId === 'escolha') {
-    ctx.beginPath(); ctx.arc(cx, cy, r * 0.78, 0, Math.PI * 2); ctx.strokeStyle = '#d4af37'; ctx.stroke();
-    ctx.strokeStyle = '#f4ecd8';
-    ctx.beginPath();
-    ctx.moveTo(cx, cy - r * 0.62); ctx.lineTo(cx + r * 0.16, cy - r * 0.16);
-    ctx.lineTo(cx + r * 0.62, cy); ctx.lineTo(cx + r * 0.16, cy + r * 0.16);
-    ctx.lineTo(cx, cy + r * 0.62); ctx.lineTo(cx - r * 0.16, cy + r * 0.16);
-    ctx.lineTo(cx - r * 0.62, cy); ctx.lineTo(cx - r * 0.16, cy - r * 0.16);
-    ctx.closePath(); ctx.stroke();
-    ctx.beginPath(); ctx.arc(cx, cy, 5, 0, Math.PI * 2); ctx.fillStyle = '#d4af37'; ctx.fill();
-  } else {
-    ctx.strokeStyle = '#d4af37';
-    ctx.beginPath(); ctx.moveTo(cx - r * 0.62, cy - r * 0.78); ctx.lineTo(cx + r * 0.62, cy - r * 0.78); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(cx - r * 0.62, cy + r * 0.78); ctx.lineTo(cx + r * 0.62, cy + r * 0.78); ctx.stroke();
-    ctx.strokeStyle = '#f4ecd8';
-    ctx.beginPath();
-    ctx.moveTo(cx - r * 0.5, cy - r * 0.78); ctx.lineTo(cx + r * 0.5, cy - r * 0.78);
-    ctx.lineTo(cx - r * 0.5, cy + r * 0.78); ctx.lineTo(cx + r * 0.5, cy + r * 0.78);
-    ctx.closePath(); ctx.stroke();
-    ctx.fillStyle = 'rgba(212,175,55,0.5)';
-    ctx.beginPath();
-    ctx.moveTo(cx, cy + r * 0.24); ctx.lineTo(cx - r * 0.34, cy + r * 0.74); ctx.lineTo(cx + r * 0.34, cy + r * 0.74);
-    ctx.closePath(); ctx.fill();
-  }
-  ctx.restore();
-}
-
-// Ilustração vetorial xilogravura da Carta III (Selo do Destino sobre pergaminho)
-export function drawSealMotifCanvas(ctx, sealId, cx, cy, r) {
-  ctx.save();
-  ctx.strokeStyle = '#161210';
-  ctx.fillStyle = 'rgba(22, 18, 16, 0.14)';
-  ctx.lineWidth = 4;
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-
-  if (sealId === 'lua') {
-    ctx.beginPath();
-    ctx.arc(cx - r * 0.08, cy, r * 0.72, 0.55, Math.PI * 2 - 0.55, false);
-    ctx.arc(cx + r * 0.28, cy, r * 0.54, Math.PI * 2 - 0.85, 0.85, true);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = '#9b7215';
-    ctx.beginPath(); ctx.arc(cx + r * 0.55, cy - r * 0.42, 6, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.arc(cx + r * 0.65, cy + r * 0.36, 4.5, 0, Math.PI * 2); ctx.fill();
-  } else if (sealId === 'coroa') {
-    ctx.beginPath();
-    ctx.moveTo(cx - r * 0.78, cy + r * 0.42);
-    ctx.lineTo(cx - r * 0.64, cy - r * 0.44);
-    ctx.lineTo(cx - r * 0.22, cy - r * 0.02);
-    ctx.lineTo(cx, cy - r * 0.65);
-    ctx.lineTo(cx + r * 0.22, cy - r * 0.02);
-    ctx.lineTo(cx + r * 0.64, cy - r * 0.44);
-    ctx.lineTo(cx + r * 0.78, cy + r * 0.42);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = '#161210';
-    ctx.fillRect(cx - r * 0.76, cy + r * 0.44, r * 1.52, r * 0.22);
-    ctx.fillStyle = '#9b7215';
-    ctx.beginPath(); ctx.arc(cx, cy - r * 0.74, 7, 0, Math.PI * 2); ctx.fill();
-  } else if (sealId === 'caveira') {
-    ctx.beginPath();
-    ctx.arc(cx, cy - r * 0.14, r * 0.62, Math.PI, 0, false);
-    ctx.lineTo(cx + r * 0.42, cy + r * 0.52);
-    ctx.lineTo(cx - r * 0.42, cy + r * 0.52);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = '#161210';
-    ctx.beginPath(); ctx.arc(cx - r * 0.24, cy - r * 0.08, r * 0.14, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.arc(cx + r * 0.24, cy - r * 0.08, r * 0.14, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.moveTo(cx - r * 0.18, cy + r * 0.52); ctx.lineTo(cx - r * 0.18, cy + r * 0.72);
-    ctx.moveTo(cx, cy + r * 0.52); ctx.lineTo(cx, cy + r * 0.72);
-    ctx.moveTo(cx + r * 0.18, cy + r * 0.52); ctx.lineTo(cx + r * 0.18, cy + r * 0.72);
-    ctx.stroke();
-  } else if (sealId === 'serpente') {
-    ctx.lineWidth = 6;
-    ctx.beginPath();
-    ctx.moveTo(cx, cy - r * 0.72);
-    ctx.bezierCurveTo(cx + r * 0.85, cy - r * 0.55, cx + r * 0.72, cy - r * 0.05, cx, cy);
-    ctx.bezierCurveTo(cx - r * 0.72, cy + r * 0.05, cx - r * 0.78, cy + r * 0.56, cx + r * 0.16, cy + r * 0.72);
-    ctx.stroke();
-    ctx.fillStyle = '#161210';
-    ctx.beginPath(); ctx.ellipse(cx - r * 0.12, cy - r * 0.72, 13, 8, 0, 0, Math.PI * 2); ctx.fill();
-  } else if (sealId === 'ouro') {
-    ctx.beginPath(); ctx.arc(cx, cy, r * 0.74, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.save();
-    ctx.setLineDash([7, 5]);
-    ctx.lineWidth = 2.5;
-    ctx.beginPath(); ctx.arc(cx, cy, r * 0.56, 0, Math.PI * 2); ctx.stroke();
-    ctx.restore();
-    ctx.beginPath(); ctx.moveTo(cx, cy - r * 0.44); ctx.lineTo(cx, cy + r * 0.44); ctx.stroke();
-    ctx.fillStyle = '#9b7215';
-    ctx.font = 'bold 42px "Cinzel", Georgia, serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('$', cx, cy + 15);
-  } else if (sealId === 'amor') {
-    ctx.fillStyle = 'rgba(143, 29, 32, 0.25)';
-    ctx.beginPath();
-    ctx.moveTo(cx, cy + r * 0.68);
-    ctx.bezierCurveTo(cx - r * 0.9, cy + r * 0.15, cx - r * 0.82, cy - r * 0.55, cx, cy - r * 0.16);
-    ctx.bezierCurveTo(cx + r * 0.82, cy - r * 0.55, cx + r * 0.9, cy + r * 0.15, cx, cy + r * 0.68);
-    ctx.fill();
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(cx - r * 0.25, cy + r * 0.04); ctx.lineTo(cx + r * 0.25, cy + r * 0.04);
-    ctx.moveTo(cx, cy - r * 0.16); ctx.lineTo(cx, cy + r * 0.34);
-    ctx.stroke();
-  } else if (sealId === 'galo') {
-    ctx.beginPath();
-    ctx.arc(cx, cy + r * 0.06, r * 0.52, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(cx - r * 0.25, cy - r * 0.42);
-    ctx.quadraticCurveTo(cx, cy - r * 0.85, cx + r * 0.25, cy - r * 0.42);
-    ctx.stroke();
-    ctx.fillStyle = '#8f1d20';
-    ctx.beginPath(); ctx.moveTo(cx - r * 0.52, cy); ctx.lineTo(cx - r * 0.78, cy - r * 0.12); ctx.lineTo(cx - r * 0.52, cy + r * 0.14); ctx.closePath(); ctx.fill();
-  } else {
-    // bobo / fallback
-    ctx.beginPath();
-    ctx.moveTo(cx - r * 0.72, cy - r * 0.12);
-    ctx.quadraticCurveTo(cx - r * 0.35, cy - r * 0.78, cx, cy - r * 0.28);
-    ctx.quadraticCurveTo(cx + r * 0.35, cy - r * 0.78, cx + r * 0.72, cy - r * 0.12);
-    ctx.fill();
-    ctx.stroke();
-    ctx.beginPath(); ctx.arc(cx, cy + r * 0.3, r * 0.42, 0, Math.PI * 2); ctx.stroke();
-    ctx.beginPath(); ctx.arc(cx - r * 0.15, cy + r * 0.22, 3.5, 0, Math.PI * 2); ctx.fillStyle = '#161210'; ctx.fill();
-    ctx.beginPath(); ctx.arc(cx + r * 0.15, cy + r * 0.22, 3.5, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.arc(cx, cy + r * 0.32, r * 0.18, 0.2, Math.PI - 0.2); ctx.stroke();
-  }
-  ctx.restore();
-}
-
 export function renderStoryCardCanvas(reading, canvasEl = null) {
   const canvas = canvasEl || document.getElementById('story-canvas');
   const ctx = canvas.getContext('2d');
@@ -375,7 +197,17 @@ export function renderStoryCardCanvas(reading, canvasEl = null) {
   ctx.font = 'bold 28px "Cinzel", Georgia, serif';
   ctx.fillText('II', x2 + cW / 2, cardY + 52);
 
-  drawWitchMotifCanvas(ctx, reading.bridge.id, x2 + cW / 2, cardY + 182, 62);
+  // Medalhão da Bruxa + Emoji
+  ctx.beginPath();
+  ctx.arc(x2 + cW / 2, cardY + 186, 86, 0, Math.PI * 2);
+  ctx.fillStyle = '#3c080a';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(212,175,55,0.65)';
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+
+  ctx.font = '86px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+  ctx.fillText(reading.bridge.icon || '✨', x2 + cW / 2, cardY + 216);
 
   ctx.fillStyle = '#f7df94';
   ctx.font = 'italic 22px "Playfair Display", Georgia, serif';
@@ -400,7 +232,16 @@ export function renderStoryCardCanvas(reading, canvasEl = null) {
   ctx.fillText('III', x3 + cW / 2, cardY + 52);
 
   const sealObj = DESTINY_SEALS.find(s => s.id === reading.sealId) || DESTINY_SEALS[0];
-  drawSealMotifCanvas(ctx, sealObj.id, x3 + cW / 2, cardY + 184, 62);
+  ctx.beginPath();
+  ctx.arc(x3 + cW / 2, cardY + 186, 86, 0, Math.PI * 2);
+  ctx.fillStyle = '#faf4e6';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(22,18,16,0.45)';
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+
+  ctx.font = '86px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+  ctx.fillText(sealObj.icon || '🔮', x3 + cW / 2, cardY + 216);
 
   ctx.fillStyle = '#161210';
   ctx.font = 'bold 24px "Cinzel", Georgia, serif';
