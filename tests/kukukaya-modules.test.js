@@ -306,6 +306,7 @@ test('story-card.js (#30): renderização 9:16 com banner vencedor, destaque dou
   } = await import('../games/kukukaya/js/story-card.js');
 
   const drawnCalls = [];
+  let vectorOps = 0;
   const fakeCtx = {
     font: '',
     fillStyle: '',
@@ -320,16 +321,16 @@ test('story-card.js (#30): renderização 9:16 com banner vencedor, destaque dou
     save() {},
     restore() {},
     beginPath() {},
-    arc() {},
-    ellipse() {},
-    rect() {},
+    arc() { vectorOps += 1; },
+    ellipse() { vectorOps += 1; },
+    rect() { vectorOps += 1; },
     moveTo() {},
     lineTo() {},
     quadraticCurveTo() {},
     bezierCurveTo() {},
     closePath() {},
-    fill() {},
-    stroke() {},
+    fill() { vectorOps += 1; },
+    stroke() { vectorOps += 1; },
     setLineDash() {},
     measureText: text => ({ width: String(text).length * 14 }),
     fillText(text, x, y) {
@@ -349,7 +350,7 @@ test('story-card.js (#30): renderização 9:16 com banner vencedor, destaque dou
     cardName: 'A Raposa Elétrica',
     question: 'Vou conseguir tirar férias este ano?',
     startText: 'Você vai ganhar uma promoção surpresa',
-    bridge: { id: 'mas', title: 'A Oposição', word: 'MAS...', icon: '⚔️' },
+    bridge: { id: 'oposicao', title: 'A Oposição', word: 'MAS...', icon: '⚔️' },
     endText: 'seu chefe vai pedir o relatório no domingo',
     sealId: 'lua',
     targetName: 'Gabriel',
@@ -362,15 +363,18 @@ test('story-card.js (#30): renderização 9:16 com banner vencedor, destaque dou
 
   renderStoryCardCanvas(sampleReading, fakeCanvas);
 
+  assert.ok(vectorOps > 30);
   assert.ok(drawnCalls.some(c => c.text.includes('PROFECIA VENCEDORA')));
-  assert.ok(drawnCalls.some(c => c.text === '🦊⚡'));
-  assert.ok(drawnCalls.some(c => c.text === '⚔️'));
-  assert.ok(drawnCalls.some(c => c.text === '🌙'));
   assert.ok(drawnCalls.some(c => c.text === 'MAS' && c.color === '#d4af37'));
   assert.ok(!drawnCalls.some(c => c.text.includes('MAS...')));
+  assert.ok(drawnCalls.some(c => c.text.includes('JOGUE NA TV COM AMIGOS') && c.y <= 1680));
   assert.ok(drawnCalls.some(c => c.text.includes('gabrielrleal.github.io') && c.y <= 1680));
   const creditCalls = drawnCalls.filter(c => c.text.includes('Carta:') || c.text.includes('Destino:'));
   assert.ok(creditCalls.length >= 1);
+
+  drawnCalls.length = 0;
+  renderStoryCardCanvas(sampleReading, fakeCanvas, { brand: { shortUrl: 'arcana.gg' } });
+  assert.ok(drawnCalls.some(c => c.text.includes('arcana.gg') && c.y <= 1680));
 
   drawnCalls.length = 0;
   drawHighlightedProphecyCanvas(

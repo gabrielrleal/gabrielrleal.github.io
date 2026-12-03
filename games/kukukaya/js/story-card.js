@@ -1,5 +1,7 @@
 import { DESTINY_SEALS } from './data.js';
 import { showToast, cleanStartText, formatBridgeWord, ensureEndPunctuation } from './utils.js';
+import { drawOmenPairCanvas, drawWitchCardCanvas, drawDestinySealCanvas } from './tarot-art.js';
+import { resolveBrandConfig, getBrandFooterText } from './brand.js';
 
 export function wrapCanvasText(ctx, text, x, y, maxWidth, lineHeight, maxLines = 6) {
   const words = String(text || '').split(/\s+/).filter(Boolean);
@@ -74,11 +76,34 @@ export function drawHighlightedProphecyCanvas(ctx, segments, centerX, startY, ma
   return startY + lines.length * lineHeight;
 }
 
-export function renderStoryCardCanvas(reading, canvasEl = null) {
+function drawStoryCornerOrnaments(ctx, W, H) {
+  ctx.save();
+  ctx.strokeStyle = '#d4af37';
+  ctx.lineWidth = 3;
+  const pad = 82;
+  const len = 28;
+  const corners = [
+    [pad, pad, 1, 1],
+    [W - pad, pad, -1, 1],
+    [pad, H - pad, 1, -1],
+    [W - pad, H - pad, -1, -1]
+  ];
+  corners.forEach(([x, y, dx, dy]) => {
+    ctx.beginPath();
+    ctx.moveTo(x, y + dy * len);
+    ctx.lineTo(x, y);
+    ctx.lineTo(x + dx * len, y);
+    ctx.stroke();
+  });
+  ctx.restore();
+}
+
+export function renderStoryCardCanvas(reading, canvasEl = null, options = {}) {
   const canvas = canvasEl || document.getElementById('story-canvas');
   const ctx = canvas.getContext('2d');
   const W = 1080;
   const H = 1920;
+  const brand = resolveBrandConfig(options?.brand);
 
   // 1. Fundo Azul-Noite
   const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
@@ -88,13 +113,14 @@ export function renderStoryCardCanvas(reading, canvasEl = null) {
   ctx.fillStyle = bgGrad;
   ctx.fillRect(0, 0, W, H);
 
-  // Moldura Dupla Xilogravura
+  // Moldura Dupla Xilogravura + Cantoneiras
   ctx.strokeStyle = '#d4af37';
   ctx.lineWidth = 6;
   ctx.strokeRect(46, 46, W - 92, H - 92);
   ctx.strokeStyle = 'rgba(212, 175, 55, 0.45)';
   ctx.lineWidth = 2;
   ctx.strokeRect(64, 64, W - 128, H - 128);
+  drawStoryCornerOrnaments(ctx, W, H);
 
   // Área segura de Instagram Stories (~200px no topo, ~240px na base)
   if (reading.isWinner) {
@@ -127,11 +153,11 @@ export function renderStoryCardCanvas(reading, canvasEl = null) {
   ctx.textAlign = 'center';
   ctx.fillStyle = '#d4af37';
   ctx.font = 'bold 62px "Cinzel Decorative", Georgia, serif';
-  ctx.fillText('KUKUKAYA', W / 2, 250);
+  ctx.fillText(brand.gameName, W / 2, 250);
 
   ctx.fillStyle = '#f4ecd8';
   ctx.font = 'italic 28px "Playfair Display", Georgia, serif';
-  ctx.fillText('O Jogo da Bruxa', W / 2, 294);
+  ctx.fillText(brand.tagline, W / 2, 294);
 
   // Pergunta Secreta
   ctx.fillStyle = '#d4af37';
@@ -172,8 +198,7 @@ export function renderStoryCardCanvas(reading, canvasEl = null) {
   ctx.lineWidth = 2.5;
   ctx.stroke();
 
-  ctx.font = '72px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
-  ctx.fillText(`${reading.emojis[0]}${reading.emojis[1]}`, x1 + cW / 2, cardY + 214);
+  drawOmenPairCanvas(ctx, reading.emojis || [], x1 + cW / 2, cardY + 188, 86);
 
   ctx.fillStyle = '#f4ecd8';
   ctx.font = 'bold 22px "Cinzel", Georgia, serif';
@@ -197,7 +222,7 @@ export function renderStoryCardCanvas(reading, canvasEl = null) {
   ctx.font = 'bold 28px "Cinzel", Georgia, serif';
   ctx.fillText('II', x2 + cW / 2, cardY + 52);
 
-  // Medalhão da Bruxa + Emoji
+  // Medalhão da Bruxa com Gravura Autoral
   ctx.beginPath();
   ctx.arc(x2 + cW / 2, cardY + 186, 86, 0, Math.PI * 2);
   ctx.fillStyle = '#3c080a';
@@ -206,8 +231,7 @@ export function renderStoryCardCanvas(reading, canvasEl = null) {
   ctx.lineWidth = 2.5;
   ctx.stroke();
 
-  ctx.font = '86px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
-  ctx.fillText(reading.bridge.icon || '✨', x2 + cW / 2, cardY + 216);
+  drawWitchCardCanvas(ctx, reading.bridge?.id, x2 + cW / 2, cardY + 186, 84);
 
   ctx.fillStyle = '#f7df94';
   ctx.font = 'italic 22px "Playfair Display", Georgia, serif';
@@ -240,8 +264,7 @@ export function renderStoryCardCanvas(reading, canvasEl = null) {
   ctx.lineWidth = 2.5;
   ctx.stroke();
 
-  ctx.font = '86px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
-  ctx.fillText(sealObj.icon || '🔮', x3 + cW / 2, cardY + 216);
+  drawDestinySealCanvas(ctx, sealObj.id, x3 + cW / 2, cardY + 186, 84);
 
   ctx.fillStyle = '#161210';
   ctx.font = 'bold 24px "Cinzel", Georgia, serif';
@@ -284,10 +307,20 @@ export function renderStoryCardCanvas(reading, canvasEl = null) {
   const creditsText = `Carta: ${reading.creatorName}  •  Início: ${reading.startAuthorName}  •  Destino: ${reading.endAuthorName}`;
   wrapCanvasText(ctx, creditsText, W / 2, boxY + boxH + 54, W - 180, 32, 2);
 
-  // Rodapé na área segura de Stories (H - 250)
+  // Rodapé de aquisição na área segura de Stories (<= H - 220)
+  ctx.save();
+  ctx.fillStyle = 'rgba(212, 175, 55, 0.1)';
+  ctx.strokeStyle = 'rgba(212, 175, 55, 0.45)';
+  ctx.lineWidth = 2;
+  ctx.fillRect(W / 2 - 360, H - 312, 720, 88);
+  ctx.strokeRect(W / 2 - 360, H - 312, 720, 88);
+  ctx.fillStyle = 'rgba(244, 236, 216, 0.85)';
+  ctx.font = '20px "Space Mono", monospace';
+  ctx.fillText(brand.storyCta.toUpperCase(), W / 2, H - 278);
   ctx.fillStyle = '#d4af37';
   ctx.font = 'bold 25px "Space Mono", monospace';
-  ctx.fillText('🌙  KUKUKAYA  •  gabrielrleal.github.io  🌙', W / 2, H - 250);
+  ctx.fillText(getBrandFooterText(brand), W / 2, H - 242);
+  ctx.restore();
 
   return canvas;
 }
@@ -323,7 +356,8 @@ function canvasToBlob(canvas) {
 
 export async function shareOrDownloadStoryCard(reading, deps = {}) {
   const nav = deps.navigator ?? (typeof navigator !== 'undefined' ? navigator : null);
-  const canvas = renderStoryCardCanvas(reading, deps.canvas || null);
+  const brand = resolveBrandConfig(deps.brand);
+  const canvas = renderStoryCardCanvas(reading, deps.canvas || null, { brand });
   const safeName = String(reading?.targetName || '').toLowerCase().replace(/[^a-z0-9]/g, '');
   const filename = `kukukaya-sorte-${safeName || 'bruxa'}.png`;
 
@@ -336,7 +370,7 @@ export async function shareOrDownloadStoryCard(reading, deps = {}) {
         await nav.share({
           files: [file],
           title: `Kukukaya — A Sorte de ${reading.targetName}`,
-          text: 'Minha profecia no Kukukaya — Jogue em gabrielrleal.github.io'
+          text: `Minha profecia no ${brand.gameName} — Jogue em ${brand.shortUrl}`
         });
         return 'shared';
       }
