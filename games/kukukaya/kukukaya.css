@@ -240,6 +240,7 @@ textarea:focus-visible,
 
 /* Seletor de Selos no Celular */
 .seal-btn {
+  min-height: 44px;
   background: rgba(244, 236, 216, 0.06);
   border: 1.5px solid rgba(212, 175, 55, 0.3);
   transition: transform 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
@@ -343,6 +344,32 @@ textarea:focus-visible,
 }
 #screen-tv > header { flex: 0 0 auto; }
 #screen-tv > [id^="tv-view-"] { min-height: 0; overflow: hidden; }
+#tv-view-lobby { padding-left: 8px; padding-right: 8px; }
+#tv-view-lobby > div > div,
+#tv-lobby-slots,
+#tv-lobby-slots > div { min-width: 0; }
+@media (min-width: 640px) {
+  #tv-lobby-slots {
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  }
+  #tv-writing-status,
+  #tv-scoreboard,
+  #tv-gallery {
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  }
+}
+@media (min-width: 768px) {
+  #tv-voting-grid {
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  }
+}
+#card1-title,
+#card2-arcana,
+#card3-title {
+  letter-spacing: 0.04em;
+  font-size: clamp(10px, 0.95vw, 13px);
+  line-height: 1.2;
+}
 #tv-view-reveal {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -350,8 +377,8 @@ textarea:focus-visible,
   height: 100%;
   min-width: 0;
   gap: clamp(6px, 1vh, 12px);
-  padding-top: clamp(6px, 1vh, 12px);
-  padding-bottom: clamp(6px, 1vh, 12px);
+  padding-top: clamp(8px, 1vh, 12px);
+  padding-bottom: clamp(10px, 1.4vh, 16px);
 }
 #tv-view-reveal > div { min-width: 0; }
 #tv-view-reveal .tarot-stage {
@@ -377,7 +404,7 @@ textarea:focus-visible,
   min-height: 0;
   max-height: none;
   align-self: stretch;
-  overflow: hidden;
+  overflow: visible;
 }
 #tv-interpretation-box {
   display: -webkit-box;
@@ -392,7 +419,10 @@ textarea:focus-visible,
   word-break: normal;
 }
 #tv-view-reveal > div:last-child > div:first-child { min-width: 0; min-height: 0; overflow: hidden; }
-#tv-view-reveal > div:last-child > div:last-child { min-height: 52px; }
+#tv-view-reveal > div:last-child > div:last-child {
+  min-height: 56px;
+  padding: 12px 8px 10px;
+}
 
 @media (max-width: 700px) {
   #tv-view-reveal .tarot-stage { gap: clamp(4px, 2vw, 10px); }
@@ -414,8 +444,9 @@ textarea:focus-visible,
   #screen-tv { padding: 10px 14px; }
   #screen-tv > header { padding-bottom: 6px; }
   #screen-tv > header h1 { font-size: 18px; }
-  #tv-view-reveal { gap: 5px; grid-template-rows: auto minmax(0, 1fr) auto; }
-  #tv-view-reveal .tarot-slot { max-height: 224px; }
+  #tv-view-reveal { gap: 5px; grid-template-rows: auto minmax(0, 1fr) auto; padding-bottom: 10px; }
+  #tv-view-reveal > div:first-child > div:first-child { margin-bottom: 10px; }
+  #tv-view-reveal .tarot-slot { max-height: 212px; }
   #tv-view-reveal .tarot-face { padding: 8px 9px; }
   .tarot-corner { width: 10px; height: 10px; }
   .tarot-corner.tl { top: 7px; left: 7px; }
@@ -427,7 +458,7 @@ textarea:focus-visible,
   #tv-view-reveal > div:nth-child(1) .xilo-frame { padding-top: 6px; padding-bottom: 6px; }
   #tv-view-reveal > div:last-child .xilo-frame { min-height: 0; padding-top: 6px; padding-bottom: 6px; }
   #tv-interpretation-box { font-size: 16px; line-height: 1.25; -webkit-line-clamp: 3; line-clamp: 3; }
-  #tv-view-reveal > div:last-child > div:last-child { padding-top: 10px; }
+  #tv-view-reveal > div:last-child > div:last-child { padding: 10px 8px 10px; }
   #tv-view-reveal > div:last-child button { padding-top: 8px; padding-bottom: 8px; }
   #tv-view-voting, #tv-view-results { padding-top: 4px; padding-bottom: 4px; }
   #tv-view-voting > div:first-child { margin-bottom: 6px; }
@@ -436,13 +467,14 @@ textarea:focus-visible,
   #tv-voting-grid > div { padding: 8px 10px; }
   #tv-view-results { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; }
   #tv-view-results > div { margin-bottom: 4px; }
+  #tv-view-results > div:first-child { margin-bottom: 14px; }
   #tv-view-results > div:first-child > .text-4xl { display: none; }
   #tv-view-results > div:first-child h2 { font-size: 20px; }
   #tv-winner-banner { margin-top: 2px; padding: 5px 10px; }
-  #tv-scoreboard { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+  #tv-scoreboard { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
   #tv-scoreboard > div { padding: 5px; }
   #tv-scoreboard > div > div { margin-top: 2px; }
-  #tv-gallery { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+  #tv-gallery { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
   #tv-gallery > div { min-height: 0; padding: 6px 8px; }
   #tv-gallery p { font-size: 10px; line-height: 1.25; }
   #btn-new-round { padding: 6px 16px; font-size: 13px; }
@@ -753,6 +785,130 @@ textarea:focus-visible,
 #tv-reveal-progress-bar {
   will-change: transform;
   transform: scaleX(1);
+}
+
+/* Classes semânticas para estilos ausentes no tailwind.local.css */
+.modal-backdrop {
+  background: rgba(0, 0, 0, 0.85);
+}
+
+.text-display-xl {
+  font-size: 3rem;
+  line-height: 1;
+}
+
+.no-wrap {
+  white-space: nowrap;
+}
+
+.card-footer-pad {
+  padding-bottom: 4px;
+}
+
+.reveal-progress-wrap {
+  height: 6px;
+  background: rgba(9, 11, 20, 0.8);
+}
+
+.reveal-progress-bar {
+  background: linear-gradient(90deg, #f59e0b 0%, #fde68a 100%);
+  transform-origin: left center;
+}
+
+.reveal-controls {
+  padding-top: 16px;
+}
+
+@media (min-width: 640px) {
+  .reveal-controls {
+    padding-top: 20px;
+  }
+}
+
+.lobby-roster-box {
+  background: rgba(16, 20, 36, 0.9);
+}
+
+.lobby-start-wrap {
+  margin-top: 20px;
+}
+
+.leader-controls-wrap {
+  margin-top: 20px;
+  padding-top: 16px;
+}
+
+.touch-target {
+  min-height: 44px;
+}
+
+.leader-new-round-wrap {
+  padding-top: 4px;
+}
+
+.reaction-sender-name {
+  max-width: 96px;
+}
+
+.gallery-badge-winner {
+  background: rgba(251, 191, 36, 0.2);
+  border-color: rgba(251, 191, 36, 0.6);
+}
+
+.gallery-badge-mine {
+  background: rgba(16, 185, 129, 0.2);
+  border-color: rgba(52, 211, 153, 0.5);
+  color: #a7f3d0;
+}
+
+.gallery-badges-row {
+  margin-top: 6px;
+  margin-bottom: 6px;
+}
+
+.gallery-card-footer {
+  padding-top: 4px;
+}
+
+.landing-pill {
+  white-space: nowrap;
+  font-size: clamp(10px, 2.7vw, 12px);
+  letter-spacing: 0.14em;
+}
+
+.card1-medallion {
+  background: radial-gradient(circle, rgba(244, 236, 216, 0.22) 0%, rgba(8, 11, 22, 0.92) 72%);
+}
+
+@media (max-height: 560px) {
+  #screen-phone > header {
+    padding-bottom: 8px;
+    margin-bottom: 10px;
+  }
+  #phone-view-join {
+    justify-content: flex-start;
+    padding-top: 4px;
+  }
+  #phone-view-join > div {
+    padding: 16px;
+  }
+}
+
+.lobby-remove-btn {
+  margin-top: 8px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  font-size: 11px;
+  font-family: 'Space Mono', monospace;
+  color: rgba(244, 236, 216, 0.85);
+  background: rgba(143, 29, 32, 0.32);
+  border: 1px solid rgba(212, 175, 55, 0.35);
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+.lobby-remove-btn:hover {
+  background: rgba(143, 29, 32, 0.65);
+  border-color: var(--gold);
 }
 
 .hidden { display: none !important; }

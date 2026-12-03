@@ -1,14 +1,26 @@
 import { SoundFX } from './sound.js';
-import { showToast, vibrateMobile, randomItem, getPublicInviteUrl, validateStartText, cleanEndText } from './utils.js';
+import {
+  showToast,
+  vibrateMobile,
+  randomItem,
+  getPublicInviteUrl,
+  validateStartText,
+  cleanEndText,
+  shouldConfirmExit
+} from './utils.js';
 
 let tvPromise = null;
 let phonePromise = null;
 let dataPromise = null;
+let loadedTV = null;
 
 function loadTV() {
   if (!tvPromise) {
     tvPromise = import('./tv-host.js')
-      .then(mod => mod.TV)
+      .then(mod => {
+        loadedTV = mod.TV;
+        return mod.TV;
+      })
       .catch(err => {
         tvPromise = null;
         throw err;
@@ -40,6 +52,7 @@ function loadData() {
 }
 
 function closeToCentral() {
+  document.getElementById('modal-exit-confirm')?.classList.add('hidden');
   if (window.parent && window.parent !== window) {
     const targetOrigin = window.location.origin === 'null' ? '*' : window.location.origin;
     window.parent.postMessage({ type: 'kukukaya:close' }, targetOrigin);
@@ -48,6 +61,27 @@ function closeToCentral() {
     document.getElementById('screen-phone').classList.add('hidden');
     document.getElementById('screen-landing').classList.remove('hidden');
   }
+}
+
+function requestCloseToCentral() {
+  const tvScreen = document.getElementById('screen-tv');
+  const tvVisible = Boolean(tvScreen && !tvScreen.classList.contains('hidden'));
+  if (
+    tvVisible &&
+    loadedTV &&
+    shouldConfirmExit({
+      tvVisible,
+      phase: loadedTV.phase,
+      playerCount: loadedTV.players?.length || 0
+    })
+  ) {
+    const modalExit = document.getElementById('modal-exit-confirm');
+    modalExit?.classList.remove('hidden');
+    document.getElementById('btn-cancel-exit')?.focus();
+    return true;
+  }
+  closeToCentral();
+  return false;
 }
 
 window.addEventListener('DOMContentLoaded', () => {
@@ -65,7 +99,12 @@ window.addEventListener('DOMContentLoaded', () => {
     const Phone = await loadPhone();
     Phone.openPhoneMode();
   });
-  document.getElementById('btn-back-central').addEventListener('click', closeToCentral);
+  document.getElementById('btn-back-central').addEventListener('click', requestCloseToCentral);
+  document.getElementById('btn-cancel-exit')?.addEventListener('click', () => {
+    document.getElementById('modal-exit-confirm')?.classList.add('hidden');
+    document.getElementById('btn-back-central')?.focus();
+  });
+  document.getElementById('btn-confirm-exit')?.addEventListener('click', closeToCentral);
   document.getElementById('btn-fill-bots').addEventListener('click', async () => {
     const TV = await loadTV();
     TV.fillWithBots();
@@ -93,6 +132,13 @@ window.addEventListener('DOMContentLoaded', () => {
   document.getElementById('btn-copy-link').addEventListener('click', async () => {
     const TV = await loadTV();
     const inviteUrl = getPublicInviteUrl(TV.roomCode);
+    if (navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(inviteUrl);
+        showToast('Link da sala copiado!');
+        return;
+      } catch (e) {}
+    }
     const tmp = document.createElement('textarea');
     tmp.value = inviteUrl;
     document.body.appendChild(tmp);
@@ -242,6 +288,8 @@ window.addEventListener('DOMContentLoaded', () => {
   }
 
   window.addEventListener('keydown', event => {
+    const modalExit = document.getElementById('modal-exit-confirm');
+    const exitModalOpen = modalExit && !modalExit.classList.contains('hidden');
     if (event.key === 'ArrowUp' || event.key === 'ArrowDown' || event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
       const activeTag = document.activeElement?.tagName;
       const phoneScreen = document.getElementById('screen-phone');
@@ -249,9 +297,11 @@ window.addEventListener('DOMContentLoaded', () => {
         return;
       }
       const tvScreen = document.getElementById('screen-tv');
-      const root = !modalUrl.classList.contains('hidden')
-        ? modalUrl
-        : (tvScreen && !tvScreen.classList.contains('hidden') ? tvScreen : document.getElementById('screen-landing'));
+      const root = exitModalOpen
+        ? modalExit
+        : (!modalUrl.classList.contains('hidden')
+          ? modalUrl
+          : (tvScreen && !tvScreen.classList.contains('hidden') ? tvScreen : document.getElementById('screen-landing')));
       const focusables = Array.from(root.querySelectorAll('button:not([disabled]), input, textarea'))
         .filter(el => el.offsetParent !== null);
       if (!focusables.length) return;
@@ -267,17 +317,31 @@ window.addEventListener('DOMContentLoaded', () => {
     }
 
     if (event.key !== 'Escape' && event.key !== 'BrowserBack' && event.key !== 'XF86Back') return;
+    if (exitModalOpen) {
+      modalExit.classList.add('hidden');
+      document.getElementById('btn-back-central')?.focus();
+      return;
+    }
     if (!modalUrl.classList.contains('hidden')) {
       modalUrl.classList.add('hidden');
       return;
     }
-    closeToCentral();
+    requestCloseToCentral();
   });
 
   window.addEventListener('message', event => {
     if (event.source !== window.parent) return;
     if (event.origin !== window.location.origin && event.origin !== 'null') return;
+    if (event.data?.type === 'arcana:request-close') {
+      const deferred = requestCloseToCentral();
+      if (deferred) {
+        const targetOrigin = window.location.origin === 'null' ? '*' : window.location.origin;
+        window.parent.postMessage({ type: 'arcana:close-deferred' }, targetOrigin);
+      }
+      return;
+    }
     if (event.data?.type === 'kukukaya:close') {
+      document.getElementById('modal-exit-confirm')?.classList.add('hidden');
       document.getElementById('screen-tv').classList.add('hidden');
       document.getElementById('screen-phone').classList.add('hidden');
       document.getElementById('screen-landing').classList.remove('hidden');

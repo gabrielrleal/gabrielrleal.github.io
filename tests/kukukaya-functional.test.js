@@ -151,33 +151,47 @@ test('TDD: main.js deve ser um ES Module sintaticamente válido (sem imports dup
   assert.doesNotThrow(() => checkJsFileSyntax(mainPath, true));
 });
 
-test('TDD: todas as classes CSS usadas nos Passos 2 e 3 de index.html existem no CSS compilado ou local', () => {
-  const html = fs.readFileSync(path.join(ROOT, 'games/kukukaya/index.html'), 'utf8');
+test('TDD: todas as classes CSS usadas em index.html e módulos JS do Kukukaya existem no CSS compilado ou local', () => {
   const tw = fs.readFileSync(path.join(ROOT, 'games/kukukaya/tailwind.local.css'), 'utf8');
   const css = fs.readFileSync(path.join(ROOT, 'games/kukukaya/kukukaya.css'), 'utf8');
   const combined = `${tw}\n${css}`;
 
-  const step2Start = html.indexOf('id="phone-view-step2"');
-  const step3End = html.indexOf('id="phone-view-wait"');
-  assert.ok(step2Start !== -1 && step3End > step2Start);
+  const defined = new Set();
+  const classDefRe = /\.((?:\\[0-9a-fA-F]{1,6}\s?|\\.|[a-zA-Z0-9_-])+)/g;
+  let match;
+  while ((match = classDefRe.exec(combined))) {
+    const unescaped = match[1]
+      .replace(/\\([0-9a-fA-F]{1,6})\s?/g, (_, hex) => String.fromCodePoint(parseInt(hex, 16)))
+      .replace(/\\(.)/g, '$1');
+    defined.add(unescaped);
+  }
 
-  const sectionHtml = html.slice(step2Start, step3End);
+  const targetFiles = [
+    'games/kukukaya/index.html',
+    'games/kukukaya/js/tv-host.js',
+    'games/kukukaya/js/phone-controller.js',
+    'games/kukukaya/js/main.js'
+  ];
+
   const usedClasses = new Set();
-  for (const match of sectionHtml.matchAll(/class="([^"]+)"/g)) {
-    for (const cls of match[1].split(/\s+/)) {
-      if (cls) usedClasses.add(cls);
+  for (const relPath of targetFiles) {
+    const content = fs.readFileSync(path.join(ROOT, relPath), 'utf8');
+    for (const cm of content.matchAll(/class(?:Name)?\s*=\s*(?:"([^"]*)"|'([^']*)'|`([^`]*)`)/g)) {
+      const raw = cm[1] ?? cm[2] ?? cm[3] ?? '';
+      const resolved = raw.replace(/\$\{[^}]*\}/g, expr => {
+        const literals = [];
+        for (const sm of expr.matchAll(/'([^']*)'|"([^"]*)"/g)) {
+          literals.push(sm[1] ?? sm[2]);
+        }
+        return ` ${literals.join(' ')} `;
+      });
+      for (const cls of resolved.split(/\s+/)) {
+        if (cls) usedClasses.add(cls);
+      }
     }
   }
 
-  const escapeRegExp = str => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const missing = [...usedClasses].filter(cls => {
-    const escaped = cls.replace(/([:/[\]#%.])/g, '\\$1');
-    const re = new RegExp(
-      `\\.(?:${escapeRegExp(cls)}|${escapeRegExp(escaped)})(?=$|[\\s,{:>~+.[#])`
-    );
-    return !re.test(combined);
-  });
-
+  const missing = [...usedClasses].filter(cls => !defined.has(cls)).sort();
   assert.deepEqual(missing, []);
 });
 
@@ -307,6 +321,13 @@ test('TDD funcional: fluxo completo do Celular simulando os 4 perfis de usuário
       const cleanedEnd = cleanEndText('...a não ser que você esqueça a carteira.', Phone.currentStep3Bridge.word);
       assert.equal(cleanedEnd, 'você esqueça a carteira.');
 
+      const sealGrid = env.getOrCreate('phone-seal-grid');
+      assert.ok(sealGrid.children.length > 0);
+      assert.equal(sealGrid.children[0].getAttribute('role'), 'radio');
+      assert.equal(sealGrid.children[0].getAttribute('aria-checked'), 'false');
+      sealGrid.children[0].onclick();
+      assert.equal(sealGrid.children[0].getAttribute('aria-checked'), 'true');
+
       // 5. Votação em duas etapas (carta própria bloqueada)
       const voteReadings = [
         {
@@ -357,6 +378,8 @@ test('TDD funcional: fluxo completo do Celular simulando os 4 perfis de usuário
       assert.equal(galleryList.children.length, 2);
       assert.equal(galleryList.children[0].innerHTML.includes('ENQUANTO...'), false);
       assert.equal(galleryList.children[0].innerHTML.includes('ENQUANTO'), true);
+      const shareBtn = galleryList.children[0].children.find(c => c.tagName === 'BUTTON');
+      assert.equal(shareBtn.classList.contains('touch-target'), true);
     } finally {
       Phone.send = origSend;
     }
@@ -923,6 +946,109 @@ test('Sem seletor na TV e com títulos cômicos no placar (#33)', async () => {
     TV.phase = prevState.phase;
     TV.players = prevState.players;
     TV.cards = prevState.cards;
+    env.restore();
+  }
+});
+
+test('TV.initPeer exibe erros amigáveis e reconecta sinalização automaticamente', async () => {
+  const env = installFakeBrowserEnv();
+  const prevPeer = globalThis.Peer;
+  const { TV } = await import('../games/kukukaya/js/tv-host.js');
+  const prevBaseMs = TV.peerReconnectBaseMs;
+  const prevPeerInst = TV.peer;
+  const prevRoomCode = TV.roomCode;
+
+  try {
+    let listeners = {};
+    let reconnectCalls = 0;
+    globalThis.Peer = function FakePeer() {
+      const inst = {
+        destroyed: false,
+        disconnected: true,
+        on(event, fn) {
+          listeners[event] = fn;
+        },
+        reconnect() {
+          reconnectCalls += 1;
+        }
+      };
+      return inst;
+    };
+
+    TV.roomCode = 'ABCD';
+    TV.peerReconnectBaseMs = 10;
+    TV.initPeer();
+
+    const statusEl = env.getOrCreate('tv-peer-status');
+    listeners.error({ type: 'socket-error' });
+    assert.equal(statusEl.textContent.includes('socket-error'), false);
+    assert.equal(statusEl.textContent.includes('PeerJS'), false);
+    assert.match(statusEl.textContent, /conexão|Wi-Fi/i);
+
+    listeners.disconnected();
+    assert.match(statusEl.textContent, /Reconectando portal P2P/i);
+    await new Promise(resolve => setTimeout(resolve, 35));
+    assert.equal(reconnectCalls, 1);
+
+    listeners.open();
+    assert.equal(TV.peerReconnectAttempts, 0);
+    assert.match(statusEl.textContent, /Portal P2P ativo/i);
+  } finally {
+    clearTimeout(TV.peerReconnectTimer);
+    TV.peerReconnectBaseMs = prevBaseMs;
+    TV.peer = prevPeerInst;
+    TV.roomCode = prevRoomCode;
+    if (prevPeer === undefined) delete globalThis.Peer;
+    else globalThis.Peer = prevPeer;
+    env.restore();
+  }
+});
+
+test('TV.removePlayerFromLobby remove bots ou libera assento no lobby e promove próximo líder', async () => {
+  const env = installFakeBrowserEnv();
+  const { TV } = await import('../games/kukukaya/js/tv-host.js');
+  const prevState = {
+    phase: TV.phase,
+    players: TV.players,
+    roomCode: TV.roomCode
+  };
+
+  try {
+    const sent0 = [];
+    const sent1 = [];
+    let closed0 = false;
+    const conn0 = { peer: 'p0', open: true, send: p => sent0.push(p), close() { closed0 = true; } };
+    const conn1 = { peer: 'p1', open: true, send: p => sent1.push(p) };
+
+    TV.phase = 'lobby';
+    TV.roomCode = 'ROOM';
+    TV.players = [
+      { id: 'p0', name: 'Ana', isBot: false, conn: conn0, score: 0, question: '', submitted: false },
+      { id: 'p1', name: 'Beto', isBot: false, conn: conn1, score: 0, question: '', submitted: false },
+      { id: 'bot-1', name: 'Zefa (Bot)', isBot: true, conn: null, score: 0, question: '', submitted: false }
+    ];
+    TV.renderLobbySlots();
+
+    const slots = env.getOrCreate('tv-lobby-slots');
+    const removeBotBtn = slots.children[2].children.find(c => c.tagName === 'BUTTON');
+    assert.ok(removeBotBtn);
+    removeBotBtn.onclick();
+    assert.equal(TV.players.length, 2);
+    assert.equal(env.getOrCreate('btn-start-ritual', 'button').disabled, true);
+
+    TV.removePlayerFromLobby(0);
+    assert.equal(TV.players.length, 1);
+    assert.equal(closed0, true);
+    assert.equal(sent0.some(m => m.type === 'error'), true);
+    assert.equal(sent1.some(m => m.type === 'joined' && m.isLeader === true && m.playerIdx === 0), true);
+
+    TV.phase = 'step1';
+    TV.removePlayerFromLobby(0);
+    assert.equal(TV.players.length, 1);
+  } finally {
+    TV.phase = prevState.phase;
+    TV.players = prevState.players;
+    TV.roomCode = prevState.roomCode;
     env.restore();
   }
 });

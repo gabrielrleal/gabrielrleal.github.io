@@ -25,7 +25,8 @@ import {
   formatBotStart,
   buildRoundDeck,
   assignScoreboardTitles,
-  ensureEndPunctuation
+  ensureEndPunctuation,
+  peerErrorMessage
 } from './utils.js';
 import { parseClientMessage, MIN_PLAYERS, MAX_PLAYERS } from './protocol.js';
 
@@ -33,6 +34,9 @@ const VALID_SEAL_IDS = DESTINY_SEALS.map(s => s.id);
 
 export const TV = {
   peer: null,
+  peerReconnectAttempts: 0,
+  peerReconnectTimer: null,
+  peerReconnectBaseMs: 1500,
   roomCode: '',
   round: 1,
   phase: 'lobby',
@@ -95,17 +99,38 @@ export const TV = {
 
   initPeer() {
     const statusEl = document.getElementById('tv-peer-status');
+    clearTimeout(this.peerReconnectTimer);
+    this.peerReconnectAttempts = 0;
     statusEl.textContent = 'Conectando à rede PeerJS...';
 
     try {
       this.peer = new Peer('kukukaya-' + this.roomCode, { debug: 1 });
     } catch (e) {
-      statusEl.textContent = 'Erro ao iniciar PeerJS. Recarregue a página.';
+      statusEl.textContent = 'Erro ao iniciar a conexão P2P. Recarregue a página.';
       return;
     }
 
     this.peer.on('open', () => {
+      this.peerReconnectAttempts = 0;
+      clearTimeout(this.peerReconnectTimer);
       statusEl.textContent = '● Portal P2P ativo! Aguardando celulares...';
+    });
+
+    this.peer.on('disconnected', () => {
+      if (!this.peer || this.peer.destroyed) return;
+      if (this.peerReconnectAttempts >= 5) {
+        statusEl.textContent = peerErrorMessage('disconnected');
+        return;
+      }
+      this.peerReconnectAttempts += 1;
+      statusEl.textContent = 'Reconectando portal P2P...';
+      clearTimeout(this.peerReconnectTimer);
+      const delayMs = Math.min(10000, this.peerReconnectBaseMs * this.peerReconnectAttempts);
+      this.peerReconnectTimer = setTimeout(() => {
+        if (this.peer && !this.peer.destroyed && this.peer.disconnected) {
+          try { this.peer.reconnect(); } catch (e) {}
+        }
+      }, delayMs);
     });
 
     this.peer.on('error', (err) => {
@@ -116,7 +141,7 @@ export const TV = {
         this.renderQRCode();
         this.initPeer();
       } else {
-        statusEl.textContent = 'Aviso PeerJS: ' + err.type;
+        statusEl.textContent = peerErrorMessage(err?.type);
       }
     });
 
@@ -343,7 +368,7 @@ export const TV = {
     emojiSpan.textContent = emoji;
 
     const nameSpan = document.createElement('span');
-    nameSpan.className = 'truncate max-w-[96px] text-amber-200';
+    nameSpan.className = 'truncate reaction-sender-name text-amber-200';
     nameSpan.textContent = senderName;
 
     bubble.appendChild(emojiSpan);
@@ -394,6 +419,32 @@ export const TV = {
     showToast(`Círculo pronto com ${this.players.length} participantes! Hora do ritual.`);
   },
 
+  removePlayerFromLobby(idx) {
+    if (this.phase !== 'lobby' || idx < 0 || idx >= this.players.length) return;
+    const [removed] = this.players.splice(idx, 1);
+    if (!removed.isBot && removed.conn) {
+      this.sendToPlayer(removed, {
+        type: 'error',
+        message: 'Você foi removido da mesa pelo anfitrião.'
+      });
+      try { removed.conn.close?.(); } catch (e) {}
+    }
+    this.players.forEach((pl, newIdx) => {
+      if (!pl.isBot) {
+        this.sendToPlayer(pl, {
+          type: 'joined',
+          playerIdx: newIdx,
+          name: pl.name,
+          isLeader: newIdx === 0,
+          roomCode: this.roomCode
+        });
+      }
+    });
+    this.renderLobbySlots();
+    this.notifyLobbyReady(true);
+    showToast(`${removed.name} saiu da mesa.`);
+  },
+
   renderLobbySlots() {
     const container = document.getElementById('tv-lobby-slots');
     container.innerHTML = '';
@@ -404,6 +455,13 @@ export const TV = {
       if (p) {
         div.className = 'xilo-card-tarot rounded-xl p-4 text-center anim-fade';
         div.innerHTML = `<div class="text-3xl mb-2">${p.isBot ? '🤖' : '🧙'}</div><div class="font-serif-drama font-bold text-amber-300 text-sm truncate">${escapeHtml(p.name)}</div><div class="text-[10px] font-mono-code text-emerald-400 uppercase mt-1">Conectado</div>`;
+        const removeBtn = document.createElement('button');
+        removeBtn.type = 'button';
+        removeBtn.className = 'lobby-remove-btn';
+        removeBtn.textContent = '✕ Remover';
+        removeBtn.setAttribute('aria-label', `Remover ${p.name}`);
+        removeBtn.onclick = () => this.removePlayerFromLobby(i);
+        div.appendChild(removeBtn);
       } else {
         div.className = 'rounded-xl border-2 border-dashed border-amber-500/25 bg-[#111527]/50 p-4 text-center flex flex-col items-center justify-center min-h-[122px]';
         div.innerHTML = `<div class="text-2xl opacity-30 mb-1">✦</div><div class="text-xs font-mono-code text-[#f4ecd8]/40">Lugar ${i + 1}</div>`;
@@ -942,7 +1000,7 @@ export const TV = {
             <span>Sorte de ${escapeHtml(r.targetName)}</span>
             <span class="text-base">${r.emojis[0]}${r.emojis[1]} → ${seal.icon}</span>
           </div>
-          <p class="text-xs italic text-[#f4ecd8]/65 mb-1.5">“${escapeHtml(r.question)}”</p>
+          <p class="text-xs italic text-[#f4ecd8]/85 mb-1.5">“${escapeHtml(r.question)}”</p>
           <p class="font-serif-drama text-sm text-[#f4ecd8] leading-snug">
             “${escapeHtml(cleanStartText(r.startText))}
             <span class="inline-block px-2 py-0.5 mx-1 rounded bg-[#8f1d20] text-amber-200 font-mono-code text-xs font-bold">${escapeHtml(formatBridgeWord(r.bridge.word))}</span>
@@ -1037,14 +1095,14 @@ export const TV = {
         <div>
           <div class="flex justify-between items-center text-xs font-mono-code text-amber-300">
             <span class="truncate">${escapeHtml(r.targetName)}</span>
-            <span class="text-lg whitespace-nowrap">${r.emojis[0]}${r.emojis[1]} ${seal.icon}</span>
+            <span class="text-lg no-wrap">${r.emojis[0]}${r.emojis[1]} ${seal.icon}</span>
           </div>
           <div class="font-tarot text-xs font-bold text-[#f4ecd8] uppercase mt-1">${escapeHtml(r.cardName)}</div>
           <p class="text-[11px] text-[#f4ecd8]/75 mt-1 line-clamp-2">
             ${escapeHtml(cleanStartText(r.startText))} <strong>${escapeHtml(formatBridgeWord(r.bridge.word))}</strong> ${escapeHtml(ensureEndPunctuation(r.endText))}
           </p>
         </div>
-        <div class="flex items-center justify-between text-[10px] font-mono-code text-amber-300/80 pt-1 border-t border-amber-500/20">
+        <div class="flex items-center justify-between text-[10px] font-mono-code text-amber-300/80 gallery-card-footer border-t border-amber-500/20">
           <span>🗳️ ${r.votes} voto(s)</span>
           <span>📱 Story no celular</span>
         </div>
