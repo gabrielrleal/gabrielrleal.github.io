@@ -577,21 +577,25 @@ test('Polimento mobile e placar (#28): badge, bots oculto em 4/4, formatBotStart
     assert.ok(!sb.children[2].className.includes('bg-amber-500/15'));
     assert.match(sb.children[2].innerHTML, /#3/);
 
-    // (#29) Revelação TV: SVGs xilogravura, just-flipped exclusivo, Typewriter e galeria sem botões PNG na TV
+    // (#29) Revelação TV: 3 cartas com medalhões de emoji, just-flipped exclusivo, Typewriter e galeria sem botões PNG na TV
     const html = fs.readFileSync(path.join(ROOT, 'games/kukukaya/index.html'), 'utf8');
     assert.match(css, /#card1-emojis\s*\{[^}]*white-space:\s*nowrap/);
+    assert.match(css, /\.card-medallion-witch/);
+    assert.match(css, /\.card-medallion-destiny/);
     assert.match(html, /Baixe seu Story pelo celular/);
 
     TV.cards = [
-      { idx: 0, targetIdx: 0, creatorIdx: 0, emojis: ['🐕', '🔥'], cardName: 'A Sentença', question: 'Q1?', startAuthorIdx: 0, startText: 'Tudo muda hoje', bridge: { id: 'mas', title: 'A Oposição', word: 'MAS', icon: '⚔️', svg: '<svg viewBox="0 0 10 10"><path d="M1 1"/></svg>' }, endAuthorIdx: 1, endText: 'ninguém vai acreditar.', sealId: 'lua', votes: 3 }
+      { idx: 0, targetIdx: 0, creatorIdx: 0, emojis: ['🐕', '🔥'], cardName: 'A Sentença', question: 'Q1?', startAuthorIdx: 0, startText: 'Tudo muda hoje', bridge: { id: 'mas', title: 'A Oposição', word: 'MAS', icon: '⚔️' }, endAuthorIdx: 1, endText: 'ninguém vai acreditar.', sealId: 'lua', votes: 3 }
     ];
     TV.phase = 'reveal';
     TV.autoReveal = false;
     TV.revealCardIdx = 0;
     TV.revealTempo = 1;
     TV.renderRevealState();
-    assert.match(env.getOrCreate('card2-svg').innerHTML, /<svg/);
-    assert.match(env.getOrCreate('card3-svg').innerHTML, /<svg/);
+    assert.equal(env.getOrCreate('card2-svg').textContent, '⚔️');
+    assert.equal(env.getOrCreate('card3-svg').textContent, '🌙');
+    assert.equal(env.getOrCreate('card2-svg').innerHTML.includes('<svg'), false);
+    assert.equal(env.getOrCreate('card3-svg').innerHTML.includes('<svg'), false);
     assert.equal(env.getOrCreate('tarot-slot-1').classList.contains('is-flipped'), true);
     assert.equal(env.getOrCreate('tarot-slot-1').classList.contains('just-flipped'), true);
     assert.equal(env.getOrCreate('tarot-slot-2').classList.contains('just-flipped'), false);

@@ -871,20 +871,9 @@ export const TV = {
     document.getElementById('tv-reveal-question').textContent = `“${target.question}”`;
     document.getElementById('card1-emojis').textContent = `${c.emojis[0]} ${c.emojis[1]}`;
     document.getElementById('card1-title').textContent = c.cardName;
-    const card2El = document.getElementById('card2-svg');
-    if (c.bridge.svg) {
-      card2El.innerHTML = c.bridge.svg;
-    } else {
-      card2El.textContent = c.bridge.icon || '✨';
-    }
+    document.getElementById('card2-svg').textContent = c.bridge.icon || '✨';
     document.getElementById('card2-arcana').textContent = c.bridge.title;
-
-    const card3El = document.getElementById('card3-svg');
-    if (seal.svg) {
-      card3El.innerHTML = seal.svg;
-    } else {
-      card3El.textContent = seal.icon || '🔮';
-    }
+    document.getElementById('card3-svg').textContent = seal.icon || '🔮';
     document.getElementById('card3-title').textContent = seal.title;
 
     const slot1 = document.getElementById('tarot-slot-1');

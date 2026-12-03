@@ -262,11 +262,33 @@ textarea:focus-visible,
 }
 .anim-fade { animation: fadeSlideUp 0.18s ease forwards; }
 
-/* QR Code e SVGs das Cartas II e III */
-#card2-svg svg, #card3-svg svg {
+/* QR Code e Medalhões de Emoji das Cartas */
+.card-medallion {
   width: 82%;
-  height: 82%;
-  display: block;
+  aspect-ratio: 1 / 1;
+  border-radius: 9999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 4px;
+}
+
+.card-medallion-witch {
+  border: 1px solid rgba(212, 175, 55, 0.55);
+  background: radial-gradient(circle, rgba(244, 236, 216, 0.16) 0%, rgba(45, 7, 9, 0.86) 75%);
+  box-shadow: inset 0 0 20px rgba(212, 175, 55, 0.2);
+}
+
+.card-medallion-destiny {
+  border: 1.5px solid rgba(22, 18, 16, 0.45);
+  background: radial-gradient(circle, rgba(255, 252, 245, 0.85) 0%, rgba(227, 209, 168, 0.55) 75%);
+  box-shadow: inset 0 0 18px rgba(22, 18, 16, 0.12);
+}
+
+.card-emoji-symbol {
+  font-size: clamp(2.1rem, 4.4vw, 3.6rem);
+  line-height: 1;
+  text-align: center;
 }
 
 #card1-emojis {
@@ -432,6 +454,7 @@ textarea:focus-visible,
   .tarot-corner.bl { bottom: 7px; left: 7px; }
   .tarot-corner.br { bottom: 7px; right: 7px; }
   #card1-emojis { font-size: clamp(1.2rem, 2.4vw, 1.85rem); }
+  .card-emoji-symbol { font-size: clamp(1.7rem, 3.6vw, 2.75rem); }
   #tv-view-reveal > div:nth-child(1) .xilo-frame { padding-top: 6px; padding-bottom: 6px; }
   #tv-view-reveal > div:last-child .xilo-frame { min-height: 0; padding-top: 6px; padding-bottom: 6px; }
   #tv-interpretation-box { font-size: 16px; line-height: 1.25; -webkit-line-clamp: 3; line-clamp: 3; }

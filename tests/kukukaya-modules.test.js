@@ -18,12 +18,20 @@ test('data.js expõe baralhos válidos e sem IDs duplicados', async () => {
     assert.equal(typeof card.placeholder, 'string');
     assert.ok(card.placeholder.trim().length > 5);
     assert.equal(card.placeholder.startsWith('...'), false);
+    assert.equal(typeof card.icon, 'string');
+    assert.ok(card.icon.trim().length > 0);
+    assert.equal('svg' in card, false);
   }
   const tempoCard = data.WITCH_CARDS.find(c => c.id === 'tempo');
   assert.equal(tempoCard?.word, 'ENQUANTO...');
 
   const sealIds = new Set(data.DESTINY_SEALS.map(s => s.id));
   assert.equal(sealIds.size, data.DESTINY_SEALS.length);
+  for (const seal of data.DESTINY_SEALS) {
+    assert.equal(typeof seal.icon, 'string');
+    assert.ok(seal.icon.trim().length > 0);
+    assert.equal('svg' in seal, false);
+  }
 });
 
 test('utils.js: escapeHtml previne injeção de HTML/XSS', async () => {
@@ -341,7 +349,7 @@ test('story-card.js (#30): renderização 9:16 com banner vencedor, destaque dou
     cardName: 'A Raposa Elétrica',
     question: 'Vou conseguir tirar férias este ano?',
     startText: 'Você vai ganhar uma promoção surpresa',
-    bridge: { id: 'mas', title: 'A Oposição', word: 'MAS...' },
+    bridge: { id: 'mas', title: 'A Oposição', word: 'MAS...', icon: '⚔️' },
     endText: 'seu chefe vai pedir o relatório no domingo',
     sealId: 'lua',
     targetName: 'Gabriel',
@@ -355,6 +363,9 @@ test('story-card.js (#30): renderização 9:16 com banner vencedor, destaque dou
   renderStoryCardCanvas(sampleReading, fakeCanvas);
 
   assert.ok(drawnCalls.some(c => c.text.includes('PROFECIA VENCEDORA')));
+  assert.ok(drawnCalls.some(c => c.text === '🦊⚡'));
+  assert.ok(drawnCalls.some(c => c.text === '⚔️'));
+  assert.ok(drawnCalls.some(c => c.text === '🌙'));
   assert.ok(drawnCalls.some(c => c.text === 'MAS' && c.color === '#d4af37'));
   assert.ok(!drawnCalls.some(c => c.text.includes('MAS...')));
   assert.ok(drawnCalls.some(c => c.text.includes('gabrielrleal.github.io') && c.y <= 1680));
