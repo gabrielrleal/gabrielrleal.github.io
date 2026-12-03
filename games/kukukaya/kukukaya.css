@@ -521,21 +521,42 @@ textarea:focus-visible,
 
 #btn-submit-step1,
 #btn-submit-step2,
-#btn-submit-step3,
-#btn-confirm-vote {
+#btn-submit-step3 {
   position: sticky;
   bottom: calc(8px + env(safe-area-inset-bottom));
   z-index: 5;
   margin-top: auto;
 }
 
+#phone-vote-list {
+  padding-bottom: calc(88px + env(safe-area-inset-bottom));
+}
+
+.vote-sticky-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 6;
+  margin-top: auto;
+  padding: 14px 0 calc(8px + env(safe-area-inset-bottom));
+  background: linear-gradient(180deg, rgba(9, 11, 20, 0) 0%, rgba(9, 11, 20, 0.94) 30%, #090b14 100%);
+}
+
+#btn-confirm-vote {
+  position: static;
+  margin-top: 0;
+}
+
 @media (max-height: 600px) {
   #btn-submit-step1,
   #btn-submit-step2,
-  #btn-submit-step3,
-  #btn-confirm-vote {
+  #btn-submit-step3 {
     position: static;
     margin-top: 10px;
+  }
+  .vote-sticky-footer {
+    position: static;
+    padding-top: 8px;
+    background: none;
   }
 }
 
@@ -909,6 +930,62 @@ textarea:focus-visible,
 .lobby-remove-btn:hover {
   background: rgba(143, 29, 32, 0.65);
   border-color: var(--gold);
+}
+
+/* Bug #2: evitar corte no Lobby TV e Landing em janelas menores (ex: 640x640) */
+@media (max-width: 1023px), (max-height: 700px) {
+  #screen-tv > #tv-view-lobby {
+    overflow-y: auto;
+    justify-content: flex-start;
+    padding-top: 12px;
+    padding-bottom: 16px;
+  }
+  #tv-view-lobby > div {
+    margin-top: auto;
+    margin-bottom: auto;
+  }
+}
+
+@media (max-height: 700px) {
+  #screen-landing {
+    justify-content: flex-start;
+    padding: 16px 20px 20px;
+  }
+  #screen-landing > div {
+    margin-top: auto;
+    margin-bottom: auto;
+  }
+  #screen-landing h1 {
+    font-size: clamp(2rem, 6vw, 3rem);
+  }
+  #screen-landing p.mb-8 {
+    margin-bottom: 16px;
+  }
+  #screen-landing p.mt-8 {
+    margin-top: 16px;
+  }
+}
+
+/* Bug #4: toast abaixo do header no mobile para não cobrir nome/sala */
+@media (max-width: 640px) {
+  #toast-container {
+    top: calc(74px + env(safe-area-inset-top));
+  }
+}
+
+/* Bug #5: grid para empates no banner vencedor */
+.winner-tie-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+  text-align: left;
+}
+
+.winner-tie-card {
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: rgba(9, 11, 20, 0.55);
+  border: 1px solid rgba(212, 175, 55, 0.35);
 }
 
 .hidden { display: none !important; }

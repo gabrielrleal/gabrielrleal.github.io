@@ -408,7 +408,7 @@
     <div id="tv-view-results" class="hidden flex-1 flex flex-col py-4 anim-fade">
       <div class="text-center mb-5">
         <div class="text-4xl mb-1">👑</div>
-        <h2 class="font-ritual text-3xl sm:text-4xl text-amber-300">
+        <h2 id="tv-results-heading" class="font-ritual text-3xl sm:text-4xl text-amber-300">
           Profecia Vencedora!
         </h2>
         <div id="tv-winner-banner" class="xilo-frame rounded-2xl bg-[#131729] p-5 max-w-3xl mx-auto mt-3">
@@ -683,9 +683,11 @@
       <div id="phone-vote-list" class="flex flex-col gap-3 flex-1 overflow-y-auto pb-4">
         <!-- Votos via JS -->
       </div>
-      <button id="btn-confirm-vote" disabled class="btn-gold w-full py-3.5 rounded-xl text-base cursor-pointer">
-        🗳️ Confirmar Voto
-      </button>
+      <div class="vote-sticky-footer">
+        <button id="btn-confirm-vote" disabled class="btn-gold w-full py-3.5 rounded-xl text-base cursor-pointer">
+          🗳️ Confirmar Voto
+        </button>
+      </div>
     </div>
 
     <!-- PHONE VIEW 8: GALERIA 9:16 -->

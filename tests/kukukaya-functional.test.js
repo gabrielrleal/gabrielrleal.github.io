@@ -577,6 +577,20 @@ test('Polimento mobile e placar (#28): badge, bots oculto em 4/4, formatBotStart
     assert.ok(!sb.children[2].className.includes('bg-amber-500/15'));
     assert.match(sb.children[2].innerHTML, /#3/);
 
+    // Bug #5: em caso de empate, o banner vencedor deve exibir TODAS as profecias empatadas
+    TV.phase = 'voting';
+    TV.cards[0].votes = 2;
+    TV.cards[1].votes = 2;
+    TV.cards[2].votes = 0;
+    TV.finishVoting();
+    assert.match(env.getOrCreate('tv-results-heading').textContent, /Empate Místico.*2 Vencedoras/);
+    const tieBannerHtml = env.getOrCreate('tv-winner-banner').innerHTML;
+    assert.match(tieBannerHtml, /winner-tie-grid/);
+    assert.match(tieBannerHtml, /A Sorte de Ana/);
+    assert.match(tieBannerHtml, /A Sorte de Beto/);
+    assert.match(tieBannerHtml, /S1/);
+    assert.match(tieBannerHtml, /S2/);
+
     // (#29) Revelação TV: 3 cartas com medalhões de emoji, just-flipped exclusivo, Typewriter e galeria sem botões PNG na TV
     const html = fs.readFileSync(path.join(ROOT, 'games/kukukaya/index.html'), 'utf8');
     assert.match(css, /#card1-emojis\s*\{[^}]*white-space:\s*nowrap/);

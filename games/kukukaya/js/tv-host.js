@@ -1045,22 +1045,52 @@ export const TV = {
     });
 
     const readings = this.getReadingsPayload();
-    const top = readings[winners[0].idx];
+    const resultsHeading = document.getElementById('tv-results-heading');
+    if (resultsHeading) {
+      resultsHeading.textContent = winners.length > 1
+        ? `Empate Místico! (${winners.length} Vencedoras)`
+        : 'Profecia Vencedora!';
+    }
 
-    document.getElementById('tv-winner-banner').innerHTML = `
-      <div class="text-xs font-mono-code uppercase text-amber-300 mb-1">
-        A Sorte de ${escapeHtml(top.targetName)} • ${top.votes} voto(s) ${winners.length > 1 ? '(Empate!)' : ''}
-      </div>
-      <p class="text-sm italic text-[#f4ecd8]/75 mb-2">“${escapeHtml(top.question)}”</p>
-      <p class="font-serif-drama text-lg sm:text-2xl text-[#f4ecd8]">
-        “${escapeHtml(cleanStartText(top.startText))}
-        <span class="text-amber-300 font-ritual mx-1">${escapeHtml(formatBridgeWord(top.bridge.word))}</span>
-        ${escapeHtml(ensureEndPunctuation(top.endText))}”
-      </p>
-      <div class="text-xs font-mono-code text-emerald-300 mt-3">
-        +100 pts para ${escapeHtml(top.startAuthorName)} (Início) e ${escapeHtml(top.endAuthorName)} (Destino)
-      </div>
-    `;
+    const bannerEl = document.getElementById('tv-winner-banner');
+    if (winners.length === 1) {
+      const top = readings[winners[0].idx];
+      bannerEl.innerHTML = `
+        <div class="text-xs font-mono-code uppercase text-amber-300 mb-1">
+          A Sorte de ${escapeHtml(top.targetName)} • ${top.votes} voto(s)
+        </div>
+        <p class="text-sm italic text-[#f4ecd8]/75 mb-2">“${escapeHtml(top.question)}”</p>
+        <p class="font-serif-drama text-lg sm:text-2xl text-[#f4ecd8]">
+          “${escapeHtml(cleanStartText(top.startText))}
+          <span class="text-amber-300 font-ritual mx-1">${escapeHtml(formatBridgeWord(top.bridge.word))}</span>
+          ${escapeHtml(ensureEndPunctuation(top.endText))}”
+        </p>
+        <div class="text-xs font-mono-code text-emerald-300 mt-3">
+          +100 pts para ${escapeHtml(top.startAuthorName)} (Início) e ${escapeHtml(top.endAuthorName)} (Destino)
+        </div>
+      `;
+    } else {
+      const tiedCardsHtml = winners.map(w => {
+        const r = readings[w.idx];
+        return `
+          <div class="winner-tie-card">
+            <div class="text-xs font-mono-code uppercase text-amber-300 mb-1">
+              A Sorte de ${escapeHtml(r.targetName)} • ${r.votes} voto(s)
+            </div>
+            <p class="text-xs italic text-[#f4ecd8]/75 mb-1">“${escapeHtml(r.question)}”</p>
+            <p class="font-serif-drama text-base sm:text-xl text-[#f4ecd8] leading-snug">
+              “${escapeHtml(cleanStartText(r.startText))}
+              <span class="text-amber-300 font-ritual mx-1">${escapeHtml(formatBridgeWord(r.bridge.word))}</span>
+              ${escapeHtml(ensureEndPunctuation(r.endText))}”
+            </p>
+            <div class="text-xs font-mono-code text-emerald-300 mt-2">
+              +100 pts para ${escapeHtml(r.startAuthorName)} (Início) e ${escapeHtml(r.endAuthorName)} (Destino)
+            </div>
+          </div>
+        `;
+      }).join('');
+      bannerEl.innerHTML = `<div class="winner-tie-grid">${tiedCardsHtml}</div>`;
+    }
 
     const sb = document.getElementById('tv-scoreboard');
     sb.innerHTML = '';
