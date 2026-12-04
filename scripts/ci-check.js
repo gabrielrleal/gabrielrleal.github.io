@@ -9,6 +9,9 @@ const { pathToFileURL } = require('node:url');
 const ROOT = path.resolve(__dirname, '..');
 const LAUNCHER_BUDGET_BYTES = 30 * 1024; // 30 KB max for ultra-light TV launcher
 const LAUNCHER_FILES = ['index.html', 'launcher.css', 'launcher.js', 'games.json'];
+const GAME_TV_BOOT_BUDGET_BYTES = 160 * 1024; // 160 KB max for initial game boot assets (HTML + declared local CSS/JS)
+const GAME_TV_TOTAL_BUDGET_BYTES = 250 * 1024; // 250 KB max for TV-mode HTML/CSS/JS per game (excluding vendor & phone-only modules)
+const PHONE_ONLY_GAME_FILES = new Set(['phone-controller.js', 'story-card.js', 'brand.js']);
 const CORE_PURE_FILES = new Set(['game-state.js', 'protocol.js']);
 const IMPURE_GAME_MODULES = new Set([
   'tv-host.js',
@@ -537,6 +540,201 @@ function checkArchitectureBoundaries() {
   );
 }
 
+function collectWebAssets(dir, result = []) {
+  if (!fs.existsSync(dir)) return result;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name === 'vendor' || entry.name === 'node_modules' || entry.name.startsWith('.')) {
+      continue;
+    }
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      collectWebAssets(full, result);
+    } else if (entry.isFile() && /\.(?:html|css|js)$/i.test(entry.name)) {
+      result.push(full);
+    }
+  }
+  return result;
+}
+
+function stripCssComments(css) {
+  return String(css || '').replace(/\/\*[\s\S]*?\*\//g, '');
+}
+
+function stripHtmlComments(html) {
+  return String(html || '').replace(/<!--[\s\S]*?-->/g, '');
+}
+
+function extractKeyframeBlocks(css) {
+  const blocks = [];
+  const pattern = /@(?:-webkit-)?keyframes\s+([\w-]+)\s*\{/g;
+  let match;
+  while ((match = pattern.exec(css)) !== null) {
+    const name = match[1];
+    let depth = 1;
+    let idx = pattern.lastIndex;
+    while (idx < css.length && depth > 0) {
+      if (css[idx] === '{') depth += 1;
+      else if (css[idx] === '}') depth -= 1;
+      idx += 1;
+    }
+    blocks.push({
+      name,
+      body: css.slice(pattern.lastIndex, Math.max(pattern.lastIndex, idx - 1))
+    });
+    pattern.lastIndex = idx;
+  }
+  return blocks;
+}
+
+/**
+ * Audita orçamento de bundle TV e bloqueia regressões pesadas de GPU/paint para Smart TVs fracas.
+ */
+function analyzeTvPerformanceGuardrails(rootDir, games = null, options = {}) {
+  const resolvedRoot = path.resolve(rootDir);
+  const bootBudgetBytes = Number.isFinite(options.bootBudgetBytes)
+    ? options.bootBudgetBytes
+    : GAME_TV_BOOT_BUDGET_BYTES;
+  const totalTvBudgetBytes = Number.isFinite(options.totalTvBudgetBytes)
+    ? options.totalTvBudgetBytes
+    : GAME_TV_TOTAL_BUDGET_BYTES;
+
+  let effectiveGames = games;
+  if (!Array.isArray(effectiveGames)) {
+    const catalogPath = path.join(resolvedRoot, 'games.json');
+    if (fs.existsSync(catalogPath)) {
+      try {
+        const parsed = JSON.parse(fs.readFileSync(catalogPath, 'utf8'));
+        if (Array.isArray(parsed)) effectiveGames = parsed;
+      } catch {}
+    }
+  }
+
+  const gameDirs = collectGameDirectories(resolvedRoot, Array.isArray(effectiveGames) ? effectiveGames : []);
+  const checkedGames = [];
+  const checkedFiles = [];
+  const gameMetrics = [];
+  const violations = [];
+
+  const scanTargets = ['index.html', 'launcher.css', 'launcher.js']
+    .map(rel => path.join(resolvedRoot, rel))
+    .filter(abs => fs.existsSync(abs));
+
+  for (const gameDir of gameDirs) {
+    const gameId = path.basename(gameDir);
+    checkedGames.push(gameId);
+
+    const htmlPath = path.join(gameDir, 'index.html');
+    const seenBootFiles = new Set();
+    let bootBytes = 0;
+
+    if (fs.existsSync(htmlPath)) {
+      seenBootFiles.add(htmlPath);
+      bootBytes += fs.statSync(htmlPath).size;
+      const htmlContent = fs.readFileSync(htmlPath, 'utf8');
+      const assetRefRegex = /<(?:link\b[^>]*href|script\b[^>]*src)=["'](\.[^"']+)["'][^>]*>/gi;
+      let match;
+      while ((match = assetRefRegex.exec(htmlContent)) !== null) {
+        const tag = match[0];
+        if (/^<link\b/i.test(tag) && !/\brel=["']stylesheet["']/i.test(tag)) {
+          continue;
+        }
+        const cleanRef = match[1].split(/[?#]/)[0];
+        const targetAbs = path.resolve(gameDir, cleanRef);
+        if (fs.existsSync(targetAbs) && fs.statSync(targetAbs).isFile() && !seenBootFiles.has(targetAbs)) {
+          seenBootFiles.add(targetAbs);
+          bootBytes += fs.statSync(targetAbs).size;
+        }
+      }
+    }
+
+    const gameAssets = collectWebAssets(gameDir);
+    let totalTvBytes = 0;
+    for (const assetAbs of gameAssets) {
+      scanTargets.push(assetAbs);
+      if (PHONE_ONLY_GAME_FILES.has(path.basename(assetAbs))) {
+        continue;
+      }
+      totalTvBytes += fs.statSync(assetAbs).size;
+    }
+
+    gameMetrics.push({
+      id: gameId,
+      bootBytes,
+      totalTvBytes
+    });
+
+    if (bootBytes > bootBudgetBytes) {
+      violations.push(
+        `Orçamento de boot TV excedido em "${gameId}": ${(bootBytes / 1024).toFixed(2)} KB (limite: ${(bootBudgetBytes / 1024).toFixed(0)} KB)`
+      );
+    }
+    if (totalTvBytes > totalTvBudgetBytes) {
+      violations.push(
+        `Orçamento total TV excedido em "${gameId}": ${(totalTvBytes / 1024).toFixed(2)} KB (limite: ${(totalTvBudgetBytes / 1024).toFixed(0)} KB)`
+      );
+    }
+  }
+
+  const heavyKeyframePropRe = /\b(?:box-shadow|(?:-webkit-)?backdrop-filter|filter|width|height|top|left|right|bottom)\s*:/i;
+  const cssBackdropRe = /(?:-webkit-)?backdrop-filter\s*:/i;
+  const backdropBlurClassRe = /\bbackdrop-blur(?:-[a-z0-9[\]./-]+)?\b/i;
+  const svgHeavyFilterRe = /<filter\b|\bfe(?:GaussianBlur|DropShadow|Turbulence|DisplacementMap)\b/;
+
+  for (const absPath of Array.from(new Set(scanTargets)).sort()) {
+    const relPath = toPosix(path.relative(resolvedRoot, absPath));
+    const baseName = path.basename(absPath);
+    if (baseName === 'tailwind.local.css' || baseName === 'tailwind.config.js') {
+      continue;
+    }
+
+    checkedFiles.push(relPath);
+    const raw = fs.readFileSync(absPath, 'utf8');
+
+    if (absPath.endsWith('.css')) {
+      const cleanCss = stripCssComments(raw);
+      if (cssBackdropRe.test(cleanCss)) {
+        violations.push(`Guardrail GPU: backdrop-filter proibido em ${relPath}`);
+      }
+      for (const kf of extractKeyframeBlocks(cleanCss)) {
+        const propMatch = kf.body.match(heavyKeyframePropRe);
+        if (propMatch) {
+          violations.push(
+            `Guardrail GPU: @keyframes "${kf.name}" anima propriedade pesada (${propMatch[0].replace(':', '').trim()}) em ${relPath}`
+          );
+        }
+      }
+      continue;
+    }
+
+    const cleanCode = absPath.endsWith('.js') ? stripJsComments(raw) : stripHtmlComments(raw);
+    if (backdropBlurClassRe.test(cleanCode)) {
+      violations.push(`Guardrail GPU: classe backdrop-blur proibida em ${relPath}`);
+    }
+    if (cssBackdropRe.test(cleanCode)) {
+      violations.push(`Guardrail GPU: backdrop-filter inline proibido em ${relPath}`);
+    }
+    if (svgHeavyFilterRe.test(cleanCode)) {
+      violations.push(`Guardrail GPU: filtro SVG pesado (<filter>/feGaussianBlur/feDropShadow) proibido em ${relPath}`);
+    }
+  }
+
+  return { checkedGames, checkedFiles, gameMetrics, violations };
+}
+
+function checkTvPerformanceGuardrails(games = []) {
+  const result = analyzeTvPerformanceGuardrails(ROOT, games);
+  if (result.violations.length > 0) {
+    for (const violation of result.violations) {
+      fail(violation);
+    }
+    return;
+  }
+  const metricsText = result.gameMetrics
+    .map(m => `${m.id}: boot ${(m.bootBytes / 1024).toFixed(1)} KB / TV ${(m.totalTvBytes / 1024).toFixed(1)} KB`)
+    .join('; ');
+  pass(`Guardrails de TV fraca validados (${metricsText || `${result.checkedFiles.length} arquivos`})`);
+}
+
 async function main() {
   console.log('Iniciando Arcana Quality Gate...\n');
   const games = checkGamesCatalog();
@@ -545,6 +743,7 @@ async function main() {
   checkJsSyntax();
   await checkEsmImports(games);
   checkArchitectureBoundaries();
+  checkTvPerformanceGuardrails(games);
 
   console.log('');
   if (errors.length > 0) {
@@ -562,6 +761,9 @@ if (require.main === module) {
 }
 
 module.exports = {
+  GAME_TV_BOOT_BUDGET_BYTES,
+  GAME_TV_TOTAL_BUDGET_BYTES,
+  PHONE_ONLY_GAME_FILES,
   CORE_PURE_FILES,
   IMPURE_GAME_MODULES,
   collectJsFiles,
@@ -570,5 +772,6 @@ module.exports = {
   checkJsFileSyntax,
   stripJsComments,
   extractModuleSpecifiers,
-  analyzeArchitectureGraph
+  analyzeArchitectureGraph,
+  analyzeTvPerformanceGuardrails
 };
