@@ -42,7 +42,8 @@ export function sanitizeSticker(raw, index = 0) {
     x: Number(clamp(raw.x ?? 0, -0.85, 0.85).toFixed(3)),
     y: Number(clamp(raw.y ?? 0, -0.85, 0.85).toFixed(3)),
     scale: Number(clamp(raw.scale ?? 1, 0.6, 1.6).toFixed(2)),
-    rotation: Math.round(clamp(raw.rotation ?? 0, -180, 180))
+    rotation: Math.round(clamp(raw.rotation ?? 0, -180, 180)),
+    flipX: Boolean(raw.flipX)
   };
 }
 
@@ -94,6 +95,16 @@ export function parseClientMessage(raw) {
     }
     case 'leave':
       return { type: 'leave' };
+    case 'host_start_tournament':
+      return { type: 'host_start_tournament' };
+    case 'host_bracket_control': {
+      const action = raw.action === 'toggle_pause' ? 'toggle_pause' : 'start_now';
+      return { type: 'host_bracket_control', action };
+    }
+    case 'host_rematch': {
+      const mode = raw.mode === 'workshop' ? 'workshop' : 'lobby';
+      return { type: 'host_rematch', mode };
+    }
     case 'cheer': {
       // Reservado para a v2 (torcida pelo celular durante a luta)
       const targetId = typeof raw.targetId === 'string' ? raw.targetId.slice(0, 32) : '';
@@ -121,12 +132,18 @@ export function buildStateSyncPayload({
   player,
   currentMatch = null,
   champion = null,
-  players = []
+  players = [],
+  isLeader = false,
+  autoShowPaused = false,
+  canStartTournament = false
 }) {
   return {
     type: 'state_sync',
     phase,
     playerCount: players.length,
+    isLeader: Boolean(isLeader),
+    autoShowPaused: Boolean(autoShowPaused),
+    canStartTournament: Boolean(canStartTournament),
     you: player
       ? {
           id: player.id,

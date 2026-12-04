@@ -90,7 +90,7 @@ test('protocol.js: sanitiza nomes, adesivos, limites e mensagens do cliente', as
     name: '<b>Carijó</b>',
     colorId: 'cor-invalida',
     stickers: [
-      { emoji: '🔪', x: 9, y: -9, scale: 5, rotation: 999 },
+      { emoji: '🔪', x: 9, y: -9, scale: 5, rotation: 999, flipX: true },
       { emoji: '🔫', x: 0.2, y: 0.2 },
       { emoji: '💣', x: 0, y: 0 }, // 3o poder deve ser descartado
       { emoji: '👜', x: -0.5, y: 0.3 },
@@ -110,10 +110,23 @@ test('protocol.js: sanitiza nomes, adesivos, limites e mensagens do cliente', as
   assert.equal(clean.stickers[0].y, -0.85);
   assert.equal(clean.stickers[0].scale, 1.6);
   assert.equal(clean.stickers[0].rotation, 180);
+  assert.equal(clean.stickers[0].flipX, true);
+  assert.equal(clean.stickers[1].flipX, false);
 
   assert.deepEqual(proto.parseClientMessage({ type: 'join', name: '  Zé  ' }), {
     type: 'join',
     name: 'Zé'
+  });
+  assert.deepEqual(proto.parseClientMessage({ type: 'host_start_tournament' }), {
+    type: 'host_start_tournament'
+  });
+  assert.deepEqual(proto.parseClientMessage({ type: 'host_bracket_control', action: 'toggle_pause' }), {
+    type: 'host_bracket_control',
+    action: 'toggle_pause'
+  });
+  assert.deepEqual(proto.parseClientMessage({ type: 'host_rematch', mode: 'workshop' }), {
+    type: 'host_rematch',
+    mode: 'workshop'
   });
   assert.equal(proto.parseClientMessage({ type: 'unknown' }), null);
   assert.match(proto.translatePeerError({ type: 'peer-unavailable' }), /Sala não encontrada/);

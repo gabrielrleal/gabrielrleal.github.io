@@ -63,6 +63,7 @@ function requestCloseToCentral() {
       playerCount: loadedTV.players?.length || 0
     })
   ) {
+    loadedTV.setPaused?.(true);
     const modalExit = document.getElementById('modal-exit-confirm');
     modalExit?.classList.remove('hidden');
     document.getElementById('btn-cancel-exit')?.focus();
@@ -70,6 +71,12 @@ function requestCloseToCentral() {
   }
   closeToCentral();
   return false;
+}
+
+function resumeFromExitModal() {
+  document.getElementById('modal-exit-confirm')?.classList.add('hidden');
+  loadedTV?.setPaused?.(false);
+  document.getElementById('btn-back-central')?.focus();
 }
 
 window.addEventListener('DOMContentLoaded', () => {
@@ -90,10 +97,7 @@ window.addEventListener('DOMContentLoaded', () => {
   });
 
   document.getElementById('btn-back-central')?.addEventListener('click', requestCloseToCentral);
-  document.getElementById('btn-cancel-exit')?.addEventListener('click', () => {
-    document.getElementById('modal-exit-confirm')?.classList.add('hidden');
-    document.getElementById('btn-back-central')?.focus();
-  });
+  document.getElementById('btn-cancel-exit')?.addEventListener('click', resumeFromExitModal);
   document.getElementById('btn-confirm-exit')?.addEventListener('click', closeToCentral);
 
   // Ações da TV
@@ -101,13 +105,21 @@ window.addEventListener('DOMContentLoaded', () => {
     const TV = await loadTV();
     TV.fillWithBots();
   });
-  document.getElementById('btn-open-workshop')?.addEventListener('click', async () => {
+  document.getElementById('btn-lobby-start')?.addEventListener('click', async () => {
     const TV = await loadTV();
-    TV.openWorkshop();
+    TV.startTournament();
+  });
+  document.getElementById('btn-workshop-back')?.addEventListener('click', async () => {
+    const TV = await loadTV();
+    TV.backToLobby();
   });
   document.getElementById('btn-start-tournament')?.addEventListener('click', async () => {
     const TV = await loadTV();
     TV.startTournament();
+  });
+  document.getElementById('btn-bracket-auto')?.addEventListener('click', async () => {
+    const TV = await loadTV();
+    TV.toggleAutoShow();
   });
   document.getElementById('btn-start-match')?.addEventListener('click', async () => {
     const TV = await loadTV();
@@ -160,6 +172,25 @@ window.addEventListener('DOMContentLoaded', () => {
     const Phone = await loadPhone();
     Phone.joinRoom();
   });
+
+  // Enviar formulário de entrada com Enter
+  ['input-room-code', 'input-player-name'].forEach(id => {
+    document.getElementById(id)?.addEventListener('keydown', async e => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        const Phone = await loadPhone();
+        Phone.joinRoom();
+      }
+    });
+  });
+
+  document.getElementById('input-rooster-name')?.addEventListener('keydown', e => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      e.target.blur();
+    }
+  });
+
   document.getElementById('btn-random-rooster')?.addEventListener('click', async () => {
     const Phone = await loadPhone();
     Phone.randomizeRooster();
@@ -188,6 +219,10 @@ window.addEventListener('DOMContentLoaded', () => {
     const Phone = await loadPhone();
     Phone.adjustSelected({ rotDelta: 18 });
   });
+  document.getElementById('btn-st-flip')?.addEventListener('click', async () => {
+    const Phone = await loadPhone();
+    Phone.adjustSelected({ flip: true });
+  });
   document.getElementById('btn-st-delete')?.addEventListener('click', async () => {
     const Phone = await loadPhone();
     Phone.adjustSelected({ remove: true });
@@ -200,6 +235,28 @@ window.addEventListener('DOMContentLoaded', () => {
     const Phone = await loadPhone();
     Phone.showView('phone-workshop');
     Phone.renderWorkshop();
+  });
+
+  // Controles do Líder no celular
+  document.getElementById('btn-phone-start-tournament')?.addEventListener('click', async () => {
+    const Phone = await loadPhone();
+    Phone.send({ type: 'host_start_tournament' });
+  });
+  document.getElementById('btn-phone-bracket-toggle')?.addEventListener('click', async () => {
+    const Phone = await loadPhone();
+    Phone.send({ type: 'host_bracket_control', action: 'toggle_pause' });
+  });
+  document.getElementById('btn-phone-bracket-now')?.addEventListener('click', async () => {
+    const Phone = await loadPhone();
+    Phone.send({ type: 'host_bracket_control', action: 'start_now' });
+  });
+  document.getElementById('btn-phone-rematch-workshop')?.addEventListener('click', async () => {
+    const Phone = await loadPhone();
+    Phone.send({ type: 'host_rematch', mode: 'workshop' });
+  });
+  document.getElementById('btn-phone-rematch-lobby')?.addEventListener('click', async () => {
+    const Phone = await loadPhone();
+    Phone.send({ type: 'host_rematch', mode: 'lobby' });
   });
 
   // Abrir modo celular direto se ?sala=XXXX vier pelo QR Code
@@ -218,7 +275,7 @@ window.addEventListener('DOMContentLoaded', () => {
   // Navegação por controle remoto (TV) e tecla Voltar
   window.addEventListener('keydown', event => {
     const modalExit = document.getElementById('modal-exit-confirm');
-    const exitModalOpen = modalExit && !modalExit.classList.contains('hidden');
+    const exitModalOpen = Boolean(modalExit && !modalExit.classList.contains('hidden'));
 
     if (
       event.key === 'ArrowUp' ||
@@ -257,6 +314,7 @@ window.addEventListener('DOMContentLoaded', () => {
       }
       const delta = (event.key === 'ArrowRight' || event.key === 'ArrowDown') ? 1 : -1;
       const isVertical = event.key === 'ArrowUp' || event.key === 'ArrowDown';
+      if (exitModalOpen && isVertical) return;
       const nextIndex = isVertical
         ? Math.max(0, Math.min(focusables.length - 1, currentIndex + delta))
         : (currentIndex + delta + focusables.length) % focusables.length;
@@ -265,9 +323,9 @@ window.addEventListener('DOMContentLoaded', () => {
     }
 
     if (event.key !== 'Escape' && event.key !== 'BrowserBack' && event.key !== 'XF86Back') return;
+    event.preventDefault();
     if (exitModalOpen) {
-      modalExit.classList.add('hidden');
-      document.getElementById('btn-back-central')?.focus();
+      resumeFromExitModal();
       return;
     }
     if (modalUrl && !modalUrl.classList.contains('hidden')) {

@@ -200,8 +200,11 @@ function setupRinhaDom({ domCounters, canvasCounters } = {}) {
   const rafQueue = new Map();
   const peerRegistry = new Map();
   const activeTimers = new Set();
+  const activeIntervals = new Set();
   const realSetTimeout = global.setTimeout;
   const realClearTimeout = global.clearTimeout;
+  const realSetInterval = global.setInterval;
+  const realClearInterval = global.clearInterval;
   global.setTimeout = (fn, ms, ...args) => {
     const id = realSetTimeout(() => {
       activeTimers.delete(id);
@@ -213,6 +216,15 @@ function setupRinhaDom({ domCounters, canvasCounters } = {}) {
   global.clearTimeout = id => {
     activeTimers.delete(id);
     return realClearTimeout(id);
+  };
+  global.setInterval = (fn, ms, ...args) => {
+    const id = realSetInterval(fn, ms, ...args);
+    activeIntervals.add(id);
+    return id;
+  };
+  global.clearInterval = id => {
+    activeIntervals.delete(id);
+    return realClearInterval(id);
   };
 
   class FakeConn {
@@ -310,9 +322,13 @@ function setupRinhaDom({ domCounters, canvasCounters } = {}) {
     rafQueue,
     teardown() {
       for (const id of activeTimers) realClearTimeout(id);
+      for (const id of activeIntervals) realClearInterval(id);
       activeTimers.clear();
+      activeIntervals.clear();
       global.setTimeout = realSetTimeout;
       global.clearTimeout = realClearTimeout;
+      global.setInterval = realSetInterval;
+      global.clearInterval = realClearInterval;
       delete global.document;
       delete global.window;
       delete global.requestAnimationFrame;
@@ -340,7 +356,8 @@ test('Funcional: torneio completo de 8 jogadores (TV + 4 celulares + 4 bots) e e
     assert.equal(TV.phase, 'lobby');
     assert.equal(TV.roomCode.length, 4);
     assert.equal(env.elements.get('tv-room-code').textContent, TV.roomCode);
-    assert.equal(env.elements.get('btn-open-workshop').disabled, true);
+    assert.equal(env.elements.get('btn-lobby-start').disabled, true);
+    assert.equal(env.elements.get('btn-fill-bots').disabled, false);
 
     // 2. Simula 4 jogadores humanos conectando via PeerJS
     const humanNames = ['Faísca', 'Zé Peninha', 'Galo Sniper', 'Pena Brava'];
@@ -356,10 +373,11 @@ test('Funcional: torneio completo de 8 jogadores (TV + 4 celulares + 4 bots) e e
 
     assert.equal(TV.players.length, 4);
     assert.equal(env.elements.get('tv-player-count').textContent, '4');
-    assert.equal(env.elements.get('btn-open-workshop').disabled, false);
-    phoneConns.forEach(c => {
+    assert.equal(env.elements.get('btn-lobby-start').disabled, false);
+    phoneConns.forEach((c, idx) => {
       assert.equal(c.received[0].type, 'state_sync');
       assert.equal(c.received[0].phase, 'lobby');
+      assert.equal(c.received[0].isLeader, idx === 0);
     });
 
     // Reconexão por mesmo nome não duplica jogador
@@ -373,6 +391,7 @@ test('Funcional: torneio completo de 8 jogadores (TV + 4 celulares + 4 bots) e e
     // 3. Completa as 4 vagas restantes com Bots (total 8 galos)
     TV.fillWithBots();
     assert.equal(TV.players.length, 8);
+    assert.equal(env.elements.get('btn-fill-bots').disabled, true);
 
     // 9o jogador deve ser recusado com join_error
     const ninthConn = new env.FakeConn('phone-9', TV.peer);
@@ -390,14 +409,19 @@ test('Funcional: torneio completo de 8 jogadores (TV + 4 celulares + 4 bots) e e
     Phone.playerId = TV.players[0].id;
     Phone.rooster = { id: Phone.playerId, name: 'Faísca', colorId: 'crimson', stickers: [] };
     Phone.setTab('powers');
-    Phone.addSticker('🔪', 'power');
-    Phone.addSticker('🔫', 'power');
+    Phone.togglePowerOrAdd('🔫');
+    Phone.togglePowerOrAdd('🔪');
+    Phone.togglePowerOrAdd('🔪'); // remove ao tocar de novo no equipado
+    assert.equal(Phone.rooster.stickers.length, 1);
+    Phone.togglePowerOrAdd('🔪');
     Phone.addSticker('💣', 'power'); // bloqueado no limite de 2 poderes
     Phone.setTab('fun');
     Phone.addSticker('👑', 'fun');
     Phone.addSticker('👜', 'fun');
-    Phone.adjustSelected({ scaleDelta: 0.2, rotDelta: 15 });
+    Phone.adjustSelected({ scaleDelta: 0.2, rotDelta: -210, flip: true });
     assert.equal(Phone.rooster.stickers.length, 4);
+    assert.equal(Phone.rooster.stickers[3].flipX, true);
+    assert.ok(Phone.rooster.stickers[3].rotation >= -180 && Phone.rooster.stickers[3].rotation <= 180);
 
     // Submete galo personalizado para os 4 jogadores humanos
     const powerPairs = [
@@ -423,11 +447,18 @@ test('Funcional: torneio completo de 8 jogadores (TV + 4 celulares + 4 bots) e e
 
     assert.equal(TV.players.every(p => p.ready), true);
 
-    // 5. Monta chaveamento de 8 galos (4 Quartas + 2 Semis + 1 Final = 7 lutas)
-    TV.startTournament();
+    // 5. Líder inicia chaveamento de 8 galos (4 Quartas + 2 Semis + 1 Final = 7 lutas)
+    TV.handleClientMessage(phoneConns[0], { type: 'host_start_tournament' });
     assert.equal(TV.phase, 'bracket');
     assert.equal(TV.bracket.size, 8);
     assert.equal(TV.bracket.totalRounds, 3);
+    assert.equal(TV.buildBracketFighterRow(null, 'a', { winnerId: 'a' }).children[0].textContent, 'Folga (W.O.)');
+
+    // Líder pausa e retoma Modo Show Automático
+    TV.handleClientMessage(phoneConns[0], { type: 'host_bracket_control', action: 'toggle_pause' });
+    assert.equal(TV.autoShow, false);
+    TV.handleClientMessage(phoneConns[0], { type: 'host_bracket_control', action: 'toggle_pause' });
+    assert.equal(TV.autoShow, true);
 
     let matchesPlayed = 0;
     while (TV.phase !== 'champion') {
@@ -435,6 +466,12 @@ test('Funcional: torneio completo de 8 jogadores (TV + 4 celulares + 4 bots) e e
       TV.startNextMatch();
       assert.equal(TV.phase, 'fight');
       assert.ok(TV.sim);
+
+      // Pause/resume via modal de saída não avança luta enquanto pausado
+      TV.setPaused(true);
+      assert.equal(TV.paused, true);
+      TV.setPaused(false);
+      assert.equal(TV.paused, false);
 
       // Avança simulação frame a frame (60fps) até nocaute ou tempo
       let guard = 0;
