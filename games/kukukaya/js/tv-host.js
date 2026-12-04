@@ -23,12 +23,14 @@ import {
   cleanEndText,
   formatBridgeWord,
   formatBotStart,
+  formatStartHtmlWithCardName,
   buildRoundDeck,
   assignScoreboardTitles,
   ensureEndPunctuation,
   peerErrorMessage
 } from './utils.js';
 import { parseClientMessage, MIN_PLAYERS, MAX_PLAYERS } from './protocol.js';
+import { trackEvent, TELEMETRY_EVENTS } from './telemetry.js';
 
 const VALID_SEAL_IDS = DESTINY_SEALS.map(s => s.id);
 
@@ -94,7 +96,8 @@ export const TV = {
     this.renderQRCode();
     this.renderLobbySlots();
     this.initPeer();
-    document.getElementById('btn-fill-bots')?.focus();
+    trackEvent(TELEMETRY_EVENTS.ROOM_CREATED, { embedded: isEmbeddedOrLocal() });
+    document.getElementById('btn-fill-bots')?.focus({ preventScroll: true });
   },
 
   initPeer() {
@@ -102,6 +105,21 @@ export const TV = {
     clearTimeout(this.peerReconnectTimer);
     this.peerReconnectAttempts = 0;
     statusEl.textContent = 'Conectando à rede PeerJS...';
+
+    if (typeof Peer === 'undefined') {
+      loadScriptOnce('./vendor/peerjs.min.js')
+        .then(() => {
+          if (typeof Peer === 'undefined') {
+            statusEl.textContent = 'Erro ao carregar a conexão P2P local. Recarregue a página.';
+            return;
+          }
+          this.initPeer();
+        })
+        .catch(() => {
+          statusEl.textContent = 'Erro ao carregar a conexão P2P local. Recarregue a página.';
+        });
+      return;
+    }
 
     try {
       this.peer = new Peer('kukukaya-' + this.roomCode, { debug: 1 });
@@ -573,6 +591,11 @@ export const TV = {
     document.getElementById('tv-round-badge').textContent = `Rodada ${this.round} • Mesa da Bruxa`;
 
     this.cards = buildRoundDeck(this.players.length, WITCH_CARDS, DESTINY_SEALS, drawTwoRealmEmojis);
+    trackEvent(TELEMETRY_EVENTS.ROUND_STARTED, {
+      round: this.round,
+      playerCount: this.players.length,
+      botCount: this.players.filter(p => p.isBot).length
+    });
 
     this.players.forEach(p => { p.submitted = false; p.question = ''; });
 
@@ -869,11 +892,19 @@ export const TV = {
     if (revealTotalEl) revealTotalEl.textContent = this.cards.length;
     document.getElementById('tv-reveal-target').textContent = target.name;
     document.getElementById('tv-reveal-question').textContent = `“${target.question}”`;
-    document.getElementById('card1-emojis').textContent = `${c.emojis[0]} ${c.emojis[1]}`;
+    const card1El = document.getElementById('card1-emojis');
+    card1El.textContent = (c.emojis || []).join(' ');
+    card1El.setAttribute('aria-label', `${c.emojis[0]} ${c.emojis[1]}`);
     document.getElementById('card1-title').textContent = c.cardName;
-    document.getElementById('card2-svg').textContent = c.bridge.icon || '✨';
+
+    const card2El = document.getElementById('card2-svg');
+    card2El.textContent = c.bridge?.icon || '🔮';
+    card2El.setAttribute('aria-label', c.bridge.title);
     document.getElementById('card2-arcana').textContent = c.bridge.title;
-    document.getElementById('card3-svg').textContent = seal.icon || '🔮';
+
+    const card3El = document.getElementById('card3-svg');
+    card3El.textContent = seal.icon || '🌙';
+    card3El.setAttribute('aria-label', seal.title);
     document.getElementById('card3-title').textContent = seal.title;
 
     const slot1 = document.getElementById('tarot-slot-1');
@@ -912,9 +943,9 @@ export const TV = {
         if (this.autoReveal && this.phase === 'reveal' && this.revealTempo === 1) {
           this.scheduleAutoRevealStep(this.revealCadence.card1BreathMs, false);
         }
-      });
+      }, { highlightTerm: c.cardName, highlightClass: 'font-ritual text-amber-300' });
     } else if (this.revealTempo === 2) {
-      part1El.textContent = s1Text;
+      part1El.innerHTML = formatStartHtmlWithCardName(s1Text, c.cardName, 'font-ritual text-amber-300');
       part3El.textContent = '';
       Typewriter.typeInto(part2El, s2Text, 28, () => {
         if (this.autoReveal && this.phase === 'reveal' && this.revealTempo === 2) {
@@ -922,7 +953,7 @@ export const TV = {
         }
       });
     } else {
-      part1El.textContent = s1Text;
+      part1El.innerHTML = formatStartHtmlWithCardName(s1Text, c.cardName, 'font-ritual text-amber-300');
       part2El.textContent = s2Text;
       Typewriter.typeInto(part3El, s3Text, 24, () => {
         if (this.autoReveal && this.phase === 'reveal' && this.revealTempo === 3) {
@@ -1002,7 +1033,7 @@ export const TV = {
           </div>
           <p class="text-xs italic text-[#f4ecd8]/85 mb-1.5">“${escapeHtml(r.question)}”</p>
           <p class="font-serif-drama text-sm text-[#f4ecd8] leading-snug">
-            “${escapeHtml(cleanStartText(r.startText))}
+            “${formatStartHtmlWithCardName(cleanStartText(r.startText), r.cardName, 'font-ritual text-amber-300')}
             <span class="inline-block px-2 py-0.5 mx-1 rounded bg-[#8f1d20] text-amber-200 font-mono-code text-xs font-bold">${escapeHtml(formatBridgeWord(r.bridge.word))}</span>
             ${escapeHtml(ensureEndPunctuation(r.endText))}”
           </p>
@@ -1044,23 +1075,60 @@ export const TV = {
       this.players[w.endAuthorIdx].score += 100;
     });
 
-    const readings = this.getReadingsPayload();
-    const top = readings[winners[0].idx];
+    trackEvent(TELEMETRY_EVENTS.ROUND_COMPLETED, {
+      round: this.round,
+      playerCount: this.players.length,
+      winnerCount: winners.length,
+      hadTie: winners.length > 1
+    });
 
-    document.getElementById('tv-winner-banner').innerHTML = `
-      <div class="text-xs font-mono-code uppercase text-amber-300 mb-1">
-        A Sorte de ${escapeHtml(top.targetName)} • ${top.votes} voto(s) ${winners.length > 1 ? '(Empate!)' : ''}
-      </div>
-      <p class="text-sm italic text-[#f4ecd8]/75 mb-2">“${escapeHtml(top.question)}”</p>
-      <p class="font-serif-drama text-lg sm:text-2xl text-[#f4ecd8]">
-        “${escapeHtml(cleanStartText(top.startText))}
-        <span class="text-amber-300 font-ritual mx-1">${escapeHtml(formatBridgeWord(top.bridge.word))}</span>
-        ${escapeHtml(ensureEndPunctuation(top.endText))}”
-      </p>
-      <div class="text-xs font-mono-code text-emerald-300 mt-3">
-        +100 pts para ${escapeHtml(top.startAuthorName)} (Início) e ${escapeHtml(top.endAuthorName)} (Destino)
-      </div>
-    `;
+    const readings = this.getReadingsPayload();
+    const resultsHeading = document.getElementById('tv-results-heading');
+    if (resultsHeading) {
+      resultsHeading.textContent = winners.length > 1
+        ? `Empate Místico! (${winners.length} Vencedoras)`
+        : 'Profecia Vencedora!';
+    }
+
+    const bannerEl = document.getElementById('tv-winner-banner');
+    if (winners.length === 1) {
+      const top = readings[winners[0].idx];
+      bannerEl.innerHTML = `
+        <div class="text-xs font-mono-code uppercase text-amber-300 mb-1">
+          A Sorte de ${escapeHtml(top.targetName)} • ${top.votes} voto(s)
+        </div>
+        <p class="text-sm italic text-[#f4ecd8]/75 mb-2">“${escapeHtml(top.question)}”</p>
+        <p class="font-serif-drama text-lg sm:text-2xl text-[#f4ecd8]">
+          “${formatStartHtmlWithCardName(cleanStartText(top.startText), top.cardName, 'font-ritual text-amber-300')}
+          <span class="text-amber-300 font-ritual mx-1">${escapeHtml(formatBridgeWord(top.bridge.word))}</span>
+          ${escapeHtml(ensureEndPunctuation(top.endText))}”
+        </p>
+        <div class="text-xs font-mono-code text-emerald-300 mt-3">
+          +100 pts para ${escapeHtml(top.startAuthorName)} (Início) e ${escapeHtml(top.endAuthorName)} (Destino)
+        </div>
+      `;
+    } else {
+      const tiedCardsHtml = winners.map(w => {
+        const r = readings[w.idx];
+        return `
+          <div class="winner-tie-card">
+            <div class="text-xs font-mono-code uppercase text-amber-300 mb-1">
+              A Sorte de ${escapeHtml(r.targetName)} • ${r.votes} voto(s)
+            </div>
+            <p class="text-xs italic text-[#f4ecd8]/75 mb-1">“${escapeHtml(r.question)}”</p>
+            <p class="font-serif-drama text-base sm:text-xl text-[#f4ecd8] leading-snug">
+              “${formatStartHtmlWithCardName(cleanStartText(r.startText), r.cardName, 'font-ritual text-amber-300')}
+              <span class="text-amber-300 font-ritual mx-1">${escapeHtml(formatBridgeWord(r.bridge.word))}</span>
+              ${escapeHtml(ensureEndPunctuation(r.endText))}”
+            </p>
+            <div class="text-xs font-mono-code text-emerald-300 mt-2">
+              +100 pts para ${escapeHtml(r.startAuthorName)} (Início) e ${escapeHtml(r.endAuthorName)} (Destino)
+            </div>
+          </div>
+        `;
+      }).join('');
+      bannerEl.innerHTML = `<div class="winner-tie-grid">${tiedCardsHtml}</div>`;
+    }
 
     const sb = document.getElementById('tv-scoreboard');
     sb.innerHTML = '';
@@ -1099,7 +1167,7 @@ export const TV = {
           </div>
           <div class="font-tarot text-xs font-bold text-[#f4ecd8] uppercase mt-1">${escapeHtml(r.cardName)}</div>
           <p class="text-[11px] text-[#f4ecd8]/75 mt-1 line-clamp-2">
-            ${escapeHtml(cleanStartText(r.startText))} <strong>${escapeHtml(formatBridgeWord(r.bridge.word))}</strong> ${escapeHtml(ensureEndPunctuation(r.endText))}
+            ${formatStartHtmlWithCardName(cleanStartText(r.startText), r.cardName, 'text-amber-300 font-bold')} <strong>${escapeHtml(formatBridgeWord(r.bridge.word))}</strong> ${escapeHtml(ensureEndPunctuation(r.endText))}
           </p>
         </div>
         <div class="flex items-center justify-between text-[10px] font-mono-code text-amber-300/80 gallery-card-footer border-t border-amber-500/20">

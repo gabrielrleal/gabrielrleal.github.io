@@ -44,16 +44,20 @@ body {
 }
 
 .xilo-card-tarot {
-  background: linear-gradient(165deg, #141a31 0%, #0b0e1b 100%);
+  background:
+    radial-gradient(circle at 50% 38%, rgba(212, 175, 55, 0.08) 0%, transparent 62%),
+    linear-gradient(165deg, #161d38 0%, #090c18 100%);
   border: 2px solid var(--gold);
   box-shadow:
     inset 0 0 0 5px #0b0e1b,
-    inset 0 0 0 6px rgba(212, 175, 55, 0.5),
+    inset 0 0 0 6px rgba(212, 175, 55, 0.52),
     0 16px 36px rgba(0, 0, 0, 0.72);
 }
 
 .xilo-card-witch {
-  background: radial-gradient(circle at 50% 35%, #9c2023 0%, #6b1215 68%, #3c080a 100%);
+  background:
+    repeating-linear-gradient(135deg, rgba(244, 236, 216, 0.03) 0px, rgba(244, 236, 216, 0.03) 1px, transparent 1px, transparent 9px),
+    radial-gradient(circle at 50% 35%, #a12226 0%, #6b1215 68%, #3c080a 100%);
   border: 2px solid var(--gold);
   box-shadow:
     inset 0 0 0 5px #3c080a,
@@ -62,7 +66,9 @@ body {
 }
 
 .xilo-card-destiny {
-  background: radial-gradient(circle at 50% 30%, #faf4e6 0%, #f1e4c6 72%, #e3d1a8 100%);
+  background:
+    repeating-linear-gradient(0deg, rgba(22, 18, 16, 0.025) 0px, rgba(22, 18, 16, 0.025) 1px, transparent 1px, transparent 7px),
+    radial-gradient(circle at 50% 30%, #fcf7eb 0%, #f1e4c6 72%, #e3d1a8 100%);
   color: var(--ink);
   border: 2px solid #2b2118;
   box-shadow:
@@ -262,40 +268,51 @@ textarea:focus-visible,
 }
 .anim-fade { animation: fadeSlideUp 0.18s ease forwards; }
 
-/* QR Code e Medalhões de Emoji das Cartas */
+/* QR Code e Medalhões com Gravura Mística Autoral */
 .card-medallion {
-  width: 82%;
+  width: 84%;
   aspect-ratio: 1 / 1;
   border-radius: 9999px;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 0 4px;
+  padding: 4px;
+}
+
+.card-medallion-omen {
+  border: 1px solid rgba(212, 175, 55, 0.52);
+  background: radial-gradient(circle, rgba(22, 29, 58, 0.92) 0%, rgba(8, 11, 22, 0.96) 78%);
+  box-shadow: inset 0 0 22px rgba(212, 175, 55, 0.18);
 }
 
 .card-medallion-witch {
   border: 1px solid rgba(212, 175, 55, 0.55);
-  background: radial-gradient(circle, rgba(244, 236, 216, 0.16) 0%, rgba(45, 7, 9, 0.86) 75%);
-  box-shadow: inset 0 0 20px rgba(212, 175, 55, 0.2);
+  background: radial-gradient(circle, rgba(132, 22, 26, 0.52) 0%, rgba(45, 7, 9, 0.92) 78%);
+  box-shadow: inset 0 0 20px rgba(212, 175, 55, 0.22);
 }
 
 .card-medallion-destiny {
   border: 1.5px solid rgba(22, 18, 16, 0.45);
-  background: radial-gradient(circle, rgba(255, 252, 245, 0.85) 0%, rgba(227, 209, 168, 0.55) 75%);
+  background: radial-gradient(circle, rgba(255, 252, 245, 0.9) 0%, rgba(227, 209, 168, 0.62) 78%);
   box-shadow: inset 0 0 18px rgba(22, 18, 16, 0.12);
 }
 
-.card-emoji-symbol {
-  font-size: clamp(2.1rem, 4.4vw, 3.6rem);
+.card-emoji-pair,
+.card-emoji-solo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
   line-height: 1;
-  text-align: center;
+  user-select: none;
 }
 
-#card1-emojis {
-  white-space: nowrap;
-  font-size: clamp(1.4rem, 3vw, 2.5rem);
+.card-emoji-pair {
+  font-size: clamp(2.1rem, 4.4vw, 3.35rem);
   letter-spacing: 0.04em;
-  line-height: 1;
+}
+
+.card-emoji-solo {
+  font-size: clamp(2.8rem, 5.8vw, 4.35rem);
 }
 
 #card1-title, #card2-arcana, #card3-title {
@@ -521,21 +538,42 @@ textarea:focus-visible,
 
 #btn-submit-step1,
 #btn-submit-step2,
-#btn-submit-step3,
-#btn-confirm-vote {
+#btn-submit-step3 {
   position: sticky;
   bottom: calc(8px + env(safe-area-inset-bottom));
   z-index: 5;
   margin-top: auto;
 }
 
+#phone-vote-list {
+  padding-bottom: calc(88px + env(safe-area-inset-bottom));
+}
+
+.vote-sticky-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 6;
+  margin-top: auto;
+  padding: 14px 0 calc(8px + env(safe-area-inset-bottom));
+  background: linear-gradient(180deg, rgba(9, 11, 20, 0) 0%, rgba(9, 11, 20, 0.94) 30%, #090b14 100%);
+}
+
+#btn-confirm-vote {
+  position: static;
+  margin-top: 0;
+}
+
 @media (max-height: 600px) {
   #btn-submit-step1,
   #btn-submit-step2,
-  #btn-submit-step3,
-  #btn-confirm-vote {
+  #btn-submit-step3 {
     position: static;
     margin-top: 10px;
+  }
+  .vote-sticky-footer {
+    position: static;
+    padding-top: 8px;
+    background: none;
   }
 }
 
@@ -909,6 +947,62 @@ textarea:focus-visible,
 .lobby-remove-btn:hover {
   background: rgba(143, 29, 32, 0.65);
   border-color: var(--gold);
+}
+
+/* Bug #2: evitar corte no Lobby TV e Landing em janelas menores (ex: 640x640) */
+@media (max-width: 1023px), (max-height: 700px) {
+  #screen-tv > #tv-view-lobby {
+    overflow-y: auto;
+    justify-content: flex-start;
+    padding-top: 12px;
+    padding-bottom: 16px;
+  }
+  #tv-view-lobby > div {
+    margin-top: auto;
+    margin-bottom: auto;
+  }
+}
+
+@media (max-height: 700px) {
+  #screen-landing {
+    justify-content: flex-start;
+    padding: 16px 20px 20px;
+  }
+  #screen-landing > div {
+    margin-top: auto;
+    margin-bottom: auto;
+  }
+  #screen-landing h1 {
+    font-size: clamp(2rem, 6vw, 3rem);
+  }
+  #screen-landing p.mb-8 {
+    margin-bottom: 16px;
+  }
+  #screen-landing p.mt-8 {
+    margin-top: 16px;
+  }
+}
+
+/* Bug #4: toast abaixo do header no mobile para não cobrir nome/sala */
+@media (max-width: 640px) {
+  #toast-container {
+    top: calc(74px + env(safe-area-inset-top));
+  }
+}
+
+/* Bug #5: grid para empates no banner vencedor */
+.winner-tie-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+  text-align: left;
+}
+
+.winner-tie-card {
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: rgba(9, 11, 20, 0.55);
+  border: 1px solid rgba(212, 175, 55, 0.35);
 }
 
 .hidden { display: none !important; }
