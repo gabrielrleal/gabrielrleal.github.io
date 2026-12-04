@@ -1,6 +1,5 @@
-import { DESTINY_SEALS } from './data.js';
+import { WITCH_CARDS, DESTINY_SEALS } from './data.js';
 import { showToast, cleanStartText, formatBridgeWord, ensureEndPunctuation } from './utils.js';
-import { drawOmenPairCanvas, drawWitchCardCanvas, drawDestinySealCanvas } from './tarot-art.js';
 import { resolveBrandConfig, getBrandFooterText } from './brand.js';
 import { trackEvent, TELEMETRY_EVENTS } from './telemetry.js';
 
@@ -199,7 +198,8 @@ export function renderStoryCardCanvas(reading, canvasEl = null, options = {}) {
   ctx.lineWidth = 2.5;
   ctx.stroke();
 
-  drawOmenPairCanvas(ctx, reading.emojis || [], x1 + cW / 2, cardY + 188, 86);
+  ctx.font = '74px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+  ctx.fillText((reading.emojis || []).join(' '), x1 + cW / 2, cardY + 210);
 
   ctx.fillStyle = '#f4ecd8';
   ctx.font = 'bold 22px "Cinzel", Georgia, serif';
@@ -223,7 +223,7 @@ export function renderStoryCardCanvas(reading, canvasEl = null, options = {}) {
   ctx.font = 'bold 28px "Cinzel", Georgia, serif';
   ctx.fillText('II', x2 + cW / 2, cardY + 52);
 
-  // Medalhão da Bruxa com Gravura Autoral
+  // Medalhão da Bruxa com Emoji
   ctx.beginPath();
   ctx.arc(x2 + cW / 2, cardY + 186, 86, 0, Math.PI * 2);
   ctx.fillStyle = '#3c080a';
@@ -232,7 +232,12 @@ export function renderStoryCardCanvas(reading, canvasEl = null, options = {}) {
   ctx.lineWidth = 2.5;
   ctx.stroke();
 
-  drawWitchCardCanvas(ctx, reading.bridge?.id, x2 + cW / 2, cardY + 186, 84);
+  const witchIcon =
+    reading.bridge?.icon ||
+    WITCH_CARDS.find(c => c.id === reading.bridge?.id)?.icon ||
+    '🔮';
+  ctx.font = '96px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+  ctx.fillText(witchIcon, x2 + cW / 2, cardY + 214);
 
   ctx.fillStyle = '#f7df94';
   ctx.font = 'italic 22px "Playfair Display", Georgia, serif';
@@ -265,7 +270,8 @@ export function renderStoryCardCanvas(reading, canvasEl = null, options = {}) {
   ctx.lineWidth = 2.5;
   ctx.stroke();
 
-  drawDestinySealCanvas(ctx, sealObj.id, x3 + cW / 2, cardY + 186, 84);
+  ctx.font = '96px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+  ctx.fillText(sealObj.icon || '🌙', x3 + cW / 2, cardY + 214);
 
   ctx.fillStyle = '#161210';
   ctx.font = 'bold 24px "Cinzel", Georgia, serif';

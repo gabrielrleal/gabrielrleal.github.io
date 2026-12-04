@@ -29,11 +29,6 @@ import {
   peerErrorMessage
 } from './utils.js';
 import { parseClientMessage, MIN_PLAYERS, MAX_PLAYERS } from './protocol.js';
-import {
-  renderOmenPairSvg,
-  renderWitchCardSvg,
-  renderDestinySealSvg
-} from './tarot-art.js';
 import { trackEvent, TELEMETRY_EVENTS } from './telemetry.js';
 
 const VALID_SEAL_IDS = DESTINY_SEALS.map(s => s.id);
@@ -897,17 +892,17 @@ export const TV = {
     document.getElementById('tv-reveal-target').textContent = target.name;
     document.getElementById('tv-reveal-question').textContent = `“${target.question}”`;
     const card1El = document.getElementById('card1-emojis');
-    card1El.innerHTML = renderOmenPairSvg(c.emojis);
+    card1El.textContent = (c.emojis || []).join(' ');
     card1El.setAttribute('aria-label', `${c.emojis[0]} ${c.emojis[1]}`);
     document.getElementById('card1-title').textContent = c.cardName;
 
     const card2El = document.getElementById('card2-svg');
-    card2El.innerHTML = renderWitchCardSvg(c.bridge.id);
+    card2El.textContent = c.bridge?.icon || '🔮';
     card2El.setAttribute('aria-label', c.bridge.title);
     document.getElementById('card2-arcana').textContent = c.bridge.title;
 
     const card3El = document.getElementById('card3-svg');
-    card3El.innerHTML = renderDestinySealSvg(seal.id);
+    card3El.textContent = seal.icon || '🌙';
     card3El.setAttribute('aria-label', seal.title);
     document.getElementById('card3-title').textContent = seal.title;
 
