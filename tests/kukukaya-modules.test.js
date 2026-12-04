@@ -298,6 +298,25 @@ test('utils.js: loadScriptOnce deduplica carregamento e permite retry após erro
   await pRetry;
 });
 
+test('utils.js: splitHighlightedCardName e formatStartHtmlWithCardName destacam nome da carta sem XSS', async () => {
+  const { splitHighlightedCardName, formatStartHtmlWithCardName } = await import('../games/kukukaya/js/utils.js');
+
+  const segs = splitHighlightedCardName('A raposa elétrica revela algo forte', 'A Raposa Elétrica');
+  assert.deepEqual(segs, [
+    { text: 'A raposa elétrica', isCardName: true },
+    { text: ' revela algo forte', isCardName: false }
+  ]);
+
+  const noMatch = splitHighlightedCardName('Texto comum', 'Outra Carta');
+  assert.deepEqual(noMatch, [{ text: 'Texto comum', isCardName: false }]);
+
+  const html = formatStartHtmlWithCardName('<script>A Raposa Elétrica</script> ataca', 'A Raposa Elétrica');
+  assert.equal(
+    html,
+    '&lt;script&gt;<span class="font-ritual text-amber-300">A Raposa Elétrica</span>&lt;/script&gt; ataca'
+  );
+});
+
 test('story-card.js (#30): renderização 9:16 com banner vencedor, destaque dourado, créditos e Web Share fallback', async () => {
   const {
     drawHighlightedProphecyCanvas,
@@ -373,6 +392,14 @@ test('story-card.js (#30): renderização 9:16 com banner vencedor, destaque dou
   assert.ok(drawnCalls.some(c => c.text.includes('gabrielrleal.github.io') && c.y <= 1680));
   const creditCalls = drawnCalls.filter(c => c.text.includes('Carta:') || c.text.includes('Destino:'));
   assert.ok(creditCalls.length >= 1);
+
+  drawnCalls.length = 0;
+  renderStoryCardCanvas(
+    { ...sampleReading, startText: 'A Raposa Elétrica revela um segredo' },
+    fakeCanvas
+  );
+  assert.ok(drawnCalls.some(c => c.text === 'Raposa' && c.color === '#d4af37'));
+  assert.ok(drawnCalls.some(c => c.text === 'Elétrica' && c.color === '#d4af37'));
 
   drawnCalls.length = 0;
   renderStoryCardCanvas(sampleReading, fakeCanvas, { brand: { shortUrl: 'arcana.gg' } });

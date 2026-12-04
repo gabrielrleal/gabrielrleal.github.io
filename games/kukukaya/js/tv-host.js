@@ -23,6 +23,7 @@ import {
   cleanEndText,
   formatBridgeWord,
   formatBotStart,
+  formatStartHtmlWithCardName,
   buildRoundDeck,
   assignScoreboardTitles,
   ensureEndPunctuation,
@@ -942,9 +943,9 @@ export const TV = {
         if (this.autoReveal && this.phase === 'reveal' && this.revealTempo === 1) {
           this.scheduleAutoRevealStep(this.revealCadence.card1BreathMs, false);
         }
-      });
+      }, { highlightTerm: c.cardName, highlightClass: 'font-ritual text-amber-300' });
     } else if (this.revealTempo === 2) {
-      part1El.textContent = s1Text;
+      part1El.innerHTML = formatStartHtmlWithCardName(s1Text, c.cardName, 'font-ritual text-amber-300');
       part3El.textContent = '';
       Typewriter.typeInto(part2El, s2Text, 28, () => {
         if (this.autoReveal && this.phase === 'reveal' && this.revealTempo === 2) {
@@ -952,7 +953,7 @@ export const TV = {
         }
       });
     } else {
-      part1El.textContent = s1Text;
+      part1El.innerHTML = formatStartHtmlWithCardName(s1Text, c.cardName, 'font-ritual text-amber-300');
       part2El.textContent = s2Text;
       Typewriter.typeInto(part3El, s3Text, 24, () => {
         if (this.autoReveal && this.phase === 'reveal' && this.revealTempo === 3) {
@@ -1032,7 +1033,7 @@ export const TV = {
           </div>
           <p class="text-xs italic text-[#f4ecd8]/85 mb-1.5">“${escapeHtml(r.question)}”</p>
           <p class="font-serif-drama text-sm text-[#f4ecd8] leading-snug">
-            “${escapeHtml(cleanStartText(r.startText))}
+            “${formatStartHtmlWithCardName(cleanStartText(r.startText), r.cardName, 'font-ritual text-amber-300')}
             <span class="inline-block px-2 py-0.5 mx-1 rounded bg-[#8f1d20] text-amber-200 font-mono-code text-xs font-bold">${escapeHtml(formatBridgeWord(r.bridge.word))}</span>
             ${escapeHtml(ensureEndPunctuation(r.endText))}”
           </p>
@@ -1098,7 +1099,7 @@ export const TV = {
         </div>
         <p class="text-sm italic text-[#f4ecd8]/75 mb-2">“${escapeHtml(top.question)}”</p>
         <p class="font-serif-drama text-lg sm:text-2xl text-[#f4ecd8]">
-          “${escapeHtml(cleanStartText(top.startText))}
+          “${formatStartHtmlWithCardName(cleanStartText(top.startText), top.cardName, 'font-ritual text-amber-300')}
           <span class="text-amber-300 font-ritual mx-1">${escapeHtml(formatBridgeWord(top.bridge.word))}</span>
           ${escapeHtml(ensureEndPunctuation(top.endText))}”
         </p>
@@ -1116,7 +1117,7 @@ export const TV = {
             </div>
             <p class="text-xs italic text-[#f4ecd8]/75 mb-1">“${escapeHtml(r.question)}”</p>
             <p class="font-serif-drama text-base sm:text-xl text-[#f4ecd8] leading-snug">
-              “${escapeHtml(cleanStartText(r.startText))}
+              “${formatStartHtmlWithCardName(cleanStartText(r.startText), r.cardName, 'font-ritual text-amber-300')}
               <span class="text-amber-300 font-ritual mx-1">${escapeHtml(formatBridgeWord(r.bridge.word))}</span>
               ${escapeHtml(ensureEndPunctuation(r.endText))}”
             </p>
@@ -1166,7 +1167,7 @@ export const TV = {
           </div>
           <div class="font-tarot text-xs font-bold text-[#f4ecd8] uppercase mt-1">${escapeHtml(r.cardName)}</div>
           <p class="text-[11px] text-[#f4ecd8]/75 mt-1 line-clamp-2">
-            ${escapeHtml(cleanStartText(r.startText))} <strong>${escapeHtml(formatBridgeWord(r.bridge.word))}</strong> ${escapeHtml(ensureEndPunctuation(r.endText))}
+            ${formatStartHtmlWithCardName(cleanStartText(r.startText), r.cardName, 'text-amber-300 font-bold')} <strong>${escapeHtml(formatBridgeWord(r.bridge.word))}</strong> ${escapeHtml(ensureEndPunctuation(r.endText))}
           </p>
         </div>
         <div class="flex items-center justify-between text-[10px] font-mono-code text-amber-300/80 gallery-card-footer border-t border-amber-500/20">

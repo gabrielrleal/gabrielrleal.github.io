@@ -337,6 +337,57 @@ export function ensureEndPunctuation(text) {
   return `${trimmed}.`;
 }
 
+/**
+ * Divide um texto em trechos destacando todas as ocorrências do nome da carta
+ * (sem diferenciar maiúsculas/minúsculas), preservando a grafia original.
+ */
+export function splitHighlightedCardName(text, cardName) {
+  const rawText = String(text || '');
+  const needle = String(cardName || '').trim();
+  if (!rawText || needle.length < 2) {
+    return [{ text: rawText, isCardName: false }];
+  }
+
+  const escaped = needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const re = new RegExp(escaped, 'gi');
+  const segments = [];
+  let lastIndex = 0;
+  let match;
+
+  while ((match = re.exec(rawText)) !== null) {
+    if (match.index > lastIndex) {
+      segments.push({ text: rawText.slice(lastIndex, match.index), isCardName: false });
+    }
+    segments.push({ text: match[0], isCardName: true });
+    lastIndex = re.lastIndex;
+  }
+
+  if (lastIndex < rawText.length) {
+    segments.push({ text: rawText.slice(lastIndex), isCardName: false });
+  }
+
+  return segments.length ? segments : [{ text: rawText, isCardName: false }];
+}
+
+function buildHighlightedHtmlFromSegments(segments, highlightClass = 'font-ritual text-amber-300') {
+  const safeClass = escapeHtml(highlightClass);
+  return segments
+    .map(seg =>
+      seg.isCardName
+        ? `<span class="${safeClass}">${escapeHtml(seg.text)}</span>`
+        : escapeHtml(seg.text)
+    )
+    .join('');
+}
+
+/**
+ * Formata um texto escapado para HTML destacando o nome da carta com o mesmo
+ * destaque dourado usado na Carta da Bruxa.
+ */
+export function formatStartHtmlWithCardName(text, cardName, highlightClass = 'font-ritual text-amber-300') {
+  return buildHighlightedHtmlFromSegments(splitHighlightedCardName(text, cardName), highlightClass);
+}
+
 /* =========================================================================
    4. MOTOR DE DIGITAÇÃO LETRA POR LETRA (INTERPRETAÇÃO DA BRUXA)
 ========================================================================= */
@@ -344,24 +395,50 @@ export const Typewriter = {
   timer: null,
   activeEl: null,
   activeText: '',
+  activeFlushFn: null,
 
   stopAndFlush() {
     if (this.timer) {
       clearInterval(this.timer);
       this.timer = null;
-      if (this.activeEl) {
+      if (typeof this.activeFlushFn === 'function') {
+        this.activeFlushFn();
+      } else if (this.activeEl) {
         this.activeEl.textContent = this.activeText;
       }
     }
     this.activeEl = null;
     this.activeText = '';
+    this.activeFlushFn = null;
     document.getElementById('interp-cursor')?.classList.add('hidden');
   },
 
-  typeInto(el, text, speedMs = 28, onDone = null) {
+  typeInto(el, text, speedMs = 28, onDone = null, options = {}) {
     this.stopAndFlush();
+    const fullText = String(text || '');
+    const segments = splitHighlightedCardName(fullText, options?.highlightTerm);
+    const hasHighlight = segments.some(seg => seg.isCardName);
+    const highlightClass = options?.highlightClass || 'font-ritual text-amber-300';
+
+    const renderPrefix = count => {
+      if (!hasHighlight) {
+        el.textContent = fullText.slice(0, count);
+        return;
+      }
+      let remaining = count;
+      const sliced = [];
+      for (const seg of segments) {
+        if (remaining <= 0) break;
+        const take = seg.text.slice(0, remaining);
+        if (take) sliced.push({ text: take, isCardName: seg.isCardName });
+        remaining -= take.length;
+      }
+      el.innerHTML = buildHighlightedHtmlFromSegments(sliced, highlightClass);
+    };
+
     this.activeEl = el;
-    this.activeText = text;
+    this.activeText = fullText;
+    this.activeFlushFn = () => renderPrefix(fullText.length);
     el.textContent = '';
 
     const cursor = document.getElementById('interp-cursor');
@@ -369,19 +446,20 @@ export const Typewriter = {
 
     let i = 0;
     this.timer = setInterval(() => {
-      if (i >= text.length) {
+      if (i >= fullText.length) {
         clearInterval(this.timer);
         this.timer = null;
         this.activeEl = null;
         this.activeText = '';
+        this.activeFlushFn = null;
         cursor?.classList.add('hidden');
         if (onDone) onDone();
         return;
       }
-      const ch = text[i];
-      el.textContent += ch;
-      if (ch !== ' ' && i % 2 === 0) SoundFX.playTypeTick();
+      const ch = fullText[i];
       i++;
+      renderPrefix(i);
+      if (ch !== ' ' && (i - 1) % 2 === 0) SoundFX.playTypeTick();
     }, speedMs);
   }
 };

@@ -73,6 +73,7 @@ function createFakeElement(tag = 'div', id = '') {
     set innerHTML(val) {
       this._innerHTML = String(val || '');
       if (this._innerHTML === '') children.length = 0;
+      this.textContent = this._innerHTML.replace(/<[^>]+>/g, '');
     },
     appendChild(child) {
       children.push(child);
@@ -608,7 +609,7 @@ test('Polimento mobile e placar (#28): badge, bots oculto em 4/4, formatBotStart
     assert.match(html, /Baixe seu Story pelo celular/);
 
     TV.cards = [
-      { idx: 0, targetIdx: 0, creatorIdx: 0, emojis: ['🐕', '🔥'], cardName: 'A Sentença', question: 'Q1?', startAuthorIdx: 0, startText: 'Tudo muda hoje', bridge: { id: 'oposicao', title: 'A Oposição', word: 'MAS', icon: '⚔️' }, endAuthorIdx: 1, endText: 'ninguém vai acreditar.', sealId: 'lua', votes: 3 }
+      { idx: 0, targetIdx: 0, creatorIdx: 0, emojis: ['🐕', '🔥'], cardName: 'A Sentença', question: 'Q1?', startAuthorIdx: 0, startText: 'A Sentença revela que tudo muda hoje', bridge: { id: 'oposicao', title: 'A Oposição', word: 'MAS', icon: '⚔️' }, endAuthorIdx: 1, endText: 'ninguém vai acreditar.', sealId: 'lua', votes: 3 }
     ];
     TV.phase = 'reveal';
     TV.autoReveal = false;
@@ -628,8 +629,12 @@ test('Polimento mobile e placar (#28): badge, bots oculto em 4/4, formatBotStart
     assert.equal(env.getOrCreate('tarot-slot-1').classList.contains('just-flipped'), true);
     assert.equal(env.getOrCreate('tarot-slot-2').classList.contains('just-flipped'), false);
 
+    Typewriter.stopAndFlush();
+    assert.match(env.getOrCreate('interp-part1').innerHTML, /<span class="font-ritual text-amber-300">A Sentença<\/span>/);
+
     TV.revealTempo = 2;
     TV.renderRevealState();
+    assert.match(env.getOrCreate('interp-part1').innerHTML, /<span class="font-ritual text-amber-300">A Sentença<\/span>/);
     assert.equal(env.getOrCreate('tarot-slot-1').classList.contains('is-flipped'), true);
     assert.equal(env.getOrCreate('tarot-slot-1').classList.contains('just-flipped'), false);
     assert.equal(env.getOrCreate('tarot-slot-2').classList.contains('is-flipped'), true);

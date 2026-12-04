@@ -1,5 +1,11 @@
 import { WITCH_CARDS, DESTINY_SEALS } from './data.js';
-import { showToast, cleanStartText, formatBridgeWord, ensureEndPunctuation } from './utils.js';
+import {
+  showToast,
+  cleanStartText,
+  formatBridgeWord,
+  ensureEndPunctuation,
+  splitHighlightedCardName
+} from './utils.js';
 import { resolveBrandConfig, getBrandFooterText } from './brand.js';
 import { trackEvent, TELEMETRY_EVENTS } from './telemetry.js';
 
@@ -45,9 +51,12 @@ export function drawHighlightedProphecyCanvas(ctx, segments, centerX, startY, ma
   let current = [];
   let currentWidth = 0;
 
+  const needsSpaceBefore = (prev, next) =>
+    Boolean(prev) && prev.word !== '“' && !/^[,.;:!?…)]/.test(next.word);
+
   for (const token of tokens) {
     const tokenW = measureToken(token);
-    const spaceW = current.length ? measureSpace(token.font) : 0;
+    const spaceW = needsSpaceBefore(current[current.length - 1], token) ? measureSpace(token.font) : 0;
     if (current.length && currentWidth + spaceW + tokenW > maxWidth && lines.length < maxLines - 1) {
       lines.push({ tokens: current, width: currentWidth });
       current = [token];
@@ -65,7 +74,7 @@ export function drawHighlightedProphecyCanvas(ctx, segments, centerX, startY, ma
     let cursorX = centerX - line.width / 2;
     const y = startY + rowIdx * lineHeight;
     line.tokens.forEach((token, idx) => {
-      if (idx > 0) cursorX += measureSpace(token.font);
+      if (needsSpaceBefore(line.tokens[idx - 1], token)) cursorX += measureSpace(token.font);
       ctx.font = token.font;
       ctx.fillStyle = token.color;
       ctx.fillText(token.word, cursorX, y);
@@ -294,12 +303,23 @@ export function renderStoryCardCanvas(reading, canvasEl = null, options = {}) {
   ctx.fillText('✦  INTERPRETAÇÃO DA BRUXA  ✦', W / 2, boxY + 58);
 
   const bridgeUpper = formatBridgeWord(reading.bridge.word).toUpperCase();
+  const baseFont = '42px "Playfair Display", Georgia, serif';
+  const goldFont = 'bold 42px "Cinzel", Georgia, serif';
+  const startSegments = splitHighlightedCardName(cleanStartText(reading.startText), reading.cardName)
+    .filter(seg => seg.text.trim().length > 0)
+    .map(seg => ({
+      text: seg.text,
+      color: seg.isCardName ? '#d4af37' : '#f4ecd8',
+      font: seg.isCardName ? goldFont : baseFont
+    }));
+
   drawHighlightedProphecyCanvas(
     ctx,
     [
-      { text: `“${cleanStartText(reading.startText)}`, color: '#f4ecd8', font: '42px "Playfair Display", Georgia, serif' },
-      { text: bridgeUpper, color: '#d4af37', font: 'bold 42px "Cinzel", Georgia, serif' },
-      { text: `${ensureEndPunctuation(reading.endText)}”`, color: '#f4ecd8', font: '42px "Playfair Display", Georgia, serif' }
+      { text: '“', color: '#f4ecd8', font: baseFont },
+      ...startSegments,
+      { text: bridgeUpper, color: '#d4af37', font: goldFont },
+      { text: `${ensureEndPunctuation(reading.endText)}”`, color: '#f4ecd8', font: baseFont }
     ],
     W / 2,
     boxY + 132,
