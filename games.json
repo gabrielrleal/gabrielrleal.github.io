@@ -6,5 +6,13 @@
     "icon": "🔮",
     "path": "./games/kukukaya/index.html",
     "enabled": true
+  },
+  {
+    "id": "rinha-de-milhoes",
+    "title": "Rinha de Milhões",
+    "description": "Torneio 1v1 no octógono: monte seu galo com emojis e lance a sorte no esporão.",
+    "icon": "🐓",
+    "path": "./games/rinha-de-milhoes/index.html",
+    "enabled": true
   }
 ]

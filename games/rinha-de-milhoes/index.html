@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Rinha de Milhões</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23090b14'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-size='38'%3E%F0%9F%90%93%3C/text%3E%3C/svg%3E">
+
+  <link rel="stylesheet" href="./rinha-de-milhoes.css">
+  <script src="./vendor/peerjs.min.js" defer></script>
+  <script src="./game-state.js" defer></script>
+  <script type="module" src="./js/main.js"></script>
+</head>
+<body>
+
+  <!-- Sol em Xilogravura ao Fundo (sem animação pesada) -->
+  <div class="sun-backdrop" aria-hidden="true">
+    <svg class="sun-svg" viewBox="0 0 200 200" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <circle cx="100" cy="100" r="68" fill="#d4af37" fill-opacity="0.08" stroke="#d4af37" stroke-width="0.9" stroke-dasharray="3 3"/>
+      <circle cx="100" cy="100" r="48" fill="#d4af37" fill-opacity="0.12" stroke="#f4ecd8" stroke-width="0.6"/>
+      <path d="M100 6 L100 32 M100 168 L100 194 M6 100 L32 100 M168 100 L194 100 M33 33 L52 52 M148 148 L167 167 M167 33 L148 52 M52 148 L33 167 M64 14 L74 38 M126 162 L136 186 M14 64 L38 74 M162 126 L186 136 M136 14 L126 38 M74 162 L64 186 M186 64 L162 74 M38 126 L14 136" stroke="#d4af37" stroke-width="1.2" stroke-linecap="round"/>
+    </svg>
+  </div>
+
+  <!-- Notificações -->
+  <div id="toast-container" role="status" aria-live="polite" aria-atomic="true"></div>
+
+  <!-- Modal: Configurar Link Público (para Google Sites / file://) -->
+  <div id="modal-url-config" class="hidden modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-url-title">
+    <div class="xilo-frame modal-dialog">
+      <h3 id="modal-url-title" class="font-ritual" style="margin: 0 0 6px; color: var(--gold-bright);">Link Público do Site</h3>
+      <p class="tv-muted" style="font-size: 0.85rem; margin-bottom: 12px;">
+        Como o jogo está rodando localmente ou em embed externo, informe o link público para o QR Code apontar corretamente.
+      </p>
+      <label for="input-custom-url" class="field-label">URL do Site</label>
+      <input id="input-custom-url" type="url" class="text-input" placeholder="https://seu-site.github.io/games/rinha-de-milhoes/index.html" style="margin-top: 4px;">
+      <div class="modal-actions" style="justify-content: flex-end;">
+        <button id="btn-cancel-url" type="button" class="btn-ghost">Cancelar</button>
+        <button id="btn-save-url" type="button" class="btn-gold">Salvar QR</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Confirmação ao Sair -->
+  <div id="modal-exit-confirm" class="hidden modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-exit-title">
+    <div class="xilo-frame modal-dialog" style="text-align: center;">
+      <h3 id="modal-exit-title" class="font-ritual" style="margin: 0 0 8px; color: var(--gold-bright);">Encerrar o Torneio?</h3>
+      <p class="tv-muted">
+        Os celulares conectados serão desconectados e o chaveamento atual será perdido.
+      </p>
+      <div class="modal-actions">
+        <button id="btn-cancel-exit" type="button" class="btn-gold">Continuar na Rinha</button>
+        <button id="btn-confirm-exit" type="button" class="btn-crimson">Sair para a Central</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       TELA 0: LANDING
+  ========================================================== -->
+  <main id="screen-landing" class="landing-shell">
+    <div class="landing-inner">
+      <div class="landing-top-row">
+        <button id="btn-landing-back" type="button" class="hidden btn-ghost" title="Voltar à central">
+          <span aria-hidden="true">←</span> Central
+        </button>
+      </div>
+
+      <div class="landing-pill font-mono-code">
+        <span>☀️</span> Torneio 1v1 • 2 a 8 Galos
+      </div>
+
+      <h1 class="font-ritual landing-title">Rinha de Milhões</h1>
+      <p class="font-serif-drama landing-subtitle">A sorte lançada no brilho do esporão</p>
+
+      <div class="landing-grid">
+        <button id="btn-choose-tv" type="button" class="xilo-card-tarot landing-card">
+          <div class="landing-card-icon">📺</div>
+          <h2 class="font-serif-drama">Abrir Arena na TV</h2>
+          <p>Crie a sala, mostre o QR Code, monte o chaveamento e narre os combates no octógono.</p>
+          <div class="landing-card-tag font-mono-code">Modo Host (TV / PC) →</div>
+        </button>
+
+        <button id="btn-choose-phone" type="button" class="xilo-card-crimson landing-card landing-card-crimson">
+          <div class="landing-card-icon">📱</div>
+          <h2 class="font-serif-drama">Montar Galo no Celular</h2>
+          <p>Entre com o código da sala, pinte seu galo e cole emojis onde quiser.</p>
+          <div class="landing-card-tag font-mono-code">Modo Jogador →</div>
+        </button>
+      </div>
+
+      <p class="landing-foot">
+        100% P2P sem servidor central. Quer testar sozinho agora? Abra a <strong>Arena na TV</strong> e clique em <em>Completar com Bots</em>.
+      </p>
+    </div>
+  </main>
+
+  <!-- =========================================================
+       TELA 1: TV (HOST)
+  ========================================================== -->
+  <section id="screen-tv" class="hidden tv-shell">
+    <header class="tv-topbar">
+      <div class="tv-topbar-left">
+        <button id="btn-back-central" type="button" class="btn-ghost">
+          <span aria-hidden="true">←</span> Central
+        </button>
+        <span class="font-ritual tv-brand">🐓 Rinha de Milhões</span>
+      </div>
+      <div class="tv-topbar-right">
+        <span class="tv-badge font-mono-code">SALA: <strong id="tv-room-code">----</strong></span>
+        <span class="tv-badge">👥 <span id="tv-player-count">0</span>/8</span>
+      </div>
+    </header>
+
+    <div class="tv-main">
+      <!-- FASE: LOBBY -->
+      <div id="tv-lobby" class="tv-lobby-grid">
+        <div class="xilo-card-tarot tv-qr-panel">
+          <div class="field-label">Código da Arena</div>
+          <div id="tv-room-code-big" class="tv-room-code font-mono-code">----</div>
+          <div id="tv-qrcode" class="qr-box" aria-label="QR Code para entrar pelo celular"></div>
+          <p class="tv-muted" style="font-size: 0.82rem;">Aponte a câmera do celular ou acesse o jogo e digite o código.</p>
+          <button id="btn-config-url" type="button" class="hidden btn-ghost" style="font-size: 0.8rem;">Configurar Link do Site</button>
+        </div>
+
+        <div class="xilo-frame tv-players-panel">
+          <div>
+            <h2 class="font-ritual tv-section-title">Roda de Abertura</h2>
+            <p class="tv-muted">Conecte de 2 a 8 jogadores pelo celular (ou complete a chave com Bots zoeiros).</p>
+            <div id="tv-lobby-players" class="tv-player-chips"></div>
+          </div>
+
+          <div class="tv-actions-row" style="align-items: center; justify-content: space-between;">
+            <span id="tv-lobby-hint" class="tv-muted" style="font-size: 0.88rem;">Conecte pelo menos 2 galos ou complete com Bots.</span>
+            <div style="display: flex; gap: 12px; flex-wrap: wrap;">
+              <button id="btn-fill-bots" type="button" class="btn-ghost">🤖 Completar com Bots</button>
+              <button id="btn-open-workshop" type="button" class="btn-gold" disabled>☀️ Abrir Oficina dos Galos</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- FASE: OFICINA -->
+      <div id="tv-workshop" class="hidden xilo-frame" style="padding: 24px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;">
+          <div>
+            <h2 class="font-ritual tv-section-title">Oficina dos Galos</h2>
+            <p class="tv-muted">No celular, pinte seu 🐓, cole emojis e toque em <strong>PRONTO PRA RINHA!</strong> Quando todos estiverem prontos, monte o chaveamento.</p>
+          </div>
+          <button id="btn-start-tournament" type="button" class="btn-gold">⚔️ Montar Chaveamento</button>
+        </div>
+        <div id="tv-workshop-list" class="tv-workshop-grid"></div>
+      </div>
+
+      <!-- FASE: CHAVEAMENTO -->
+      <div id="tv-bracket" class="hidden">
+        <div class="tv-bracket-header">
+          <h2 class="font-ritual tv-section-title">☀️ Rinha de Milhões — Torneio</h2>
+          <p id="tv-bracket-subtitle" class="tv-muted">Próxima luta destacada em ouro</p>
+        </div>
+        <div id="tv-bracket-rounds" class="tv-bracket-rounds"></div>
+        <div style="text-align: center;">
+          <button id="btn-start-match" type="button" class="btn-gold" style="font-size: 1.15rem; padding: 14px 32px;">▶ Iniciar Luta</button>
+        </div>
+      </div>
+
+      <!-- FASE: LUTA NO OCTÓGONO -->
+      <div id="tv-fight" class="hidden">
+        <div class="fight-hud">
+          <div class="xilo-frame fighter-hud-card">
+            <div class="fighter-hud-name font-serif-drama">
+              <span id="hud-left-name">Galo A</span>
+              <span id="hud-left-hp" class="font-mono-code">100</span>
+            </div>
+            <div class="hp-track"><div id="hud-left-bar" class="hp-fill hp-fill-left"></div></div>
+          </div>
+
+          <div id="hud-timer" class="xilo-frame fight-timer-box font-mono-code">0:35</div>
+
+          <div class="xilo-frame fighter-hud-card">
+            <div class="fighter-hud-name font-serif-drama">
+              <span id="hud-right-hp" class="font-mono-code">100</span>
+              <span id="hud-right-name">Galo B</span>
+            </div>
+            <div class="hp-track"><div id="hud-right-bar" class="hp-fill hp-fill-right"></div></div>
+          </div>
+        </div>
+
+        <div id="hud-narrator" class="xilo-card-bone narrator-ribbon font-serif-drama">
+          Os galos entraram no octógono!
+        </div>
+
+        <div class="arena-canvas-wrap">
+          <canvas id="arena-canvas" width="1280" height="720"></canvas>
+          <div id="fight-ko-banner" class="hidden fight-ko-overlay" aria-live="assertive">
+            <div class="xilo-card-crimson fight-ko-card">
+              <h3 id="fight-ko-title" class="font-ritual fight-ko-title">🏆 NOCAUTE!</h3>
+              <p id="fight-ko-winner" class="font-serif-drama fight-ko-winner">Faísca venceu a luta!</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- FASE: CAMPEÃO -->
+      <div id="tv-champion" class="hidden">
+        <div class="xilo-card-bone champion-card">
+          <div style="font-size: 2.5rem;">🏆</div>
+          <div class="field-label" style="color: #6b1215;">Grande Campeão da Rinha</div>
+          <canvas id="champion-canvas" class="champion-canvas" width="220" height="220"></canvas>
+          <h2 id="champion-name" class="font-ritual" style="margin: 0; font-size: 2rem; color: #161210;">Faísca</h2>
+          <p id="champion-sub" style="margin: 0; color: #4a3a2c; font-weight: 600;">Levou a glória no brilho do esporão!</p>
+          <div class="modal-actions" style="width: 100%;">
+            <button id="btn-rematch-workshop" type="button" class="btn-crimson">🛠️ Remontar Galos</button>
+            <button id="btn-back-lobby" type="button" class="btn-gold">🔁 Novo Torneio</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- =========================================================
+       TELA 2: CELULAR (CONTROLLER)
+  ========================================================== -->
+  <section id="screen-phone" class="hidden phone-shell">
+    <header class="phone-topbar">
+      <button id="btn-phone-back" type="button" class="btn-ghost" style="min-height: 44px; padding: 8px 12px;">
+        <span aria-hidden="true">←</span> Sair
+      </button>
+      <span class="font-ritual" style="color: var(--gold-bright); font-weight: 700;">🐓 Rinha</span>
+      <span id="phone-room-pill" class="tv-badge font-mono-code" style="font-size: 0.78rem; padding: 5px 9px;">----</span>
+    </header>
+
+    <!-- CELULAR: ENTRAR NA SALA -->
+    <div id="phone-join" class="phone-panel xilo-frame" style="padding: 18px; justify-content: center;">
+      <h2 class="font-ritual" style="margin: 0 0 6px; color: var(--gold-bright);">Entrar na Arena</h2>
+      <p class="tv-muted" style="font-size: 0.88rem;">Digite o código de 4 letras exibido na TV.</p>
+
+      <div class="field-group">
+        <label for="input-room-code" class="field-label">Código da Sala</label>
+        <input id="input-room-code" type="text" maxlength="4" autocomplete="off" autocapitalize="characters" class="text-input font-mono-code" placeholder="ABCD" style="text-transform: uppercase; letter-spacing: 0.2em; text-align: center;">
+      </div>
+
+      <div class="field-group">
+        <label for="input-player-name" class="field-label">Nome do Seu Galo</label>
+        <div class="name-row">
+          <input id="input-player-name" type="text" maxlength="18" autocomplete="off" class="text-input" placeholder="Ex: Faísca">
+          <button id="btn-join-random-name" type="button" class="btn-ghost btn-icon-sq" aria-label="Sortear nome">🎲</button>
+        </div>
+      </div>
+
+      <div class="sticky-cta-bar">
+        <button id="btn-join-room" type="button" class="btn-gold">Entrar na Rinha →</button>
+      </div>
+    </div>
+
+    <!-- CELULAR: OFICINA DO GALO -->
+    <div id="phone-workshop" class="hidden phone-panel">
+      <div class="name-row">
+        <input id="input-rooster-name" type="text" maxlength="18" aria-label="Nome do galo" class="text-input" placeholder="Nome do seu galo">
+        <button id="btn-random-rooster" type="button" class="btn-ghost btn-icon-sq" title="Sortear galo" aria-label="Sortear galo">🎲</button>
+      </div>
+
+      <div class="xilo-frame sticker-stage-wrap">
+        <div id="phone-sticker-stage" class="sticker-stage" aria-label="Área para colar e arrastar emojis no seu galo">
+          <canvas id="phone-rooster-base" width="240" height="210"></canvas>
+        </div>
+
+        <div class="sticker-tools" aria-label="Controles do emoji selecionado">
+          <button id="btn-st-smaller" type="button" class="tool-mini-btn" aria-label="Diminuir emoji">➖</button>
+          <button id="btn-st-bigger" type="button" class="tool-mini-btn" aria-label="Aumentar emoji">➕</button>
+          <button id="btn-st-rot-l" type="button" class="tool-mini-btn" aria-label="Girar à esquerda">↺</button>
+          <button id="btn-st-rot-r" type="button" class="tool-mini-btn" aria-label="Girar à direita">↻</button>
+          <button id="btn-st-delete" type="button" class="tool-mini-btn" aria-label="Remover emoji">🗑️</button>
+        </div>
+      </div>
+
+      <div id="phone-color-row" class="color-row" role="group" aria-label="Cor do galo"></div>
+
+      <div class="xilo-frame emoji-tray">
+        <div class="tray-tabs">
+          <button id="tab-powers" type="button" class="tray-tab is-active">⚔️ Poderes <span id="count-powers">0/2</span></button>
+          <button id="tab-fun" type="button" class="tray-tab">😂 Zoeira <span id="count-fun">0/3</span></button>
+        </div>
+        <div id="phone-emoji-grid" class="emoji-grid"></div>
+      </div>
+
+      <div class="sticky-cta-bar">
+        <button id="btn-rooster-ready" type="button" class="btn-crimson">PRONTO PRA RINHA! 🐓</button>
+      </div>
+    </div>
+
+    <!-- CELULAR: ESPECTADOR (v1) -->
+    <div id="phone-spectator" class="hidden phone-panel xilo-frame" style="padding: 18px; text-align: center; justify-content: space-between;">
+      <div>
+        <div id="phone-spec-badge" class="landing-pill font-mono-code" style="margin-bottom: 10px;">Aguardando TV</div>
+        <h2 id="phone-spec-title" class="font-ritual" style="margin: 0 0 8px; color: var(--gold-bright);">Olho na TV!</h2>
+        <p id="phone-spec-desc" class="tv-muted" style="font-size: 0.92rem;">Seu galo está pronto pro sorteio.</p>
+      </div>
+
+      <div class="xilo-card-tarot" style="padding: 14px; display: flex; align-items: center; gap: 12px; text-align: left;">
+        <canvas id="phone-spec-canvas" width="92" height="92" style="width: 72px; height: 72px; flex-shrink: 0;"></canvas>
+        <div>
+          <div id="phone-spec-rooster-name" class="font-serif-drama" style="font-weight: 700; font-size: 1.1rem; color: var(--gold-bright);">Galo</div>
+          <div id="phone-spec-stickers" style="font-size: 1.2rem; margin-top: 4px;">🐓</div>
+        </div>
+      </div>
+
+      <!-- Espaço reservado para torcida interativa na v2 -->
+      <div id="phone-cheer-slot" class="hidden"></div>
+
+      <button id="btn-edit-again" type="button" class="btn-ghost" style="width: 100%;">✏️ Editar Meu Galo</button>
+    </div>
+  </section>
+
+</body>
+</html>

@@ -1,0 +1,600 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const { performance: nodePerf } = require('node:perf_hooks');
+
+const RinhaState = require('../games/rinha-de-milhoes/game-state.js');
+
+const ROOT = path.resolve(__dirname, '..');
+
+function createCountingContext(counters) {
+  const inc = name => {
+    counters[name] = (counters[name] || 0) + 1;
+    counters.total += 1;
+  };
+  return {
+    globalAlpha: 1,
+    globalCompositeOperation: 'source-over',
+    fillStyle: '#000',
+    strokeStyle: '#000',
+    lineWidth: 1,
+    font: '16px sans-serif',
+    textAlign: 'left',
+    textBaseline: 'alphabetic',
+    save() {},
+    restore() {},
+    translate() {},
+    rotate() {},
+    scale() {},
+    setLineDash() {},
+    beginPath() {},
+    closePath() {},
+    moveTo() {},
+    lineTo() { inc('lineTo'); },
+    arc() { inc('arc'); },
+    fill() { inc('fill'); },
+    stroke() { inc('stroke'); },
+    fillRect() { inc('fillRect'); },
+    strokeRect() { inc('strokeRect'); },
+    fillText() { inc('fillText'); },
+    strokeText() { inc('strokeText'); },
+    clearRect() { inc('clearRect'); },
+    drawImage() { inc('drawImage'); },
+    createRadialGradient() {
+      inc('createRadialGradient');
+      return { addColorStop() {} };
+    }
+  };
+}
+
+function createFakeClassList(initial = '') {
+  const set = new Set(String(initial).split(/\s+/).filter(Boolean));
+  return {
+    add(...tokens) {
+      for (const t of tokens) if (t) set.add(t);
+    },
+    remove(...tokens) {
+      for (const t of tokens) set.delete(t);
+    },
+    toggle(token, force) {
+      if (force === undefined) {
+        if (set.has(token)) {
+          set.delete(token);
+          return false;
+        }
+        set.add(token);
+        return true;
+      }
+      if (force) set.add(token);
+      else set.delete(token);
+      return Boolean(force);
+    },
+    contains(token) {
+      return set.has(token);
+    }
+  };
+}
+
+function createFakeElement(tag = 'div', id = '', domCounters = null, canvasCounters = null) {
+  let _text = '';
+  const children = [];
+  const listeners = new Map();
+  const classList = createFakeClassList();
+  const attributes = new Map();
+
+  let _widthStyle = '';
+  const style = {
+    get width() {
+      return _widthStyle;
+    },
+    set width(v) {
+      _widthStyle = String(v);
+      if (domCounters) domCounters.styleWrites += 1;
+    }
+  };
+
+  const ctx = tag === 'canvas' ? createCountingContext(canvasCounters || { total: 0 }) : null;
+
+  const el = {
+    tagName: String(tag).toUpperCase(),
+    id,
+    width: 1280,
+    height: 720,
+    value: '',
+    disabled: false,
+    title: '',
+    dataset: {},
+    style,
+    classList,
+    children,
+    get textContent() {
+      return _text;
+    },
+    set textContent(v) {
+      _text = String(v ?? '');
+      if (domCounters) domCounters.textWrites += 1;
+    },
+    setAttribute(k, v) {
+      attributes.set(k, String(v));
+    },
+    getAttribute(k) {
+      return attributes.has(k) ? attributes.get(k) : null;
+    },
+    append(...nodes) {
+      children.push(...nodes);
+    },
+    appendChild(node) {
+      children.push(node);
+      return node;
+    },
+    replaceChildren(...nodes) {
+      children.length = 0;
+      children.push(...nodes);
+    },
+    querySelectorAll() {
+      return children;
+    },
+    querySelector() {
+      return null;
+    },
+    getContext() {
+      return ctx;
+    },
+    getBoundingClientRect() {
+      return { left: 0, top: 0, width: 240, height: 210 };
+    },
+    focus() {},
+    remove() {},
+    setPointerCapture() {},
+    addEventListener(type, fn) {
+      if (!listeners.has(type)) listeners.set(type, []);
+      listeners.get(type).push(fn);
+    },
+    dispatchEvent(evt) {
+      for (const fn of listeners.get(evt.type) || []) fn(evt);
+    }
+  };
+  return el;
+}
+
+function setupRinhaDom({ domCounters, canvasCounters } = {}) {
+  const html = fs.readFileSync(
+    path.join(ROOT, 'games/rinha-de-milhoes/index.html'),
+    'utf8'
+  );
+  const elements = new Map();
+  const idRegex = /<(canvas|[a-z0-9]+)\b[^>]*\bid="([^"]+)"/gi;
+  let match;
+  while ((match = idRegex.exec(html)) !== null) {
+    const tag = match[1].toLowerCase();
+    const id = match[2];
+    elements.set(id, createFakeElement(tag, id, domCounters, canvasCounters));
+  }
+
+  const fakeDoc = {
+    head: createFakeElement('head', 'head'),
+    body: createFakeElement('body', 'body'),
+    documentElement: createFakeElement('html', 'html'),
+    getElementById(id) {
+      return elements.get(id) || null;
+    },
+    createElement(tag) {
+      const el = createFakeElement(tag, '', null, canvasCounters);
+      if (tag === 'script') {
+        setImmediate(() => {
+          el.dispatchEvent({ type: 'load' });
+        });
+      }
+      return el;
+    },
+    querySelector() {
+      return null;
+    }
+  };
+
+  let rafSeq = 0;
+  const rafQueue = new Map();
+  const peerRegistry = new Map();
+  const activeTimers = new Set();
+  const realSetTimeout = global.setTimeout;
+  const realClearTimeout = global.clearTimeout;
+  global.setTimeout = (fn, ms, ...args) => {
+    const id = realSetTimeout(() => {
+      activeTimers.delete(id);
+      fn(...args);
+    }, ms);
+    activeTimers.add(id);
+    return id;
+  };
+  global.clearTimeout = id => {
+    activeTimers.delete(id);
+    return realClearTimeout(id);
+  };
+
+  class FakeConn {
+    constructor(peerId, targetPeer) {
+      this.peer = peerId;
+      this.targetPeer = targetPeer;
+      this.open = true;
+      this.handlers = new Map();
+      this.sent = [];
+      this.remoteConn = null;
+    }
+    on(event, fn) {
+      if (!this.handlers.has(event)) this.handlers.set(event, []);
+      this.handlers.get(event).push(fn);
+    }
+    emit(event, payload) {
+      for (const fn of this.handlers.get(event) || []) fn(payload);
+    }
+    send(data) {
+      this.sent.push(data);
+      if (this.remoteConn && this.remoteConn.open) {
+        this.remoteConn.emit('data', data);
+      }
+    }
+    close() {
+      this.open = false;
+      this.emit('close');
+    }
+  }
+
+  class FakePeer {
+    constructor(id) {
+      this.id = id || 'client-' + Math.random().toString(36).slice(2, 7);
+      this.handlers = new Map();
+      peerRegistry.set(this.id, this);
+      setImmediate(() => this.emit('open', this.id));
+    }
+    on(event, fn) {
+      if (!this.handlers.has(event)) this.handlers.set(event, []);
+      this.handlers.get(event).push(fn);
+    }
+    emit(event, payload) {
+      for (const fn of this.handlers.get(event) || []) fn(payload);
+    }
+    connect(targetId) {
+      const target = peerRegistry.get(targetId);
+      const clientConn = new FakeConn(this.id, target);
+      if (target) {
+        const hostConn = new FakeConn(this.id, this);
+        clientConn.remoteConn = hostConn;
+        hostConn.remoteConn = clientConn;
+        target.emit('connection', hostConn);
+        setImmediate(() => clientConn.emit('open'));
+      }
+      return clientConn;
+    }
+    destroy() {
+      peerRegistry.delete(this.id);
+    }
+  }
+
+  const fakeWin = {
+    location: {
+      protocol: 'https:',
+      hostname: 'arcana.example',
+      origin: 'https://arcana.example',
+      pathname: '/games/rinha-de-milhoes/index.html',
+      href: 'https://arcana.example/games/rinha-de-milhoes/index.html'
+    },
+    RinhaState,
+    Peer: FakePeer,
+    QRCode: function FakeQRCode(el, opts) {
+      el.dataset.qrText = opts.text;
+    }
+  };
+
+  global.document = fakeDoc;
+  global.window = fakeWin;
+  global.requestAnimationFrame = fn => {
+    rafSeq += 1;
+    rafQueue.set(rafSeq, fn);
+    return rafSeq;
+  };
+  global.cancelAnimationFrame = id => {
+    rafQueue.delete(id);
+  };
+
+  return {
+    elements,
+    fakeDoc,
+    fakeWin,
+    FakeConn,
+    FakePeer,
+    peerRegistry,
+    rafQueue,
+    teardown() {
+      for (const id of activeTimers) realClearTimeout(id);
+      activeTimers.clear();
+      global.setTimeout = realSetTimeout;
+      global.clearTimeout = realClearTimeout;
+      delete global.document;
+      delete global.window;
+      delete global.requestAnimationFrame;
+      delete global.cancelAnimationFrame;
+    }
+  };
+}
+
+async function importEsm(relPath) {
+  const full = path.resolve(ROOT, relPath);
+  return import(pathToFileURL(full).href);
+}
+
+test('Funcional: torneio completo de 8 jogadores (TV + 4 celulares + 4 bots) e edição mobile', async () => {
+  const env = setupRinhaDom();
+  const { TV } = await importEsm('games/rinha-de-milhoes/js/tv-host.js');
+  const { Phone } = await importEsm('games/rinha-de-milhoes/js/phone-controller.js');
+  const { stepFightSim } = await importEsm('games/rinha-de-milhoes/js/arena-sim.js');
+  const { clearRenderCaches, drawArena } = await importEsm('games/rinha-de-milhoes/js/rooster-render.js');
+
+  clearRenderCaches();
+  try {
+    // 1. TV abre a sala
+    TV.startHost();
+    assert.equal(TV.phase, 'lobby');
+    assert.equal(TV.roomCode.length, 4);
+    assert.equal(env.elements.get('tv-room-code').textContent, TV.roomCode);
+    assert.equal(env.elements.get('btn-open-workshop').disabled, true);
+
+    // 2. Simula 4 jogadores humanos conectando via PeerJS
+    const humanNames = ['Faísca', 'Zé Peninha', 'Galo Sniper', 'Pena Brava'];
+    const phoneConns = humanNames.map((name, idx) => {
+      const c = new env.FakeConn(`phone-${idx + 1}`, TV.peer);
+      c.remoteConn = { open: true, emit() {} };
+      const received = [];
+      c.send = payload => received.push(payload);
+      c.received = received;
+      TV.handleClientMessage(c, { type: 'join', name });
+      return c;
+    });
+
+    assert.equal(TV.players.length, 4);
+    assert.equal(env.elements.get('tv-player-count').textContent, '4');
+    assert.equal(env.elements.get('btn-open-workshop').disabled, false);
+    phoneConns.forEach(c => {
+      assert.equal(c.received[0].type, 'state_sync');
+      assert.equal(c.received[0].phase, 'lobby');
+    });
+
+    // Reconexão por mesmo nome não duplica jogador
+    const reconnectConn = new env.FakeConn('phone-1-reconnected', TV.peer);
+    reconnectConn.received = [];
+    reconnectConn.send = payload => reconnectConn.received.push(payload);
+    TV.handleClientMessage(reconnectConn, { type: 'join', name: 'faísca' });
+    assert.equal(TV.players.length, 4);
+    phoneConns[0] = reconnectConn;
+
+    // 3. Completa as 4 vagas restantes com Bots (total 8 galos)
+    TV.fillWithBots();
+    assert.equal(TV.players.length, 8);
+
+    // 9o jogador deve ser recusado com join_error
+    const ninthConn = new env.FakeConn('phone-9', TV.peer);
+    const ninthMsgs = [];
+    ninthConn.send = payload => ninthMsgs.push(payload);
+    TV.handleClientMessage(ninthConn, { type: 'join', name: 'Intruso' });
+    assert.equal(TV.players.length, 8);
+    assert.equal(ninthMsgs[0].type, 'join_error');
+
+    // 4. Abre Oficina dos Galos na TV e testa fluxo do Phone Controller
+    TV.openWorkshop();
+    assert.equal(TV.phase, 'workshop');
+
+    Phone.openPhoneMode(TV.roomCode);
+    Phone.playerId = TV.players[0].id;
+    Phone.rooster = { id: Phone.playerId, name: 'Faísca', colorId: 'crimson', stickers: [] };
+    Phone.setTab('powers');
+    Phone.addSticker('🔪', 'power');
+    Phone.addSticker('🔫', 'power');
+    Phone.addSticker('💣', 'power'); // bloqueado no limite de 2 poderes
+    Phone.setTab('fun');
+    Phone.addSticker('👑', 'fun');
+    Phone.addSticker('👜', 'fun');
+    Phone.adjustSelected({ scaleDelta: 0.2, rotDelta: 15 });
+    assert.equal(Phone.rooster.stickers.length, 4);
+
+    // Submete galo personalizado para os 4 jogadores humanos
+    const powerPairs = [
+      ['🔪', '🔫'],
+      ['💣', '🍌'],
+      ['🥊', '🌶️'],
+      ['🛡️', '🍗']
+    ];
+    phoneConns.forEach((conn, idx) => {
+      TV.handleClientMessage(conn, {
+        type: 'submit_rooster',
+        rooster: {
+          name: humanNames[idx],
+          colorId: ['gold', 'crimson', 'indigo', 'purple'][idx],
+          stickers: [
+            { id: 'p1', emoji: powerPairs[idx][0], x: 0.35, y: 0.1, scale: 1.1, rotation: -10 },
+            { id: 'p2', emoji: powerPairs[idx][1], x: -0.3, y: 0.1, scale: 1.0, rotation: 10 },
+            { id: 'f1', emoji: '👜', x: 0.05, y: 0.2, scale: 1.0, rotation: 0 }
+          ]
+        }
+      });
+    });
+
+    assert.equal(TV.players.every(p => p.ready), true);
+
+    // 5. Monta chaveamento de 8 galos (4 Quartas + 2 Semis + 1 Final = 7 lutas)
+    TV.startTournament();
+    assert.equal(TV.phase, 'bracket');
+    assert.equal(TV.bracket.size, 8);
+    assert.equal(TV.bracket.totalRounds, 3);
+
+    let matchesPlayed = 0;
+    while (TV.phase !== 'champion') {
+      assert.equal(TV.phase, 'bracket');
+      TV.startNextMatch();
+      assert.equal(TV.phase, 'fight');
+      assert.ok(TV.sim);
+
+      // Avança simulação frame a frame (60fps) até nocaute ou tempo
+      let guard = 0;
+      while (!TV.sim.finished && guard < 2600) {
+        stepFightSim(TV.sim, 1 / 60);
+        guard += 1;
+      }
+      assert.equal(TV.sim.finished, true);
+      const arenaCanvas = env.elements.get('arena-canvas');
+      drawArena(arenaCanvas.getContext('2d'), 1280, 720, TV.sim);
+      TV.showKoBanner();
+      assert.equal(
+        env.elements.get('fight-ko-banner').classList.contains('hidden'),
+        false
+      );
+      matchesPlayed += 1;
+
+      // Verifica renderização no celular espectador durante a luta
+      Phone.renderSpectator(phoneConns[0].received.at(-1));
+      assert.equal(
+        env.elements.get('btn-edit-again').classList.contains('hidden'),
+        true
+      );
+
+      TV.stopFightLoop();
+      TV.onFightFinished();
+    }
+
+    assert.equal(matchesPlayed, 7);
+    assert.equal(TV.phase, 'champion');
+    const championName = env.elements.get('champion-name').textContent;
+    assert.ok(championName.length > 0);
+
+    // Celular recebe estado final de campeão
+    const lastSync = phoneConns[0].received.at(-1);
+    assert.equal(lastSync.phase, 'champion');
+    assert.ok(lastSync.champion && lastSync.champion.name === championName);
+    Phone.renderSpectator(lastSync);
+
+    // 6. Revanche e limpeza completa
+    TV.openWorkshop();
+    assert.equal(TV.phase, 'workshop');
+    TV.backToLobby();
+    assert.equal(TV.phase, 'lobby');
+    TV.cleanup();
+    assert.equal(TV.peer, null);
+  } finally {
+    clearRenderCaches();
+    env.teardown();
+  }
+});
+
+test('Desempenho (TV fraca): CPU 60fps, cache de canvas, dirty-checking de HUD e payload P2P', async () => {
+  const domCounters = { textWrites: 0, styleWrites: 0 };
+  const canvasCounters = { total: 0 };
+  const env = setupRinhaDom({ domCounters, canvasCounters });
+
+  const { createBotPlayer } = await importEsm('games/rinha-de-milhoes/js/data.js');
+  const { createFightSim, stepFightSim } = await importEsm('games/rinha-de-milhoes/js/arena-sim.js');
+  const { buildStateSyncPayload } = await importEsm('games/rinha-de-milhoes/js/protocol.js');
+  const { drawArena, clearRenderCaches } = await importEsm('games/rinha-de-milhoes/js/rooster-render.js');
+  const { TV } = await importEsm('games/rinha-de-milhoes/js/tv-host.js');
+
+  clearRenderCaches();
+  try {
+    // 1. Simulação pura de 10 lutas completas a 60fps
+    let totalFrames = 0;
+    let maxFeathers = 0;
+    let maxPopups = 0;
+    let maxHazards = 0;
+
+    const t0 = nodePerf.now();
+    for (let m = 0; m < 10; m += 1) {
+      const a = createBotPlayer(m * 2 + 1);
+      const b = createBotPlayer(m * 2 + 2);
+      const sim = createFightSim(a, b);
+      while (!sim.finished && totalFrames < 30000) {
+        stepFightSim(sim, 1 / 60);
+        totalFrames += 1;
+        if (sim.feathers.length > maxFeathers) maxFeathers = sim.feathers.length;
+        if (sim.popups.length > maxPopups) maxPopups = sim.popups.length;
+        if (sim.hazards.length > maxHazards) maxHazards = sim.hazards.length;
+      }
+    }
+    const simElapsedMs = nodePerf.now() - t0;
+    const avgSimMsPerFrame = simElapsedMs / totalFrames;
+
+    assert.ok(totalFrames > 5000);
+    assert.ok(avgSimMsPerFrame < 0.5, `Simulação lenta: ${avgSimMsPerFrame.toFixed(4)} ms/frame`);
+    assert.ok(maxFeathers <= 24, `Penas excederam limite: ${maxFeathers}`);
+    assert.ok(maxPopups <= 10, `Popups excederam limite: ${maxPopups}`);
+    assert.ok(maxHazards <= 4, `Hazards excederam limite: ${maxHazards}`);
+
+    // 2. Medição de draw calls por frame no Canvas 2D (cold vs cached backdrop)
+    const arenaCanvas = env.elements.get('arena-canvas');
+    const ctx = arenaCanvas.getContext('2d');
+    let seed = 42;
+    const detRng = () => {
+      seed = (seed * 16807) % 2147483647;
+      return (seed - 1) / 2147483646;
+    };
+    const sim = createFightSim(
+      createBotPlayer(1, new Set(), detRng),
+      createBotPlayer(2, new Set(), detRng),
+      detRng
+    );
+
+    // Garante cenário típico com efeitos sem depender de aleatoriedade
+    for (let i = 0; i < 120; i += 1) stepFightSim(sim, 1 / 60);
+
+    Object.keys(canvasCounters).forEach(k => { canvasCounters[k] = 0; });
+    drawArena(ctx, 1280, 720, sim);
+    const coldFrameCalls = canvasCounters.total;
+
+    Object.keys(canvasCounters).forEach(k => { canvasCounters[k] = 0; });
+    drawArena(ctx, 1280, 720, sim);
+    const warmFrameCalls = canvasCounters.total;
+    const warmGradients = canvasCounters.createRadialGradient || 0;
+
+    assert.equal(warmGradients, 0, 'Gradiente radial não deve ser recriado todo frame');
+    assert.ok(warmFrameCalls < coldFrameCalls * 0.55, `Cache não reduziu draw calls: ${warmFrameCalls}/${coldFrameCalls}`);
+    assert.ok(warmFrameCalls < 85, `Muitas chamadas de desenho por frame: ${warmFrameCalls}`);
+
+    // 3. Medição de mutações DOM da HUD em 180 frames (3s @ 60fps)
+    TV.startHost();
+    TV.fillWithBots();
+    TV.startTournament();
+    TV.startNextMatch();
+    TV.stopFightLoop();
+
+    domCounters.textWrites = 0;
+    domCounters.styleWrites = 0;
+    for (let i = 0; i < 180; i += 1) {
+      stepFightSim(TV.sim, 1 / 60);
+      TV.updateFightHud();
+    }
+    const totalDomWrites = domCounters.textWrites + domCounters.styleWrites;
+    // Sem dirty-checking seriam 180 * 6 = 1080 escritas no DOM
+    assert.ok(totalDomWrites < 120, `Muitas mutações no DOM da HUD: ${totalDomWrites}`);
+
+    // 4. Tamanho do payload P2P (8 galos)
+    const syncPayload = buildStateSyncPayload({
+      phase: 'bracket',
+      player: TV.players[0],
+      currentMatch: TV.activeMatch,
+      players: TV.players
+    });
+    const syncBytes = Buffer.byteLength(JSON.stringify(syncPayload), 'utf8');
+    assert.ok(syncBytes < 2048, `Payload state_sync grande demais: ${syncBytes} bytes`);
+
+    console.log(
+      `[Telemetria TV Fraca] sim=${avgSimMsPerFrame.toFixed(4)}ms/frame (${totalFrames} frames), ` +
+      `canvasCalls(cold=${coldFrameCalls}, warm=${warmFrameCalls}), ` +
+      `hudWrites180f=${totalDomWrites}/1080, p2pSync=${syncBytes}B`
+    );
+
+    TV.cleanup();
+    await new Promise(resolve => setImmediate(resolve));
+  } finally {
+    clearRenderCaches();
+    env.teardown();
+  }
+});
