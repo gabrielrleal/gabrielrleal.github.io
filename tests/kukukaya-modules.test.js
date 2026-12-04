@@ -298,6 +298,25 @@ test('utils.js: loadScriptOnce deduplica carregamento e permite retry após erro
   await pRetry;
 });
 
+test('utils.js: splitHighlightedCardName e formatStartHtmlWithCardName destacam nome da carta sem XSS', async () => {
+  const { splitHighlightedCardName, formatStartHtmlWithCardName } = await import('../games/kukukaya/js/utils.js');
+
+  const segs = splitHighlightedCardName('A raposa elétrica revela algo forte', 'A Raposa Elétrica');
+  assert.deepEqual(segs, [
+    { text: 'A raposa elétrica', isCardName: true },
+    { text: ' revela algo forte', isCardName: false }
+  ]);
+
+  const noMatch = splitHighlightedCardName('Texto comum', 'Outra Carta');
+  assert.deepEqual(noMatch, [{ text: 'Texto comum', isCardName: false }]);
+
+  const html = formatStartHtmlWithCardName('<script>A Raposa Elétrica</script> ataca', 'A Raposa Elétrica');
+  assert.equal(
+    html,
+    '&lt;script&gt;<span class="font-ritual text-amber-300">A Raposa Elétrica</span>&lt;/script&gt; ataca'
+  );
+});
+
 test('story-card.js (#30): renderização 9:16 com banner vencedor, destaque dourado, créditos e Web Share fallback', async () => {
   const {
     drawHighlightedProphecyCanvas,
@@ -306,6 +325,7 @@ test('story-card.js (#30): renderização 9:16 com banner vencedor, destaque dou
   } = await import('../games/kukukaya/js/story-card.js');
 
   const drawnCalls = [];
+  let vectorOps = 0;
   const fakeCtx = {
     font: '',
     fillStyle: '',
@@ -320,16 +340,16 @@ test('story-card.js (#30): renderização 9:16 com banner vencedor, destaque dou
     save() {},
     restore() {},
     beginPath() {},
-    arc() {},
-    ellipse() {},
-    rect() {},
+    arc() { vectorOps += 1; },
+    ellipse() { vectorOps += 1; },
+    rect() { vectorOps += 1; },
     moveTo() {},
     lineTo() {},
     quadraticCurveTo() {},
     bezierCurveTo() {},
     closePath() {},
-    fill() {},
-    stroke() {},
+    fill() { vectorOps += 1; },
+    stroke() { vectorOps += 1; },
     setLineDash() {},
     measureText: text => ({ width: String(text).length * 14 }),
     fillText(text, x, y) {
@@ -349,7 +369,7 @@ test('story-card.js (#30): renderização 9:16 com banner vencedor, destaque dou
     cardName: 'A Raposa Elétrica',
     question: 'Vou conseguir tirar férias este ano?',
     startText: 'Você vai ganhar uma promoção surpresa',
-    bridge: { id: 'mas', title: 'A Oposição', word: 'MAS...', icon: '⚔️' },
+    bridge: { id: 'oposicao', title: 'A Oposição', word: 'MAS...', icon: '⚔️' },
     endText: 'seu chefe vai pedir o relatório no domingo',
     sealId: 'lua',
     targetName: 'Gabriel',
@@ -362,15 +382,28 @@ test('story-card.js (#30): renderização 9:16 com banner vencedor, destaque dou
 
   renderStoryCardCanvas(sampleReading, fakeCanvas);
 
-  assert.ok(drawnCalls.some(c => c.text.includes('PROFECIA VENCEDORA')));
-  assert.ok(drawnCalls.some(c => c.text === '🦊⚡'));
+  assert.ok(drawnCalls.some(c => c.text === '🦊 ⚡'));
   assert.ok(drawnCalls.some(c => c.text === '⚔️'));
   assert.ok(drawnCalls.some(c => c.text === '🌙'));
+  assert.ok(drawnCalls.some(c => c.text.includes('PROFECIA VENCEDORA')));
   assert.ok(drawnCalls.some(c => c.text === 'MAS' && c.color === '#d4af37'));
   assert.ok(!drawnCalls.some(c => c.text.includes('MAS...')));
+  assert.ok(drawnCalls.some(c => c.text.includes('JOGUE NA TV COM AMIGOS') && c.y <= 1680));
   assert.ok(drawnCalls.some(c => c.text.includes('gabrielrleal.github.io') && c.y <= 1680));
   const creditCalls = drawnCalls.filter(c => c.text.includes('Carta:') || c.text.includes('Destino:'));
   assert.ok(creditCalls.length >= 1);
+
+  drawnCalls.length = 0;
+  renderStoryCardCanvas(
+    { ...sampleReading, startText: 'A Raposa Elétrica revela um segredo' },
+    fakeCanvas
+  );
+  assert.ok(drawnCalls.some(c => c.text === 'Raposa' && c.color === '#d4af37'));
+  assert.ok(drawnCalls.some(c => c.text === 'Elétrica' && c.color === '#d4af37'));
+
+  drawnCalls.length = 0;
+  renderStoryCardCanvas(sampleReading, fakeCanvas, { brand: { shortUrl: 'arcana.gg' } });
+  assert.ok(drawnCalls.some(c => c.text.includes('arcana.gg') && c.y <= 1680));
 
   drawnCalls.length = 0;
   drawHighlightedProphecyCanvas(
@@ -388,6 +421,13 @@ test('story-card.js (#30): renderização 9:16 com banner vencedor, destaque dou
   );
   assert.ok(drawnCalls.some(c => c.text === 'PORÉM' && c.color === '#d4af37'));
 
+  const {
+    TELEMETRY_EVENTS,
+    getTelemetryBuffer,
+    clearTelemetryBuffer
+  } = await import('../games/kukukaya/js/telemetry.js');
+  clearTelemetryBuffer();
+
   const sharedPayloads = [];
   const resShared = await shareOrDownloadStoryCard(sampleReading, {
     canvas: fakeCanvas,
@@ -400,7 +440,10 @@ test('story-card.js (#30): renderização 9:16 com banner vencedor, destaque dou
   });
   assert.equal(resShared, 'shared');
   assert.equal(sharedPayloads.length, 1);
+  assert.equal(getTelemetryBuffer().at(-1)?.event, TELEMETRY_EVENTS.STORY_EXPORTED);
+  assert.equal(getTelemetryBuffer().at(-1)?.payload.method, 'share');
 
+  const countBeforeCancel = getTelemetryBuffer().length;
   const resCancelled = await shareOrDownloadStoryCard(sampleReading, {
     canvas: fakeCanvas,
     navigator: {
@@ -413,6 +456,7 @@ test('story-card.js (#30): renderização 9:16 com banner vencedor, destaque dou
     }
   });
   assert.equal(resCancelled, 'cancelled');
+  assert.equal(getTelemetryBuffer().length, countBeforeCancel);
 
   // Fallback para download quando navigator.share não existe
   const prevDoc = globalThis.document;
@@ -437,7 +481,10 @@ test('story-card.js (#30): renderização 9:16 com banner vencedor, destaque dou
     assert.equal(resFallback, 'downloaded');
     assert.equal(createdLinks[0].clicked, true);
     assert.match(createdLinks[0].download, /^kukukaya-sorte-gabriel\.png$/);
+    assert.equal(getTelemetryBuffer().at(-1)?.event, TELEMETRY_EVENTS.STORY_EXPORTED);
+    assert.equal(getTelemetryBuffer().at(-1)?.payload.method, 'download');
   } finally {
+    clearTelemetryBuffer();
     globalThis.setTimeout = prevSetTimeout;
     globalThis.document = prevDoc;
   }
@@ -476,4 +523,95 @@ test('QUESTION_PACKS e títulos do placar (#33)', async () => {
   assert.equal(titles[3], '🃏 Profeta do Caos');
   assert.equal(titles[2], '🔮 Forjador da Carta');
   assert.ok(titles[1].length > 3);
+});
+
+test('telemetry.js registra eventos desacoplados sem quebrar em falhas ou modo estático', async () => {
+  const {
+    TELEMETRY_EVENTS,
+    setTelemetryTransport,
+    trackEvent,
+    getTelemetryBuffer,
+    clearTelemetryBuffer
+  } = await import('../games/kukukaya/js/telemetry.js');
+
+  assert.deepEqual(TELEMETRY_EVENTS, {
+    ROOM_CREATED: 'room_created',
+    ROUND_STARTED: 'round_started',
+    ROUND_COMPLETED: 'round_completed',
+    STORY_EXPORTED: 'story_exported'
+  });
+
+  const store = new Map();
+  const prevStorage = globalThis.localStorage;
+  const prevWindow = globalThis.window;
+  const prevCustomEvent = globalThis.CustomEvent;
+  const dispatched = [];
+
+  globalThis.localStorage = {
+    setItem: (k, v) => store.set(k, v),
+    removeItem: k => store.delete(k)
+  };
+  globalThis.CustomEvent = class FakeCustomEvent {
+    constructor(type, init) {
+      this.type = type;
+      this.detail = init?.detail;
+    }
+  };
+  globalThis.window = {
+    dispatchEvent: evt => dispatched.push(evt)
+  };
+
+  try {
+    clearTelemetryBuffer();
+    assert.equal(trackEvent(''), null);
+
+    // Sanitiza apenas primitivos seguros
+    const received = [];
+    setTelemetryTransport(entry => {
+      received.push(entry);
+      if (entry.payload.throwTest) throw new Error('falha simulada no transporte');
+    });
+
+    const entry = trackEvent(TELEMETRY_EVENTS.ROOM_CREATED, {
+      embedded: false,
+      round: 1,
+      nested: { secret: 'ignored' },
+      fn: () => {},
+      invalidNum: Number.NaN,
+      throwTest: true
+    });
+
+    assert.equal(entry.event, 'room_created');
+    assert.equal(entry.payload.embedded, false);
+    assert.equal(entry.payload.round, 1);
+    assert.equal('nested' in entry.payload, false);
+    assert.equal('fn' in entry.payload, false);
+    assert.equal('invalidNum' in entry.payload, false);
+    assert.equal(received.length, 1);
+    assert.equal(dispatched.length, 1);
+    assert.equal(dispatched[0].type, 'arcana:telemetry');
+
+    const persisted = JSON.parse(store.get('arcana_kukukaya_telemetry'));
+    assert.equal(persisted.length, 1);
+    assert.equal(persisted[0].event, 'room_created');
+
+    // Ring buffer limitado a 50 entradas
+    for (let i = 0; i < 60; i++) {
+      trackEvent(TELEMETRY_EVENTS.ROUND_STARTED, { seq: i });
+    }
+    const buf = getTelemetryBuffer();
+    assert.equal(buf.length, 50);
+    assert.equal(buf[0].payload.seq, 10);
+    assert.equal(buf[49].payload.seq, 59);
+
+    clearTelemetryBuffer();
+    assert.equal(getTelemetryBuffer().length, 0);
+    assert.equal(store.has('arcana_kukukaya_telemetry'), false);
+  } finally {
+    setTelemetryTransport(null);
+    clearTelemetryBuffer();
+    globalThis.localStorage = prevStorage;
+    globalThis.window = prevWindow;
+    globalThis.CustomEvent = prevCustomEvent;
+  }
 });

@@ -5,12 +5,15 @@ const os = require('node:os');
 const path = require('node:path');
 
 const {
+  GAME_TV_BOOT_BUDGET_BYTES,
+  GAME_TV_TOTAL_BUDGET_BYTES,
   collectGameDirectories,
   isEsmModuleFile,
   checkJsFileSyntax,
   stripJsComments,
   extractModuleSpecifiers,
-  analyzeArchitectureGraph
+  analyzeArchitectureGraph,
+  analyzeTvPerformanceGuardrails
 } = require('../scripts/ci-check.js');
 
 function withTempWorkspace(filesMap, fn) {
@@ -243,6 +246,46 @@ test('isEsmModuleFile e checkJsFileSyntax detectam import duplicado em ES Module
       assert.throws(() => checkJsFileSyntax(badPath, true));
       assert.doesNotThrow(() => checkJsFileSyntax(goodPath, true));
       assert.doesNotThrow(() => checkJsFileSyntax(launcherPath, false));
+    }
+  );
+});
+
+test('analyzeTvPerformanceGuardrails aprova repositório real dentro dos limites de TV', () => {
+  const repoRoot = path.resolve(__dirname, '..');
+  const result = analyzeTvPerformanceGuardrails(repoRoot);
+  assert.deepEqual(result.violations, []);
+
+  const kukukaya = result.gameMetrics.find(g => g.id === 'kukukaya');
+  assert.ok(kukukaya);
+  assert.ok(kukukaya.bootBytes > 0 && kukukaya.bootBytes <= GAME_TV_BOOT_BUDGET_BYTES);
+  assert.ok(kukukaya.totalTvBytes > 0 && kukukaya.totalTvBytes <= GAME_TV_TOTAL_BUDGET_BYTES);
+});
+
+test('analyzeTvPerformanceGuardrails bloqueia estouro de orçamento TV e regressões de GPU', () => {
+  withTempWorkspace(
+    {
+      'index.html': '<!doctype html><div class="backdrop-blur-md"></div>',
+      'launcher.css': '@keyframes pulseGlow { 0% { box-shadow: 0 0 0 #000; } 100% { box-shadow: 0 0 20px #fff; } }',
+      'launcher.js': 'console.log("ok");',
+      'games.json': JSON.stringify([{ id: 'demo', title: 'Demo', description: '', icon: '🎴', path: './games/demo/index.html', enabled: true }]),
+      'games/demo/index.html': '<!doctype html><link rel="stylesheet" href="./style.css"><script src="./app.js"></script><svg><filter id="blur"><feGaussianBlur stdDeviation="4"/></filter></svg>',
+      'games/demo/style.css': '.panel { backdrop-filter: blur(8px); }',
+      'games/demo/app.js': `const card = "${'x'.repeat(300)}";\n/* backdrop-blur-sm <filter> ignorados no comentário */`,
+      'games/demo/js/phone-controller.js': `const phoneOnly = "${'y'.repeat(2000)}";`
+    },
+    root => {
+      const res = analyzeTvPerformanceGuardrails(root, null, {
+        bootBudgetBytes: 250,
+        totalTvBudgetBytes: 350
+      });
+
+      assert.ok(res.violations.some(v => /Orçamento de boot TV excedido em "demo"/.test(v)));
+      assert.ok(res.violations.some(v => /Orçamento total TV excedido em "demo"/.test(v)));
+      assert.ok(res.violations.some(v => /backdrop-filter proibido em launcher\.css|backdrop-filter proibido em games\/demo\/style\.css/.test(v)));
+      assert.ok(res.violations.some(v => /@keyframes "pulseGlow" anima propriedade pesada \(box-shadow\)/.test(v)));
+      assert.ok(res.violations.some(v => /classe backdrop-blur proibida em index\.html/.test(v)));
+      assert.ok(res.violations.some(v => /filtro SVG pesado .* proibido em games\/demo\/index\.html/.test(v)));
+      assert.equal(res.violations.some(v => /games\/demo\/app\.js/.test(v)), false);
     }
   );
 });

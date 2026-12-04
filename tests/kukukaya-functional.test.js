@@ -73,6 +73,7 @@ function createFakeElement(tag = 'div', id = '') {
     set innerHTML(val) {
       this._innerHTML = String(val || '');
       if (this._innerHTML === '') children.length = 0;
+      this.textContent = this._innerHTML.replace(/<[^>]+>/g, '');
     },
     appendChild(child) {
       children.push(child);
@@ -577,31 +578,63 @@ test('Polimento mobile e placar (#28): badge, bots oculto em 4/4, formatBotStart
     assert.ok(!sb.children[2].className.includes('bg-amber-500/15'));
     assert.match(sb.children[2].innerHTML, /#3/);
 
-    // (#29) Revelação TV: 3 cartas com medalhões de emoji, just-flipped exclusivo, Typewriter e galeria sem botões PNG na TV
+    // Bug #5 + Telemetria: em caso de empate, o banner vencedor exibe TODAS as profecias empatadas e registra round_completed
+    const { TELEMETRY_EVENTS, getTelemetryBuffer, clearTelemetryBuffer } = await import('../games/kukukaya/js/telemetry.js');
+    clearTelemetryBuffer();
+    TV.phase = 'voting';
+    TV.cards[0].votes = 2;
+    TV.cards[1].votes = 2;
+    TV.cards[2].votes = 0;
+    TV.finishVoting();
+    assert.match(env.getOrCreate('tv-results-heading').textContent, /Empate Místico.*2 Vencedoras/);
+    const tieBannerHtml = env.getOrCreate('tv-winner-banner').innerHTML;
+    assert.match(tieBannerHtml, /winner-tie-grid/);
+    assert.match(tieBannerHtml, /A Sorte de Ana/);
+    assert.match(tieBannerHtml, /A Sorte de Beto/);
+    assert.match(tieBannerHtml, /S1/);
+    assert.match(tieBannerHtml, /S2/);
+    const completedEvt = getTelemetryBuffer().find(e => e.event === TELEMETRY_EVENTS.ROUND_COMPLETED);
+    assert.ok(completedEvt);
+    assert.equal(completedEvt.payload.winnerCount, 2);
+    assert.equal(completedEvt.payload.hadTie, true);
+    clearTelemetryBuffer();
+
+    // (#29 + Fase 1) Revelação TV: 3 cartas com emojis unificados nos medalhões, just-flipped exclusivo, Typewriter e galeria sem botões PNG na TV
     const html = fs.readFileSync(path.join(ROOT, 'games/kukukaya/index.html'), 'utf8');
-    assert.match(css, /#card1-emojis\s*\{[^}]*white-space:\s*nowrap/);
+    assert.match(css, /\.card-medallion-omen/);
     assert.match(css, /\.card-medallion-witch/);
     assert.match(css, /\.card-medallion-destiny/);
+    assert.match(css, /\.card-emoji-pair/);
+    assert.match(css, /\.card-emoji-solo/);
     assert.match(html, /Baixe seu Story pelo celular/);
 
     TV.cards = [
-      { idx: 0, targetIdx: 0, creatorIdx: 0, emojis: ['🐕', '🔥'], cardName: 'A Sentença', question: 'Q1?', startAuthorIdx: 0, startText: 'Tudo muda hoje', bridge: { id: 'mas', title: 'A Oposição', word: 'MAS', icon: '⚔️' }, endAuthorIdx: 1, endText: 'ninguém vai acreditar.', sealId: 'lua', votes: 3 }
+      { idx: 0, targetIdx: 0, creatorIdx: 0, emojis: ['🐕', '🔥'], cardName: 'A Sentença', question: 'Q1?', startAuthorIdx: 0, startText: 'A Sentença revela que tudo muda hoje', bridge: { id: 'oposicao', title: 'A Oposição', word: 'MAS', icon: '⚔️' }, endAuthorIdx: 1, endText: 'ninguém vai acreditar.', sealId: 'lua', votes: 3 }
     ];
     TV.phase = 'reveal';
     TV.autoReveal = false;
     TV.revealCardIdx = 0;
     TV.revealTempo = 1;
     TV.renderRevealState();
+    assert.equal(env.getOrCreate('card1-emojis').textContent, '🐕 🔥');
     assert.equal(env.getOrCreate('card2-svg').textContent, '⚔️');
     assert.equal(env.getOrCreate('card3-svg').textContent, '🌙');
+    assert.equal(env.getOrCreate('card1-emojis').innerHTML.includes('<svg'), false);
     assert.equal(env.getOrCreate('card2-svg').innerHTML.includes('<svg'), false);
     assert.equal(env.getOrCreate('card3-svg').innerHTML.includes('<svg'), false);
+    assert.equal(env.getOrCreate('card1-emojis').getAttribute('aria-label'), '🐕 🔥');
+    assert.equal(env.getOrCreate('card2-svg').getAttribute('aria-label'), 'A Oposição');
+    assert.equal(env.getOrCreate('card3-svg').getAttribute('aria-label'), 'A Lua');
     assert.equal(env.getOrCreate('tarot-slot-1').classList.contains('is-flipped'), true);
     assert.equal(env.getOrCreate('tarot-slot-1').classList.contains('just-flipped'), true);
     assert.equal(env.getOrCreate('tarot-slot-2').classList.contains('just-flipped'), false);
 
+    Typewriter.stopAndFlush();
+    assert.match(env.getOrCreate('interp-part1').innerHTML, /<span class="font-ritual text-amber-300">A Sentença<\/span>/);
+
     TV.revealTempo = 2;
     TV.renderRevealState();
+    assert.match(env.getOrCreate('interp-part1').innerHTML, /<span class="font-ritual text-amber-300">A Sentença<\/span>/);
     assert.equal(env.getOrCreate('tarot-slot-1').classList.contains('is-flipped'), true);
     assert.equal(env.getOrCreate('tarot-slot-1').classList.contains('just-flipped'), false);
     assert.equal(env.getOrCreate('tarot-slot-2').classList.contains('is-flipped'), true);
@@ -1049,6 +1082,137 @@ test('TV.removePlayerFromLobby remove bots ou libera assento no lobby e promove 
     TV.phase = prevState.phase;
     TV.players = prevState.players;
     TV.roomCode = prevState.roomCode;
+    env.restore();
+  }
+});
+
+test('PeerJS é carregado sob demanda (lazy-load) em TV.initPeer e Phone.joinRoom sem pesar no boot', async () => {
+  const html = fs.readFileSync(path.join(ROOT, 'games/kukukaya/index.html'), 'utf8');
+  assert.equal(/peerjs\.min\.js/.test(html), false);
+
+  const prevPeer = globalThis.Peer;
+  const prevWindowPeer = globalThis.window?.Peer;
+  delete globalThis.Peer;
+
+  const env = installFakeBrowserEnv();
+  const appendedScripts = [];
+  const origCreateElement = env.doc.createElement.bind(env.doc);
+
+  let shouldFailScript = false;
+  env.doc.head = {
+    appendChild(el) {
+      appendedScripts.push(el);
+      queueMicrotask(() => {
+        if (shouldFailScript) {
+          el._listeners.error?.();
+        } else {
+          globalThis.Peer = function LazyFakePeer() {
+            return {
+              destroyed: false,
+              disconnected: false,
+              on() {},
+              connect() {
+                return { on() {} };
+              },
+              destroy() {}
+            };
+          };
+          el._listeners.load?.();
+        }
+      });
+      return el;
+    }
+  };
+  env.doc.createElement = tag => {
+    if (String(tag).toLowerCase() !== 'script') return origCreateElement(tag);
+    return {
+      tagName: 'SCRIPT',
+      src: '',
+      async: false,
+      dataset: {},
+      _listeners: {},
+      addEventListener(type, fn) {
+        this._listeners[type] = fn;
+      },
+      remove() {}
+    };
+  };
+
+  const { TV } = await import('../games/kukukaya/js/tv-host.js');
+  const { Phone } = await import('../games/kukukaya/js/phone-controller.js');
+  const prevTvPeer = TV.peer;
+  const prevTvRoomCode = TV.roomCode;
+  const prevPhonePeer = Phone.peer;
+
+  try {
+    // 1) Falha no carregamento do script na TV mostra erro amigável e permite nova tentativa
+    shouldFailScript = true;
+    TV.roomCode = 'LAZY';
+    TV.initPeer();
+    await new Promise(r => setTimeout(r, 15));
+    assert.match(env.getOrCreate('tv-peer-status').textContent, /Erro ao carregar a conexão P2P local/);
+    assert.equal(appendedScripts.length, 1);
+    assert.equal(appendedScripts[0].src, './vendor/peerjs.min.js');
+
+    // 2) Retry bem-sucedido carrega Peer sob demanda e cria instância na TV
+    shouldFailScript = false;
+    TV.initPeer();
+    await new Promise(r => setTimeout(r, 15));
+    assert.ok(TV.peer);
+    assert.equal(appendedScripts.length, 2);
+
+    // 3) Celular carrega PeerJS sob demanda quando globalThis.Peer não existe ainda
+    delete globalThis.Peer;
+    const phoneEnv = installFakeBrowserEnv();
+    const phoneScripts = [];
+    const origPhoneCreate = phoneEnv.doc.createElement.bind(phoneEnv.doc);
+    phoneEnv.doc.head = {
+      appendChild(el) {
+        phoneScripts.push(el);
+        queueMicrotask(() => {
+          globalThis.Peer = function PhoneLazyFakePeer() {
+            return {
+              on() {},
+              connect() { return { on() {} }; },
+              destroy() {}
+            };
+          };
+          el._listeners.load?.();
+        });
+        return el;
+      }
+    };
+    phoneEnv.doc.createElement = tag => {
+      if (String(tag).toLowerCase() !== 'script') return origPhoneCreate(tag);
+      return {
+        tagName: 'SCRIPT',
+        src: '',
+        async: false,
+        dataset: {},
+        _listeners: {},
+        addEventListener(type, fn) { this._listeners[type] = fn; },
+        remove() {}
+      };
+    };
+    try {
+      phoneEnv.getOrCreate('input-room-code', 'input').value = 'LAZY';
+      phoneEnv.getOrCreate('input-player-name', 'input').value = 'Ana';
+      Phone.joinRoom();
+      await new Promise(r => setTimeout(r, 15));
+      assert.ok(Phone.peer);
+      assert.equal(phoneScripts.length, 1);
+      assert.equal(phoneScripts[0].src, './vendor/peerjs.min.js');
+    } finally {
+      phoneEnv.restore();
+    }
+  } finally {
+    clearTimeout(TV.peerReconnectTimer);
+    TV.peer = prevTvPeer;
+    TV.roomCode = prevTvRoomCode;
+    Phone.peer = prevPhonePeer;
+    if (prevPeer === undefined) delete globalThis.Peer;
+    else globalThis.Peer = prevPeer;
+    if (prevWindowPeer !== undefined && globalThis.window) globalThis.window.Peer = prevWindowPeer;
     env.restore();
   }
 });
