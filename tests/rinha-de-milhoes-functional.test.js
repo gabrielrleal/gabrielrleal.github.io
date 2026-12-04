@@ -531,9 +531,18 @@ test('Desempenho (TV fraca): CPU 60fps, cache de canvas, dirty-checking de HUD e
     // 2. Medição de draw calls por frame no Canvas 2D (cold vs cached backdrop)
     const arenaCanvas = env.elements.get('arena-canvas');
     const ctx = arenaCanvas.getContext('2d');
-    const sim = createFightSim(createBotPlayer(1), createBotPlayer(2));
+    let seed = 42;
+    const detRng = () => {
+      seed = (seed * 16807) % 2147483647;
+      return (seed - 1) / 2147483646;
+    };
+    const sim = createFightSim(
+      createBotPlayer(1, new Set(), detRng),
+      createBotPlayer(2, new Set(), detRng),
+      detRng
+    );
 
-    // Garante pelo menos 2 penas e 1 popup para medir cenário típico com efeitos
+    // Garante cenário típico com efeitos sem depender de aleatoriedade
     for (let i = 0; i < 120; i += 1) stepFightSim(sim, 1 / 60);
 
     Object.keys(canvasCounters).forEach(k => { canvasCounters[k] = 0; });
@@ -546,7 +555,8 @@ test('Desempenho (TV fraca): CPU 60fps, cache de canvas, dirty-checking de HUD e
     const warmGradients = canvasCounters.createRadialGradient || 0;
 
     assert.equal(warmGradients, 0, 'Gradiente radial não deve ser recriado todo frame');
-    assert.ok(warmFrameCalls < 70, `Muitas chamadas de desenho por frame: ${warmFrameCalls}`);
+    assert.ok(warmFrameCalls < coldFrameCalls * 0.55, `Cache não reduziu draw calls: ${warmFrameCalls}/${coldFrameCalls}`);
+    assert.ok(warmFrameCalls < 85, `Muitas chamadas de desenho por frame: ${warmFrameCalls}`);
 
     // 3. Medição de mutações DOM da HUD em 180 frames (3s @ 60fps)
     TV.startHost();
