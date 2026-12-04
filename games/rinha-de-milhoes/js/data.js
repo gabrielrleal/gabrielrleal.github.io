@@ -37,6 +37,7 @@ export const ALL_ALLOWED_EMOJIS = new Set([
 ]);
 
 export const POWER_EMOJI_SET = new Set(POWER_EMOJIS.map(p => p.emoji));
+export const DIRECTIONAL_EMOJIS = new Set(['🔫', '🔪', '🥊']);
 
 export const ROOSTER_NAMES = Object.freeze([
   'Faísca',
@@ -78,7 +79,8 @@ export function createRandomRooster(name, id = 'rooster-' + Math.random().toStri
       x: 0.34,
       y: 0.08,
       scale: 1.05,
-      rotation: -12
+      rotation: -12,
+      flipX: DIRECTIONAL_EMOJIS.has(powerPool[0].emoji)
     },
     {
       id: 'st-p2',
@@ -87,7 +89,8 @@ export function createRandomRooster(name, id = 'rooster-' + Math.random().toStri
       x: -0.32,
       y: 0.14,
       scale: 0.95,
-      rotation: 10
+      rotation: 10,
+      flipX: DIRECTIONAL_EMOJIS.has(powerPool[1].emoji)
     },
     {
       id: 'st-f1',
@@ -96,7 +99,8 @@ export function createRandomRooster(name, id = 'rooster-' + Math.random().toStri
       x: 0.04,
       y: -0.52,
       scale: 1.0,
-      rotation: 0
+      rotation: 0,
+      flipX: false
     },
     {
       id: 'st-f2',
@@ -105,7 +109,8 @@ export function createRandomRooster(name, id = 'rooster-' + Math.random().toStri
       x: -0.18,
       y: 0.22,
       scale: 0.9,
-      rotation: -14
+      rotation: -14,
+      flipX: false
     }
   ];
 

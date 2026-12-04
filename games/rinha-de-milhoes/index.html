@@ -108,7 +108,7 @@
       </div>
       <div class="tv-topbar-right">
         <span class="tv-badge font-mono-code">SALA: <strong id="tv-room-code">----</strong></span>
-        <span class="tv-badge">👥 <span id="tv-player-count">0</span>/8</span>
+        <span class="tv-badge">👥 <span><span id="tv-player-count">0</span>/8</span></span>
       </div>
     </header>
 
@@ -131,10 +131,10 @@
           </div>
 
           <div class="tv-actions-row" style="align-items: center; justify-content: space-between;">
-            <span id="tv-lobby-hint" class="tv-muted" style="font-size: 0.88rem;">Conecte pelo menos 2 galos ou complete com Bots.</span>
+            <span id="tv-lobby-hint" class="tv-muted" style="font-size: 0.88rem; min-height: 1.4em;">Conecte pelo menos 2 galos ou complete com Bots.</span>
             <div style="display: flex; gap: 12px; flex-wrap: wrap;">
               <button id="btn-fill-bots" type="button" class="btn-ghost">🤖 Completar com Bots</button>
-              <button id="btn-open-workshop" type="button" class="btn-gold" disabled>☀️ Abrir Oficina dos Galos</button>
+              <button id="btn-lobby-start" type="button" class="btn-gold" disabled>⚔️ Iniciar Torneio</button>
             </div>
           </div>
         </div>
@@ -147,7 +147,10 @@
             <h2 class="font-ritual tv-section-title">Oficina dos Galos</h2>
             <p class="tv-muted">No celular, pinte seu 🐓, cole emojis e toque em <strong>PRONTO PRA RINHA!</strong> Quando todos estiverem prontos, monte o chaveamento.</p>
           </div>
-          <button id="btn-start-tournament" type="button" class="btn-gold">⚔️ Montar Chaveamento</button>
+          <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+            <button id="btn-workshop-back" type="button" class="btn-ghost">← Voltar ao Lobby</button>
+            <button id="btn-start-tournament" type="button" class="btn-gold">⚔️ Montar Chaveamento</button>
+          </div>
         </div>
         <div id="tv-workshop-list" class="tv-workshop-grid"></div>
       </div>
@@ -156,11 +159,12 @@
       <div id="tv-bracket" class="hidden">
         <div class="tv-bracket-header">
           <h2 class="font-ritual tv-section-title">☀️ Rinha de Milhões — Torneio</h2>
-          <p id="tv-bracket-subtitle" class="tv-muted">Próxima luta destacada em ouro</p>
+          <p id="tv-bracket-subtitle" class="tv-muted" style="min-height: 1.4em;">Próxima luta em 4s...</p>
         </div>
         <div id="tv-bracket-rounds" class="tv-bracket-rounds"></div>
-        <div style="text-align: center;">
-          <button id="btn-start-match" type="button" class="btn-gold" style="font-size: 1.15rem; padding: 14px 32px;">▶ Iniciar Luta</button>
+        <div style="display: flex; gap: 12px; justify-content: center; flex-wrap: wrap;">
+          <button id="btn-bracket-auto" type="button" class="btn-ghost">⏸️ Pausar Show</button>
+          <button id="btn-start-match" type="button" class="btn-gold" style="font-size: 1.1rem; padding: 12px 28px;">▶ Iniciar Agora</button>
         </div>
       </div>
 
@@ -262,7 +266,7 @@
 
       <div class="xilo-frame sticker-stage-wrap">
         <div id="phone-sticker-stage" class="sticker-stage" aria-label="Área para colar e arrastar emojis no seu galo">
-          <canvas id="phone-rooster-base" width="240" height="210"></canvas>
+          <canvas id="phone-rooster-base" width="220" height="220"></canvas>
         </div>
 
         <div class="sticker-tools" aria-label="Controles do emoji selecionado">
@@ -270,6 +274,7 @@
           <button id="btn-st-bigger" type="button" class="tool-mini-btn" aria-label="Aumentar emoji">➕</button>
           <button id="btn-st-rot-l" type="button" class="tool-mini-btn" aria-label="Girar à esquerda">↺</button>
           <button id="btn-st-rot-r" type="button" class="tool-mini-btn" aria-label="Girar à direita">↻</button>
+          <button id="btn-st-flip" type="button" class="tool-mini-btn" aria-label="Espelhar emoji">↔️</button>
           <button id="btn-st-delete" type="button" class="tool-mini-btn" aria-label="Remover emoji">🗑️</button>
         </div>
       </div>
@@ -281,6 +286,7 @@
           <button id="tab-powers" type="button" class="tray-tab is-active">⚔️ Poderes <span id="count-powers">0/2</span></button>
           <button id="tab-fun" type="button" class="tray-tab">😂 Zoeira <span id="count-fun">0/3</span></button>
         </div>
+        <div id="phone-power-desc" class="power-desc-strip">Toque num poder para equipar (até 2).</div>
         <div id="phone-emoji-grid" class="emoji-grid"></div>
       </div>
 
@@ -302,6 +308,19 @@
         <div>
           <div id="phone-spec-rooster-name" class="font-serif-drama" style="font-weight: 700; font-size: 1.1rem; color: var(--gold-bright);">Galo</div>
           <div id="phone-spec-stickers" style="font-size: 1.2rem; margin-top: 4px;">🐓</div>
+        </div>
+      </div>
+
+      <!-- Controles do Líder pelo celular -->
+      <div id="phone-leader-controls" class="hidden" style="display: flex; flex-direction: column; gap: 8px;">
+        <button id="btn-phone-start-tournament" type="button" class="hidden btn-gold" style="width: 100%;">⚔️ Iniciar Torneio</button>
+        <div id="phone-leader-bracket-row" class="hidden" style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+          <button id="btn-phone-bracket-toggle" type="button" class="btn-ghost">⏸️ Pausar Show</button>
+          <button id="btn-phone-bracket-now" type="button" class="btn-gold">▶ Lutar Agora</button>
+        </div>
+        <div id="phone-leader-rematch-row" class="hidden" style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+          <button id="btn-phone-rematch-workshop" type="button" class="btn-crimson">🛠️ Remontar</button>
+          <button id="btn-phone-rematch-lobby" type="button" class="btn-gold">🔁 Novo</button>
         </div>
       </div>
 

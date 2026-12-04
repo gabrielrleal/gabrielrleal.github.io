@@ -1,4 +1,5 @@
 import {
+  DIRECTIONAL_EMOJIS,
   FUN_EMOJIS,
   MAX_FUN_STICKERS,
   MAX_POWER_STICKERS,
@@ -6,24 +7,36 @@ import {
   POWER_EMOJIS,
   ROOSTER_COLORS,
   ROOSTER_NAMES,
-  createRandomRooster
+  createRandomRooster,
+  getPowerByEmoji
 } from './data.js';
 import { clamp, sanitizeName, sanitizeRooster, translatePeerError } from './protocol.js';
-import { drawRooster, renderRoosterThumb } from './rooster-render.js';
+import {
+  STICKER_FONT_RATIO,
+  STICKER_OFFSET_RATIO,
+  drawRooster,
+  renderRoosterThumb
+} from './rooster-render.js';
 import { showToast } from './utils.js';
 
 const PEER_PREFIX = 'rinha-milhoes-';
+const STAGE_PX = 220;
+const ROOSTER_PREVIEW_PX = 148;
+const STAGE_OFFSET_SCALE = (ROOSTER_PREVIEW_PX * STICKER_OFFSET_RATIO) / STAGE_PX;
 
 export const Phone = {
   peer: null,
   conn: null,
   roomCode: '',
   playerId: '',
+  currentPhase: 'lobby',
   activeTab: 'powers',
   selectedStickerId: null,
   dragging: null,
   rooster: createRandomRooster('Faísca', 'local'),
   stageBound: false,
+  confirmLeaveUntil: 0,
+  confirmLeaveTimer: null,
 
   openPhoneMode(prefillRoom = '') {
     document.getElementById('screen-landing')?.classList.add('hidden');
@@ -40,6 +53,7 @@ export const Phone = {
       nameInput.value = ROOSTER_NAMES[Math.floor(Math.random() * ROOSTER_NAMES.length)];
     }
 
+    this.resetLeaveButton();
     this.showView('phone-join');
     this.initWorkshopUi();
     setTimeout(() => {
@@ -72,11 +86,8 @@ export const Phone = {
       return;
     }
 
-    this.roomCode = code;
     this.rooster.name = name;
-    document.getElementById('phone-room-pill').textContent = code;
     document.getElementById('input-rooster-name').value = name;
-
     this.connectToHost(code, name);
   },
 
@@ -96,6 +107,9 @@ export const Phone = {
         this.conn = conn;
 
         conn.on('open', () => {
+          this.roomCode = code;
+          const pill = document.getElementById('phone-room-pill');
+          if (pill) pill.textContent = code;
           conn.send({ type: 'join', name });
           this.showView('phone-workshop');
           this.renderWorkshop();
@@ -128,6 +142,7 @@ export const Phone = {
     }
 
     if (msg.type === 'state_sync') {
+      this.currentPhase = msg.phase || 'lobby';
       if (msg.you?.id) this.playerId = msg.you.id;
       if (msg.you?.rooster && msg.phase === 'lobby' && !this.rooster.stickers.length) {
         this.rooster = sanitizeRooster(msg.you.rooster, this.rooster.name, this.playerId);
@@ -167,8 +182,8 @@ export const Phone = {
     stage.addEventListener('pointermove', e => {
       if (!this.dragging) return;
       const rect = stage.getBoundingClientRect();
-      const nx = clamp(((e.clientX - rect.left) / rect.width - 0.5) / 0.38, -0.85, 0.85);
-      const ny = clamp(((e.clientY - rect.top) / rect.height - 0.5) / 0.38, -0.85, 0.85);
+      const nx = clamp(((e.clientX - rect.left) / rect.width - 0.5) / STAGE_OFFSET_SCALE, -0.85, 0.85);
+      const ny = clamp(((e.clientY - rect.top) / rect.height - 0.5) / STAGE_OFFSET_SCALE, -0.85, 0.85);
       const st = this.rooster.stickers.find(s => s.id === this.dragging);
       if (!st) return;
       st.x = Number(nx.toFixed(3));
@@ -204,6 +219,22 @@ export const Phone = {
     document.getElementById('tab-powers')?.classList.toggle('is-active', this.activeTab === 'powers');
     document.getElementById('tab-fun')?.classList.toggle('is-active', this.activeTab === 'fun');
     this.renderEmojiTray();
+    this.updateStickerDescription();
+  },
+
+  togglePowerOrAdd(emoji) {
+    const existingIdx = this.rooster.stickers.findIndex(
+      s => s.kind === 'power' && s.emoji === emoji
+    );
+    if (existingIdx !== -1) {
+      this.rooster.stickers.splice(existingIdx, 1);
+      if (!this.rooster.stickers.some(s => s.id === this.selectedStickerId)) {
+        this.selectedStickerId = this.rooster.stickers[0]?.id || null;
+      }
+      this.renderWorkshop();
+      return;
+    }
+    this.addSticker(emoji, 'power');
   },
 
   addSticker(emoji, kind) {
@@ -216,7 +247,7 @@ export const Phone = {
     const funCount = this.rooster.stickers.filter(s => s.kind === 'fun').length;
 
     if (kind === 'power' && powerCount >= MAX_POWER_STICKERS) {
-      showToast(`Limite de ${MAX_POWER_STICKERS} poderes por galo!`);
+      showToast(`Limite de ${MAX_POWER_STICKERS} poderes! Toque num equipado para tirar.`);
       return;
     }
     if (kind === 'fun' && funCount >= MAX_FUN_STICKERS) {
@@ -225,15 +256,16 @@ export const Phone = {
     }
 
     const id = 'st-' + Date.now().toString(36).slice(-4) + Math.random().toString(36).slice(2, 4);
-    const offset = (this.rooster.stickers.length % 3 - 1) * 0.16;
+    const offset = ((this.rooster.stickers.length % 3) - 1) * 0.22;
     const st = {
       id,
       emoji,
       kind,
       x: Number(offset.toFixed(2)),
-      y: kind === 'fun' ? -0.35 : 0.12,
+      y: kind === 'fun' ? -0.38 : 0.14,
       scale: 1,
-      rotation: 0
+      rotation: 0,
+      flipX: DIRECTIONAL_EMOJIS.has(emoji)
     };
 
     this.rooster.stickers.push(st);
@@ -241,7 +273,7 @@ export const Phone = {
     this.renderWorkshop();
   },
 
-  adjustSelected({ scaleDelta = 0, rotDelta = 0, remove = false } = {}) {
+  adjustSelected({ scaleDelta = 0, rotDelta = 0, flip = false, remove = false } = {}) {
     if (!this.selectedStickerId) return;
     const idx = this.rooster.stickers.findIndex(s => s.id === this.selectedStickerId);
     if (idx === -1) return;
@@ -255,8 +287,27 @@ export const Phone = {
 
     const st = this.rooster.stickers[idx];
     if (scaleDelta) st.scale = Number(clamp(st.scale + scaleDelta, 0.6, 1.6).toFixed(2));
-    if (rotDelta) st.rotation = ((st.rotation + rotDelta + 180) % 360) - 180;
+    if (rotDelta) {
+      st.rotation = ((((st.rotation + rotDelta + 180) % 360) + 360) % 360) - 180;
+    }
+    if (flip) st.flipX = !st.flipX;
     this.renderStickersLayer();
+  },
+
+  updateStickerDescription() {
+    const descEl = document.getElementById('phone-power-desc');
+    if (!descEl) return;
+    const selected = this.rooster.stickers.find(s => s.id === this.selectedStickerId);
+    if (selected) {
+      const power = getPowerByEmoji(selected.emoji);
+      descEl.textContent = power
+        ? `${power.emoji} ${power.name}: ${power.shortDesc}`
+        : `${selected.emoji} Zoeira: puro estilo no octógono!`;
+      return;
+    }
+    descEl.textContent = this.activeTab === 'powers'
+      ? 'Toque num poder para equipar (até 2). Arraste e gire no galo!'
+      : 'Toque num emoji de zoeira para colar onde quiser (até 3).';
   },
 
   renderWorkshop() {
@@ -265,6 +316,7 @@ export const Phone = {
     this.renderColors();
     this.renderEmojiTray();
     this.updateCounts();
+    this.updateStickerDescription();
   },
 
   renderBaseRooster() {
@@ -274,8 +326,8 @@ export const Phone = {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     drawRooster(ctx, { colorId: this.rooster.colorId, stickers: [] }, {
       cx: canvas.width / 2,
-      cy: canvas.height / 2 + 4,
-      size: 148,
+      cy: canvas.height / 2,
+      size: ROOSTER_PREVIEW_PX,
       facing: 1,
       showGroundRing: false
     });
@@ -286,14 +338,17 @@ export const Phone = {
     if (!stage) return;
 
     stage.querySelectorAll('.sticker-node').forEach(n => n.remove());
+    const baseFontPx = Math.round(ROOSTER_PREVIEW_PX * STICKER_FONT_RATIO);
 
     for (const st of this.rooster.stickers) {
       const node = document.createElement('div');
       node.className = `sticker-node ${st.id === this.selectedStickerId ? 'is-selected' : ''}`;
       node.textContent = st.emoji;
-      node.style.left = `${(0.5 + st.x * 0.38) * 100}%`;
-      node.style.top = `${(0.5 + st.y * 0.38) * 100}%`;
-      node.style.transform = `scale(${st.scale}) rotate(${st.rotation}deg)`;
+      node.style.fontSize = `${baseFontPx}px`;
+      node.style.left = `${(0.5 + st.x * STAGE_OFFSET_SCALE) * 100}%`;
+      node.style.top = `${(0.5 + st.y * STAGE_OFFSET_SCALE) * 100}%`;
+      const sx = st.flipX ? -st.scale : st.scale;
+      node.style.transform = `rotate(${st.rotation}deg) scale(${sx}, ${st.scale})`;
 
       node.addEventListener('pointerdown', e => {
         e.stopPropagation();
@@ -301,16 +356,26 @@ export const Phone = {
         this.dragging = st.id;
         node.setPointerCapture?.(e.pointerId);
         this.renderStickersLayer();
+        this.updateStickerDescription();
       });
 
       stage.appendChild(node);
     }
 
     const hasSel = Boolean(this.rooster.stickers.find(s => s.id === this.selectedStickerId));
-    ['btn-st-smaller', 'btn-st-bigger', 'btn-st-rot-l', 'btn-st-rot-r', 'btn-st-delete'].forEach(id => {
+    [
+      'btn-st-smaller',
+      'btn-st-bigger',
+      'btn-st-rot-l',
+      'btn-st-rot-r',
+      'btn-st-flip',
+      'btn-st-delete'
+    ].forEach(id => {
       const btn = document.getElementById(id);
       if (btn) btn.disabled = !hasSel;
     });
+
+    this.updateStickerDescription();
   },
 
   renderColors() {
@@ -337,16 +402,20 @@ export const Phone = {
     const grid = document.getElementById('phone-emoji-grid');
     if (!grid) return;
     grid.replaceChildren();
+    grid.classList.toggle('is-six', this.activeTab === 'fun');
 
     if (this.activeTab === 'powers') {
+      const equipped = new Set(
+        this.rooster.stickers.filter(s => s.kind === 'power').map(s => s.emoji)
+      );
       for (const p of POWER_EMOJIS) {
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = 'emoji-pick-btn';
+        btn.className = `emoji-pick-btn ${equipped.has(p.emoji) ? 'is-equipped' : ''}`;
         btn.title = `${p.name}: ${p.shortDesc}`;
         btn.setAttribute('aria-label', `${p.name} - ${p.shortDesc}`);
         btn.textContent = p.emoji;
-        btn.addEventListener('click', () => this.addSticker(p.emoji, 'power'));
+        btn.addEventListener('click', () => this.togglePowerOrAdd(p.emoji));
         grid.appendChild(btn);
       }
     } else {
@@ -378,7 +447,8 @@ export const Phone = {
 
     this.send({ type: 'submit_rooster', rooster: clean });
     this.renderSpectator({
-      phase: 'workshop',
+      phase: this.currentPhase || 'lobby',
+      isLeader: false,
       you: { id: this.playerId, name: clean.name, ready: true, rooster: clean }
     });
     this.showView('phone-spectator');
@@ -411,7 +481,9 @@ export const Phone = {
       const won = msg.champion && msg.champion.id === this.playerId;
       badge.textContent = won ? '🏆 Campeão!' : 'Fim do Torneio';
       title.textContent = won ? 'Você venceu a Rinha!' : `${msg.champion?.name || 'Galo'} venceu!`;
-      desc.textContent = 'Olhe para a TV para iniciar um novo torneio.';
+      desc.textContent = msg.isLeader
+        ? 'Você é o líder da sala: inicie a revanche abaixo!'
+        : 'Olhe para a TV para iniciar um novo torneio.';
     } else if (msg.phase === 'fight' && msg.currentMatch) {
       badge.textContent = inCurrentFight ? '⚔️ É SUA VEZ!' : 'Luta ao Vivo';
       title.textContent = `${msg.currentMatch.fighterA?.name || 'A'} vs ${msg.currentMatch.fighterB?.name || 'B'}`;
@@ -421,15 +493,72 @@ export const Phone = {
     } else if (msg.phase === 'bracket') {
       badge.textContent = 'Chaveamento na TV';
       title.textContent = inCurrentFight ? 'Você vai lutar já já!' : 'Prepare-se!';
-      desc.textContent = 'Veja os confrontos do torneio na tela da TV.';
+      desc.textContent = msg.autoShowPaused
+        ? 'Show automático pausado na TV.'
+        : 'A próxima luta vai começar sozinha na TV!';
     } else {
-      badge.textContent = 'Oficina Pronta';
+      badge.textContent = 'Galo Pronto!';
       title.textContent = 'Galo na Roda!';
-      desc.textContent = 'Aguardando os outros galos ficarem prontos na TV.';
+      desc.textContent = msg.isLeader
+        ? 'Quando todos entrarem, você pode iniciar o torneio direto por aqui.'
+        : 'Aguardando os outros galos terminarem no celular.';
     }
+
+    this.renderLeaderControls(msg);
+  },
+
+  renderLeaderControls(msg) {
+    const wrap = document.getElementById('phone-leader-controls');
+    if (!wrap) return;
+    const isLeader = Boolean(msg.isLeader);
+    const startBtn = document.getElementById('btn-phone-start-tournament');
+    const bracketRow = document.getElementById('phone-leader-bracket-row');
+    const toggleBtn = document.getElementById('btn-phone-bracket-toggle');
+    const rematchRow = document.getElementById('phone-leader-rematch-row');
+
+    const showLobbyStart = isLeader && (msg.phase === 'lobby' || msg.phase === 'workshop');
+    const showBracket = isLeader && msg.phase === 'bracket';
+    const showRematch = isLeader && msg.phase === 'champion';
+
+    wrap.classList.toggle('hidden', !(showLobbyStart || showBracket || showRematch));
+    startBtn?.classList.toggle('hidden', !showLobbyStart);
+    if (startBtn) startBtn.disabled = !msg.canStartTournament;
+
+    bracketRow?.classList.toggle('hidden', !showBracket);
+    if (toggleBtn) {
+      toggleBtn.textContent = msg.autoShowPaused ? '▶️ Retomar Show' : '⏸️ Pausar Show';
+    }
+    rematchRow?.classList.toggle('hidden', !showRematch);
+  },
+
+  resetLeaveButton() {
+    this.confirmLeaveUntil = 0;
+    if (this.confirmLeaveTimer !== null) {
+      clearTimeout(this.confirmLeaveTimer);
+      this.confirmLeaveTimer = null;
+    }
+    const btn = document.getElementById('btn-phone-back');
+    if (btn) btn.textContent = '← Sair';
   },
 
   leaveRoom() {
+    const activeTournament =
+      this.conn &&
+      this.conn.open &&
+      this.currentPhase !== 'lobby' &&
+      this.currentPhase !== 'champion';
+
+    if (activeTournament && Date.now() > this.confirmLeaveUntil) {
+      this.confirmLeaveUntil = Date.now() + 4000;
+      const btn = document.getElementById('btn-phone-back');
+      if (btn) btn.textContent = 'Confirmar Sair';
+      showToast('Toque novamente em Sair para abandonar o torneio.');
+      if (this.confirmLeaveTimer !== null) clearTimeout(this.confirmLeaveTimer);
+      this.confirmLeaveTimer = setTimeout(() => this.resetLeaveButton(), 4000);
+      return;
+    }
+
+    this.resetLeaveButton();
     this.send({ type: 'leave' });
     this.cleanupPeer();
     document.getElementById('screen-phone')?.classList.add('hidden');

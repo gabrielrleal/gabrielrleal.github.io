@@ -4,6 +4,9 @@ import { OCTAGON_CORNER_LIMIT, OCTAGON_HALF_H, OCTAGON_HALF_W } from './arena-si
 const tintedCache = new Map();
 const backdropCache = new Map();
 
+export const STICKER_OFFSET_RATIO = 0.50;
+export const STICKER_FONT_RATIO = 0.24;
+
 export function clearRenderCaches() {
   tintedCache.clear();
   backdropCache.clear();
@@ -57,9 +60,11 @@ export function drawRooster(ctx, rooster, {
   shielded = false,
   knockedOut = false,
   showGroundRing = true,
+  ringColorOverride = null,
   tilt = 0
 } = {}) {
   const color = getColorById(rooster?.colorId);
+  const ringColor = ringColorOverride || color.ring;
   const sprite = getTintedRoosterCanvas(color.id);
   const scale = size / 128;
   const effectiveTilt = knockedOut ? Math.PI * 0.44 * (facing > 0 ? 1 : -1) : tilt;
@@ -67,17 +72,17 @@ export function drawRooster(ctx, rooster, {
 
   if (showGroundRing) {
     ctx.save();
-    ctx.translate(cx, cy + size * 0.36);
-    ctx.scale(1, 0.42);
+    ctx.translate(cx, cy + size * 0.4);
+    ctx.scale(1, 0.4);
     ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
     ctx.beginPath();
-    ctx.arc(0, 0, size * 0.38, 0, Math.PI * 2);
+    ctx.arc(0, 0, size * 0.36, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.strokeStyle = fury ? '#ff7849' : color.ring;
+    ctx.strokeStyle = fury ? '#ff7849' : ringColor;
     ctx.lineWidth = fury ? 5 : 3.5;
     ctx.beginPath();
-    ctx.arc(0, 0, size * 0.44, 0, Math.PI * 2);
+    ctx.arc(0, 0, size * 0.42, 0, Math.PI * 2);
     ctx.stroke();
     ctx.restore();
   }
@@ -107,7 +112,7 @@ export function drawRooster(ctx, rooster, {
   }
 
   ctx.save();
-  // O emoji padrão 🐓 olha para a esquerda; invertemos quando facing > 0
+  // O emoji padrão 🐓 olha para a esquerda; invertemos somente o galo quando facing > 0
   ctx.scale(facing > 0 ? -1 : 1, 1);
 
   if (knockedOut) {
@@ -124,24 +129,30 @@ export function drawRooster(ctx, rooster, {
     ctx.font = `${Math.round(86 * scale)}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
     ctx.fillText('🐓', 0, 4 * scale);
   }
+  ctx.restore();
 
+  // Desenha adesivos em fidelidade 1:1 com a oficina (espelhando apenas se facing < 0)
+  const dir = facing > 0 ? 1 : -1;
   const stickers = Array.isArray(rooster?.stickers) ? rooster.stickers : [];
   for (const st of stickers) {
     ctx.save();
-    // Como a workshop mostra o galo olhando para a direita/frente ou padrão,
-    // desenhamos adesivos no espaço local espelhado com o galo
-    const sx = -(st.x || 0) * (size * 0.48);
-    const sy = (st.y || 0) * (size * 0.48);
+    if (knockedOut) ctx.globalAlpha = 0.72;
+    else if (flash) ctx.globalAlpha = 0.68;
+
+    const sx = (st.x || 0) * dir * (size * STICKER_OFFSET_RATIO);
+    const sy = (st.y || 0) * (size * STICKER_OFFSET_RATIO);
     ctx.translate(sx, sy);
+    ctx.scale(dir, 1);
     ctx.rotate(((st.rotation || 0) * Math.PI) / 180);
-    const stSize = Math.round(34 * scale * (st.scale || 1));
+    if (st.flipX) ctx.scale(-1, 1);
+
+    const stSize = Math.round(size * STICKER_FONT_RATIO * (st.scale || 1));
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.font = `${stSize}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
     ctx.fillText(st.emoji, 0, 0);
     ctx.restore();
   }
-  ctx.restore();
 
   if (knockedOut || stunned) {
     ctx.save();
@@ -322,12 +333,16 @@ export function drawArena(ctx, width, height, sim) {
     ctx.restore();
   }
 
-  // Ordenação por Y para sensação 2.5D
+  // Ordenação por Y para sensação 2.5D e distinção de cor se ambos tiverem a mesma cor
+  const [fA, fB] = sim.fighters;
+  const sameColor = Boolean(fA && fB && fA.color.id === fB.color.id);
+  const altRingColor = fB?.color?.id === 'crimson' ? '#6ca0ff' : '#e04f54';
   const sortedFighters = [...sim.fighters].sort((a, b) => a.y - b.y);
   const roosterSize = Math.round(Math.min(width * 0.125, height * 0.22));
 
   for (const f of sortedFighters) {
     const pos = toScreen(f.x, f.y);
+    const ringColor = sameColor && f === fB ? altRingColor : f.color.ring;
     const isKo = f.hp <= 0;
     const hop = isKo || f.stunTimer > 0 || f.eatTimer > 0
       ? 0
@@ -348,20 +363,21 @@ export function drawArena(ctx, width, height, sim) {
       shielded: f.shieldHits > 0,
       knockedOut: isKo,
       showGroundRing: true,
+      ringColorOverride: ringColor,
       tilt
     });
 
-    // Placa de nome com fundo escuro para nunca colidir com o tablado
+    // Placa de nome com fundo escuro abaixo do aro sem cobrir os pés
     ctx.save();
     const fontSize = Math.max(15, Math.round(height * 0.026));
     ctx.font = `700 ${fontSize}px Georgia, serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const labelY = pos.y + roosterSize * 0.62;
+    const labelY = pos.y + roosterSize * 0.72;
     const padW = Math.max(110, f.name.length * (fontSize * 0.62) + 22);
     const padH = fontSize + 10;
-    ctx.fillStyle = 'rgba(9, 11, 20, 0.84)';
-    ctx.strokeStyle = f.color.ring;
+    ctx.fillStyle = 'rgba(9, 11, 20, 0.86)';
+    ctx.strokeStyle = ringColor;
     ctx.lineWidth = 1.5;
     ctx.fillRect(pos.x - padW / 2, labelY - padH / 2, padW, padH);
     ctx.strokeRect(pos.x - padW / 2, labelY - padH / 2, padW, padH);

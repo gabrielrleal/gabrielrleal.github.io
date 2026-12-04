@@ -492,12 +492,13 @@ input:focus-visible,
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 10px 14px;
+  padding: 8px 12px;
   border-radius: 12px;
   border: 1.5px solid rgba(212, 175, 55, 0.45);
   background: rgba(9, 11, 20, 0.82);
   font-weight: 700;
-  font-size: 1rem;
+  font-size: 0.96rem;
+  min-width: 0;
 }
 
 .chip-color-dot {
@@ -509,9 +510,35 @@ input:focus-visible,
 }
 
 .chip-thumb {
-  width: 36px;
-  height: 36px;
+  width: 40px;
+  height: 40px;
   flex-shrink: 0;
+}
+
+.chip-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 2px;
+}
+
+.chip-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chip-status {
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.chip-status.is-ready {
+  color: #9ae695;
+}
+
+.chip-status.is-waiting {
+  color: var(--gold-bright);
 }
 
 .tv-actions-row {
@@ -668,9 +695,40 @@ input:focus-visible,
 }
 
 .rooster-thumb {
-  width: 68px;
-  height: 68px;
+  width: 60px;
+  height: 60px;
   flex-shrink: 0;
+}
+
+.rooster-thumb-sm {
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+}
+
+.tv-bracket-rounds.is-eight {
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.tv-bracket-rounds.is-eight .bracket-round-col {
+  gap: 7px;
+  min-width: clamp(210px, 21vw, 310px);
+}
+
+.tv-bracket-rounds.is-eight .bracket-match-card {
+  padding: 7px 10px;
+  gap: 3px;
+}
+
+.tv-bracket-rounds.is-eight .bracket-fighter-row {
+  padding: 3px 6px;
+  font-size: 0.88rem;
+}
+
+.tv-bracket-rounds.is-eight .bracket-next-ribbon {
+  font-size: 0.65rem;
+  padding: 1px 10px;
 }
 
 /* TV Fight Arena */
@@ -690,9 +748,17 @@ input:focus-visible,
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 10px;
   font-weight: 700;
   font-size: 1.05rem;
   margin-bottom: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.fighter-hud-name span:first-child {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .hp-track {
@@ -724,6 +790,7 @@ input:focus-visible,
   font-weight: 800;
   color: var(--gold-bright);
   min-width: 96px;
+  font-variant-numeric: tabular-nums;
 }
 
 .fight-timer-box.is-sudden {
@@ -733,11 +800,18 @@ input:focus-visible,
 
 .narrator-ribbon {
   margin: 0 auto 10px;
-  padding: 10px 24px;
+  padding: 0 24px;
+  height: 50px;
   max-width: 880px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   text-align: center;
   font-weight: 700;
-  font-size: clamp(1.08rem, 1.5vw, 1.35rem);
+  font-size: clamp(1rem, 1.4vw, 1.28rem);
 }
 
 .arena-canvas-wrap {
@@ -837,7 +911,7 @@ input:focus-visible,
 .field-group {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
 }
 
 .field-label {
@@ -883,8 +957,8 @@ input:focus-visible,
 
 .sticker-stage {
   position: relative;
-  width: 240px;
-  height: 210px;
+  width: 220px;
+  height: 220px;
   border-radius: 12px;
   background:
     radial-gradient(circle at 50% 50%, rgba(212, 175, 55, 0.14) 0%, transparent 65%),
@@ -1003,26 +1077,58 @@ input:focus-visible,
   color: var(--bone);
 }
 
+.power-desc-strip {
+  min-height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--gold-bright);
+  text-align: center;
+  margin-bottom: 8px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: rgba(9, 11, 20, 0.68);
+}
+
 .emoji-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 8px;
 }
 
+.emoji-grid.is-six {
+  grid-template-columns: repeat(6, 1fr);
+  gap: 6px;
+}
+
 .emoji-pick-btn {
-  min-height: 46px;
+  min-height: 44px;
   border-radius: 10px;
   border: 1.5px solid rgba(212, 175, 55, 0.32);
   background: #0e1324;
-  font-size: 1.45rem;
+  font-size: 1.4rem;
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
+.emoji-pick-btn.is-equipped {
+  background: rgba(212, 175, 55, 0.24);
+  border-color: var(--gold-bright);
+  box-shadow: 0 0 0 2px rgba(212, 175, 55, 0.35);
+}
+
 .emoji-pick-btn:active {
   transform: scale(0.96);
+}
+
+@media (max-width: 640px) {
+  #toast-container {
+    top: 64px;
+  }
 }
 
 .sticky-cta-bar {
@@ -1042,8 +1148,8 @@ input:focus-visible,
 /* Compactação quando teclado virtual abre (390x480) */
 @media (max-height: 540px) {
   .sticker-stage {
-    height: 150px;
-    width: 210px;
+    height: 156px;
+    width: 156px;
   }
 }
 

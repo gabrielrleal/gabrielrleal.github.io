@@ -18,6 +18,8 @@ import {
 } from './utils.js';
 
 const PEER_PREFIX = 'rinha-milhoes-';
+const BRACKET_AUTO_SEC = 4;
+const LOBBY_AUTO_SEC = 3;
 
 const VIEW_MAP = {
   lobby: 'tv-lobby',
@@ -40,6 +42,13 @@ export const TV = {
   lastFrameTime: 0,
   finishDelayTimer: null,
   focusTimer: null,
+  lobbyAutoTimer: null,
+  lobbyAutoInterval: null,
+  autoShow: true,
+  autoShowTimer: null,
+  autoShowInterval: null,
+  autoShowRemaining: 0,
+  paused: false,
   botCounter: 0,
   lastHud: null,
 
@@ -51,7 +60,17 @@ export const TV = {
     return this.phaseCtrl;
   },
 
+  getLeaderPlayer() {
+    return (
+      this.players.find(p => !p.isBot && p.connected) ||
+      this.players.find(p => !p.isBot) ||
+      null
+    );
+  },
+
   setPhase(nextPhase) {
+    this.clearLobbyAutoStart();
+    this.clearBracketAutoShow();
     const ctrl = this.ensurePhaseController();
     this.phase = ctrl.setPhase(nextPhase);
     this.focusPrimaryCta(nextPhase);
@@ -70,9 +89,10 @@ export const TV = {
       if (this.focusTimer !== null) clearTimeout(this.focusTimer);
       this.focusTimer = setTimeout(() => {
         this.focusTimer = null;
-        if (typeof document !== 'undefined') {
-          document.getElementById(id)?.focus();
-        }
+        if (typeof document === 'undefined') return;
+        const exitModal = document.getElementById('modal-exit-confirm');
+        if (exitModal && !exitModal.classList.contains('hidden')) return;
+        document.getElementById(id)?.focus();
       }, 40);
     }
   },
@@ -88,6 +108,8 @@ export const TV = {
     this.bracket = null;
     this.activeMatch = null;
     this.botCounter = 0;
+    this.autoShow = true;
+    this.paused = false;
 
     document.getElementById('tv-room-code').textContent = this.roomCode;
     document.getElementById('tv-room-code-big').textContent = this.roomCode;
@@ -112,9 +134,7 @@ export const TV = {
       const peer = new window.Peer(PEER_PREFIX + this.roomCode);
       this.peer = peer;
 
-      peer.on('open', () => {
-        // Sala aberta na rede P2P
-      });
+      peer.on('open', () => {});
 
       peer.on('connection', conn => {
         conn.on('data', raw => this.handleClientMessage(conn, raw));
@@ -170,6 +190,7 @@ export const TV = {
 
     const player = this.players.find(p => p.conn === conn || p.peerId === conn.peer);
     if (!player) return;
+    const isLeader = this.getLeaderPlayer()?.id === player.id;
 
     if (msg.type === 'submit_rooster') {
       const cleanName = sanitizeName(msg.rooster.name, player.name);
@@ -180,11 +201,40 @@ export const TV = {
       this.renderWorkshop();
       this.sendToPlayer(player);
       showToast(`🐓 ${player.name} está pronto pra rinha!`);
+      this.maybeAutoStartFromReady();
       return;
     }
 
     if (msg.type === 'leave') {
-      this.removePlayer(player);
+      this.handlePlayerLeave(player);
+      return;
+    }
+
+    if (!isLeader) return;
+
+    if (msg.type === 'host_start_tournament') {
+      if ((this.phase === 'lobby' || this.phase === 'workshop') && this.players.length >= 2) {
+        this.startTournament();
+      }
+      return;
+    }
+
+    if (msg.type === 'host_bracket_control') {
+      if (this.phase !== 'bracket') return;
+      if (msg.action === 'toggle_pause') {
+        this.toggleAutoShow();
+      } else if (msg.action === 'start_now') {
+        this.startNextMatch();
+      }
+      return;
+    }
+
+    if (msg.type === 'host_rematch' && this.phase === 'champion') {
+      if (msg.mode === 'workshop') {
+        this.openWorkshop();
+      } else {
+        this.backToLobby();
+      }
     }
   },
 
@@ -200,7 +250,7 @@ export const TV = {
       existing.connected = true;
       this.renderLobby();
       this.renderWorkshop();
-      this.sendToPlayer(existing);
+      this.broadcastSync();
       showToast(`📱 ${existing.name} reconectou!`);
       return;
     }
@@ -215,6 +265,7 @@ export const TV = {
       return;
     }
 
+    this.clearLobbyAutoStart();
     const id = 'p-' + Math.random().toString(36).slice(2, 8);
     const player = {
       id,
@@ -230,25 +281,33 @@ export const TV = {
     this.players.push(player);
     this.renderLobby();
     this.renderWorkshop();
-    this.sendToPlayer(player);
+    this.broadcastSync();
     showToast(`🐓 ${cleanName} entrou na roda!`);
+  },
+
+  handlePlayerLeave(player) {
+    if (this.phase === 'lobby') {
+      this.removePlayer(player);
+      showToast(`📱 ${player.name} saiu da sala.`);
+      return;
+    }
+    player.connected = false;
+    this.renderLobby();
+    this.broadcastSync();
+    showToast(`📱 ${player.name} saiu — galo segue no automático!`);
   },
 
   handleDisconnect(conn) {
     const player = this.players.find(p => p.conn === conn);
     if (!player) return;
-    if (this.phase === 'lobby') {
-      this.removePlayer(player);
-    } else {
-      player.connected = false;
-      this.renderLobby();
-    }
+    this.handlePlayerLeave(player);
   },
 
   removePlayer(player) {
     this.players = this.players.filter(p => p.id !== player.id);
     this.renderLobby();
     this.renderWorkshop();
+    this.broadcastSync();
   },
 
   fillWithBots() {
@@ -258,7 +317,6 @@ export const TV = {
     }
 
     const target = this.players.length < 4 ? 4 : 8;
-
     const usedNames = new Set(this.players.map(p => p.name));
     while (this.players.length < target) {
       this.botCounter += 1;
@@ -268,20 +326,67 @@ export const TV = {
     }
 
     this.renderLobby();
+    this.broadcastSync();
     showToast(`🤖 Chave completa com ${this.players.length} galos!`);
-    document.getElementById('btn-open-workshop')?.focus();
+    document.getElementById('btn-lobby-start')?.focus();
+  },
+
+  clearLobbyAutoStart() {
+    if (this.lobbyAutoTimer !== null) {
+      clearTimeout(this.lobbyAutoTimer);
+      this.lobbyAutoTimer = null;
+    }
+    if (this.lobbyAutoInterval !== null) {
+      clearInterval(this.lobbyAutoInterval);
+      this.lobbyAutoInterval = null;
+    }
+  },
+
+  maybeAutoStartFromReady() {
+    if (this.phase !== 'lobby' && this.phase !== 'workshop') return;
+    if (this.players.length < 2 || this.paused) return;
+    const humans = this.players.filter(p => !p.isBot && p.connected);
+    if (!humans.length || !humans.every(p => p.ready)) return;
+
+    this.clearLobbyAutoStart();
+    let left = LOBBY_AUTO_SEC;
+    const hintEl = document.getElementById('tv-lobby-hint');
+    if (hintEl) hintEl.textContent = `Todos os galos prontos! Torneio começa em ${left}s...`;
+
+    this.lobbyAutoInterval = setInterval(() => {
+      left -= 1;
+      if (hintEl && left > 0) {
+        hintEl.textContent = `Todos os galos prontos! Torneio começa em ${left}s...`;
+      }
+    }, 1000);
+
+    this.lobbyAutoTimer = setTimeout(() => {
+      this.clearLobbyAutoStart();
+      if ((this.phase === 'lobby' || this.phase === 'workshop') && !this.paused && this.players.length >= 2) {
+        this.startTournament();
+      }
+    }, LOBBY_AUTO_SEC * 1000);
   },
 
   renderLobby() {
     document.getElementById('tv-player-count').textContent = String(this.players.length);
-    const openBtn = document.getElementById('btn-open-workshop');
-    if (openBtn) openBtn.disabled = this.players.length < 2;
+
+    const fillBtn = document.getElementById('btn-fill-bots');
+    if (fillBtn) fillBtn.disabled = this.players.length >= MAX_PLAYERS;
+
+    const startBtn = document.getElementById('btn-lobby-start');
+    if (startBtn) startBtn.disabled = this.players.length < 2;
 
     const hintEl = document.getElementById('tv-lobby-hint');
-    if (hintEl) {
-      hintEl.textContent = this.players.length < 2
-        ? 'Conecte pelo menos 2 galos ou complete com Bots.'
-        : `${this.players.length} galos prontos para entrar na Oficina!`;
+    if (hintEl && this.lobbyAutoTimer === null) {
+      if (this.players.length < 2) {
+        hintEl.textContent = 'Conecte pelo menos 2 galos ou complete com Bots.';
+      } else {
+        const waiting = this.players.filter(p => !p.isBot && !p.ready).length;
+        hintEl.textContent = waiting > 0
+          ? `Aguardando ${waiting} jogador(es) terminarem no celular...`
+          : `${this.players.length} galos prontos para o torneio!`;
+      }
     }
 
     const list = document.getElementById('tv-lobby-players');
@@ -296,6 +401,8 @@ export const TV = {
       return;
     }
 
+    const leaderId = this.getLeaderPlayer()?.id;
+
     for (const p of this.players) {
       const chip = document.createElement('div');
       chip.className = 'tv-player-chip';
@@ -305,14 +412,25 @@ export const TV = {
       dot.style.backgroundColor = color.ring;
 
       const thumb = document.createElement('canvas');
-      thumb.width = 44;
-      thumb.height = 44;
+      thumb.width = 48;
+      thumb.height = 48;
       thumb.className = 'chip-thumb';
       renderRoosterThumb(thumb, p.rooster);
 
+      const meta = document.createElement('div');
+      meta.className = 'chip-meta';
+
       const label = document.createElement('span');
-      label.textContent = p.isBot ? `🤖 ${p.name}` : p.name;
-      chip.append(dot, thumb, label);
+      label.className = 'chip-name';
+      const prefix = p.id === leaderId ? '👑 ' : (p.isBot ? '🤖 ' : '');
+      label.textContent = `${prefix}${p.name}`;
+
+      const stateTag = document.createElement('span');
+      stateTag.className = `chip-status ${p.ready ? 'is-ready' : 'is-waiting'}`;
+      stateTag.textContent = p.ready ? '✅ Pronto' : '⏳ Montando...';
+
+      meta.append(label, stateTag);
+      chip.append(dot, thumb, meta);
       list.appendChild(chip);
     }
   },
@@ -366,6 +484,7 @@ export const TV = {
       return;
     }
 
+    this.clearLobbyAutoStart();
     for (const p of this.players) {
       if (!p.ready) p.ready = true;
     }
@@ -377,10 +496,72 @@ export const TV = {
     this.renderBracket();
   },
 
+  clearBracketAutoShow() {
+    if (this.autoShowTimer !== null) {
+      clearTimeout(this.autoShowTimer);
+      this.autoShowTimer = null;
+    }
+    if (this.autoShowInterval !== null) {
+      clearInterval(this.autoShowInterval);
+      this.autoShowInterval = null;
+    }
+  },
+
+  toggleAutoShow(forceValue) {
+    this.autoShow = typeof forceValue === 'boolean' ? forceValue : !this.autoShow;
+    this.updateBracketAutoUi();
+    if (this.phase === 'bracket') {
+      if (this.autoShow && !this.paused) {
+        this.scheduleBracketAutoShow();
+      } else {
+        this.clearBracketAutoShow();
+      }
+      this.broadcastSync();
+    }
+  },
+
+  updateBracketAutoUi() {
+    const autoBtn = document.getElementById('btn-bracket-auto');
+    if (autoBtn) {
+      autoBtn.textContent = this.autoShow ? '⏸️ Pausar Show' : '▶️ Retomar Show';
+    }
+    const sub = document.getElementById('tv-bracket-subtitle');
+    if (sub && !this.autoShow) {
+      sub.textContent = 'Show Automático pausado — use Iniciar Agora ou Retomar.';
+    }
+  },
+
+  scheduleBracketAutoShow() {
+    this.clearBracketAutoShow();
+    if (!this.autoShow || this.paused || this.phase !== 'bracket') return;
+    const nextMatch = window.RinhaState.getNextMatch(this.bracket);
+    if (!nextMatch) return;
+
+    this.autoShowRemaining = BRACKET_AUTO_SEC;
+    const sub = document.getElementById('tv-bracket-subtitle');
+    if (sub) sub.textContent = `Próxima luta em ${this.autoShowRemaining}s...`;
+
+    this.autoShowInterval = setInterval(() => {
+      this.autoShowRemaining = Math.max(0, this.autoShowRemaining - 1);
+      if (sub && this.autoShowRemaining > 0) {
+        sub.textContent = `Próxima luta em ${this.autoShowRemaining}s...`;
+      }
+    }, 1000);
+
+    this.autoShowTimer = setTimeout(() => {
+      this.clearBracketAutoShow();
+      if (this.phase === 'bracket' && this.autoShow && !this.paused) {
+        this.startNextMatch();
+      }
+    }, BRACKET_AUTO_SEC * 1000);
+  },
+
   renderBracket() {
     const container = document.getElementById('tv-bracket-rounds');
     if (!container || !this.bracket) return;
     container.replaceChildren();
+    const isEight = this.bracket.size >= 8;
+    container.classList.toggle('is-eight', isEight);
 
     const nextMatch = window.RinhaState.getNextMatch(this.bracket);
     this.activeMatch = nextMatch;
@@ -417,9 +598,9 @@ export const TV = {
         vs.textContent = 'VS';
 
         card.append(
-          this.buildBracketFighterRow(match.fighterA, match.winnerId),
+          this.buildBracketFighterRow(match.fighterA, match.winnerId, match, isEight),
           vs,
-          this.buildBracketFighterRow(match.fighterB, match.winnerId)
+          this.buildBracketFighterRow(match.fighterB, match.winnerId, match, isEight)
         );
         col.appendChild(card);
       }
@@ -437,9 +618,14 @@ export const TV = {
     if (btnStart) {
       btnStart.disabled = !nextMatch;
     }
+
+    this.updateBracketAutoUi();
+    if (this.autoShow && !this.paused && nextMatch) {
+      this.scheduleBracketAutoShow();
+    }
   },
 
-  buildBracketFighterRow(fighter, winnerId) {
+  buildBracketFighterRow(fighter, winnerId, match = null, compact = false) {
     const row = document.createElement('div');
     const isWinner = Boolean(fighter && winnerId && fighter.id === winnerId);
     const isLoser = Boolean(fighter && winnerId && fighter.id !== winnerId);
@@ -447,16 +633,17 @@ export const TV = {
 
     if (!fighter) {
       const tbd = document.createElement('span');
-      tbd.textContent = 'A definir...';
-      tbd.style.opacity = '0.55';
+      tbd.textContent = match?.winnerId ? 'Folga (W.O.)' : 'A definir...';
+      tbd.style.opacity = '0.62';
       row.appendChild(tbd);
       return row;
     }
 
     const canvas = document.createElement('canvas');
-    canvas.width = 84;
-    canvas.height = 84;
-    canvas.className = 'rooster-thumb';
+    const px = compact ? 52 : 84;
+    canvas.width = px;
+    canvas.height = px;
+    canvas.className = compact ? 'rooster-thumb-sm' : 'rooster-thumb';
     renderRoosterThumb(canvas, fighter.rooster);
 
     const name = document.createElement('span');
@@ -469,6 +656,7 @@ export const TV = {
     const match = window.RinhaState.getNextMatch(this.bracket);
     if (!match || !match.fighterA || !match.fighterB) return;
 
+    this.clearBracketAutoShow();
     this.activeMatch = match;
     this.sim = createFightSim(match.fighterA, match.fighterB);
     this.lastHud = null;
@@ -479,9 +667,25 @@ export const TV = {
     document.getElementById('hud-right-name').textContent = match.fighterB.name;
     this.updateFightHud();
 
+    this.startFightLoop();
+  },
+
+  startFightLoop() {
     this.stopFightLoop();
+    if (!this.sim || this.paused) return;
+
+    if (this.sim.finished) {
+      this.showKoBanner();
+      this.finishDelayTimer = setTimeout(() => this.onFightFinished(), 1400);
+      return;
+    }
+
     this.lastFrameTime = performance.now();
     const tick = now => {
+      if (this.paused) {
+        this.rafId = null;
+        return;
+      }
       const dt = (now - this.lastFrameTime) / 1000;
       this.lastFrameTime = now;
 
@@ -504,6 +708,24 @@ export const TV = {
     };
 
     this.rafId = requestAnimationFrame(tick);
+  },
+
+  setPaused(paused) {
+    this.paused = Boolean(paused);
+    if (this.paused) {
+      this.stopFightLoop();
+      this.clearBracketAutoShow();
+      this.clearLobbyAutoStart();
+      return;
+    }
+
+    if (this.phase === 'fight') {
+      this.startFightLoop();
+    } else if (this.phase === 'bracket' && this.autoShow) {
+      this.scheduleBracketAutoShow();
+    } else if (this.phase === 'lobby' || this.phase === 'workshop') {
+      this.maybeAutoStartFromReady();
+    }
   },
 
   showKoBanner() {
@@ -558,7 +780,7 @@ export const TV = {
   },
 
   onFightFinished() {
-    if (!this.sim || !this.activeMatch || !this.bracket) return;
+    if (this.paused || !this.sim || !this.activeMatch || !this.bracket) return;
     window.RinhaState.recordMatchWinner(this.bracket, this.activeMatch.id, this.sim.winnerId);
 
     const champion = window.RinhaState.getChampion(this.bracket);
@@ -577,6 +799,8 @@ export const TV = {
 
   backToLobby() {
     this.stopFightLoop();
+    this.clearBracketAutoShow();
+    this.clearLobbyAutoStart();
     this.bracket = null;
     this.activeMatch = null;
     this.setPhase('lobby');
@@ -585,19 +809,24 @@ export const TV = {
 
   sendToPlayer(player) {
     if (!player || player.isBot || !player.conn || !player.conn.open) return;
+    const leaderId = this.getLeaderPlayer()?.id;
     try {
       player.conn.send(buildStateSyncPayload({
         phase: this.phase,
         player,
         currentMatch: this.activeMatch,
         champion: this.bracket ? window.RinhaState.getChampion(this.bracket) : null,
-        players: this.players
+        players: this.players,
+        isLeader: player.id === leaderId,
+        autoShowPaused: !this.autoShow,
+        canStartTournament: this.players.length >= 2
       }));
     } catch (e) {}
   },
 
   broadcastSync() {
     const champion = this.bracket ? window.RinhaState.getChampion(this.bracket) : null;
+    const leaderId = this.getLeaderPlayer()?.id;
     for (const p of this.players) {
       if (p.isBot || !p.conn || !p.conn.open) continue;
       try {
@@ -606,7 +835,10 @@ export const TV = {
           player: p,
           currentMatch: this.activeMatch,
           champion,
-          players: this.players
+          players: this.players,
+          isLeader: p.id === leaderId,
+          autoShowPaused: !this.autoShow,
+          canStartTournament: this.players.length >= 2
         }));
       } catch (e) {}
     }
@@ -625,6 +857,8 @@ export const TV = {
 
   cleanup() {
     this.stopFightLoop();
+    this.clearLobbyAutoStart();
+    this.clearBracketAutoShow();
     if (this.focusTimer !== null) {
       clearTimeout(this.focusTimer);
       this.focusTimer = null;
