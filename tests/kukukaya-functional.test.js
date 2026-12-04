@@ -1076,3 +1076,134 @@ test('TV.removePlayerFromLobby remove bots ou libera assento no lobby e promove 
     env.restore();
   }
 });
+
+test('PeerJS é carregado sob demanda (lazy-load) em TV.initPeer e Phone.joinRoom sem pesar no boot', async () => {
+  const html = fs.readFileSync(path.join(ROOT, 'games/kukukaya/index.html'), 'utf8');
+  assert.equal(/peerjs\.min\.js/.test(html), false);
+
+  const prevPeer = globalThis.Peer;
+  const prevWindowPeer = globalThis.window?.Peer;
+  delete globalThis.Peer;
+
+  const env = installFakeBrowserEnv();
+  const appendedScripts = [];
+  const origCreateElement = env.doc.createElement.bind(env.doc);
+
+  let shouldFailScript = false;
+  env.doc.head = {
+    appendChild(el) {
+      appendedScripts.push(el);
+      queueMicrotask(() => {
+        if (shouldFailScript) {
+          el._listeners.error?.();
+        } else {
+          globalThis.Peer = function LazyFakePeer() {
+            return {
+              destroyed: false,
+              disconnected: false,
+              on() {},
+              connect() {
+                return { on() {} };
+              },
+              destroy() {}
+            };
+          };
+          el._listeners.load?.();
+        }
+      });
+      return el;
+    }
+  };
+  env.doc.createElement = tag => {
+    if (String(tag).toLowerCase() !== 'script') return origCreateElement(tag);
+    return {
+      tagName: 'SCRIPT',
+      src: '',
+      async: false,
+      dataset: {},
+      _listeners: {},
+      addEventListener(type, fn) {
+        this._listeners[type] = fn;
+      },
+      remove() {}
+    };
+  };
+
+  const { TV } = await import('../games/kukukaya/js/tv-host.js');
+  const { Phone } = await import('../games/kukukaya/js/phone-controller.js');
+  const prevTvPeer = TV.peer;
+  const prevTvRoomCode = TV.roomCode;
+  const prevPhonePeer = Phone.peer;
+
+  try {
+    // 1) Falha no carregamento do script na TV mostra erro amigável e permite nova tentativa
+    shouldFailScript = true;
+    TV.roomCode = 'LAZY';
+    TV.initPeer();
+    await new Promise(r => setTimeout(r, 15));
+    assert.match(env.getOrCreate('tv-peer-status').textContent, /Erro ao carregar a conexão P2P local/);
+    assert.equal(appendedScripts.length, 1);
+    assert.equal(appendedScripts[0].src, './vendor/peerjs.min.js');
+
+    // 2) Retry bem-sucedido carrega Peer sob demanda e cria instância na TV
+    shouldFailScript = false;
+    TV.initPeer();
+    await new Promise(r => setTimeout(r, 15));
+    assert.ok(TV.peer);
+    assert.equal(appendedScripts.length, 2);
+
+    // 3) Celular carrega PeerJS sob demanda quando globalThis.Peer não existe ainda
+    delete globalThis.Peer;
+    const phoneEnv = installFakeBrowserEnv();
+    const phoneScripts = [];
+    const origPhoneCreate = phoneEnv.doc.createElement.bind(phoneEnv.doc);
+    phoneEnv.doc.head = {
+      appendChild(el) {
+        phoneScripts.push(el);
+        queueMicrotask(() => {
+          globalThis.Peer = function PhoneLazyFakePeer() {
+            return {
+              on() {},
+              connect() { return { on() {} }; },
+              destroy() {}
+            };
+          };
+          el._listeners.load?.();
+        });
+        return el;
+      }
+    };
+    phoneEnv.doc.createElement = tag => {
+      if (String(tag).toLowerCase() !== 'script') return origPhoneCreate(tag);
+      return {
+        tagName: 'SCRIPT',
+        src: '',
+        async: false,
+        dataset: {},
+        _listeners: {},
+        addEventListener(type, fn) { this._listeners[type] = fn; },
+        remove() {}
+      };
+    };
+    try {
+      phoneEnv.getOrCreate('input-room-code', 'input').value = 'LAZY';
+      phoneEnv.getOrCreate('input-player-name', 'input').value = 'Ana';
+      Phone.joinRoom();
+      await new Promise(r => setTimeout(r, 15));
+      assert.ok(Phone.peer);
+      assert.equal(phoneScripts.length, 1);
+      assert.equal(phoneScripts[0].src, './vendor/peerjs.min.js');
+    } finally {
+      phoneEnv.restore();
+    }
+  } finally {
+    clearTimeout(TV.peerReconnectTimer);
+    TV.peer = prevTvPeer;
+    TV.roomCode = prevTvRoomCode;
+    Phone.peer = prevPhonePeer;
+    if (prevPeer === undefined) delete globalThis.Peer;
+    else globalThis.Peer = prevPeer;
+    if (prevWindowPeer !== undefined && globalThis.window) globalThis.window.Peer = prevWindowPeer;
+    env.restore();
+  }
+});

@@ -110,6 +110,21 @@ export const TV = {
     this.peerReconnectAttempts = 0;
     statusEl.textContent = 'Conectando à rede PeerJS...';
 
+    if (typeof Peer === 'undefined') {
+      loadScriptOnce('./vendor/peerjs.min.js')
+        .then(() => {
+          if (typeof Peer === 'undefined') {
+            statusEl.textContent = 'Erro ao carregar a conexão P2P local. Recarregue a página.';
+            return;
+          }
+          this.initPeer();
+        })
+        .catch(() => {
+          statusEl.textContent = 'Erro ao carregar a conexão P2P local. Recarregue a página.';
+        });
+      return;
+    }
+
     try {
       this.peer = new Peer('kukukaya-' + this.roomCode, { debug: 1 });
     } catch (e) {

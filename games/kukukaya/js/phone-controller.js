@@ -9,7 +9,8 @@ import {
   formatBridgeWord,
   buildStep2Starters,
   cleanStartText,
-  cleanEndText
+  cleanEndText,
+  loadScriptOnce
 } from './utils.js';
 import { parseHostMessage, applyVotesDelta, ALLOWED_REACTIONS } from './protocol.js';
 
@@ -176,13 +177,35 @@ export const Phone = {
     const btn = document.getElementById('btn-join-room');
     btn.disabled = true;
     btn.textContent = 'Conectando à Bruxa...';
-    this.peer = new Peer();
-    this.peer.on('open', () => {
-      this.conn = this.peer.connect('kukukaya-' + code, { reliable: true });
-      this.conn.on('open', () => this.conn.send({ type: 'join', name }));
-      this.conn.on('data', msg => this.handleHostMessage(msg));
-      this.conn.on('close', () => this.handleHostDisconnect());
-      this.conn.on('error', err => {
+
+    const startPeerConnection = () => {
+      try {
+        this.peer = new Peer();
+      } catch (e) {
+        showToast('Erro ao iniciar a conexão P2P. Tente novamente.');
+        if (badge) badge.textContent = `Sala ${code} • Pronto para entrar`;
+        btn.disabled = false;
+        btn.textContent = '🔮 Entrar no Ritual';
+        return;
+      }
+
+      this.peer.on('open', () => {
+        this.conn = this.peer.connect('kukukaya-' + code, { reliable: true });
+        this.conn.on('open', () => this.conn.send({ type: 'join', name }));
+        this.conn.on('data', msg => this.handleHostMessage(msg));
+        this.conn.on('close', () => this.handleHostDisconnect());
+        this.conn.on('error', err => {
+          if (this.playerIdx >= 0) {
+            this.handleHostDisconnect();
+          } else {
+            showToast(peerErrorMessage(err?.type));
+            if (badge) badge.textContent = `Sala ${code} • Pronto para entrar`;
+            btn.disabled = false;
+            btn.textContent = '🔮 Entrar no Ritual';
+          }
+        });
+      });
+      this.peer.on('error', err => {
         if (this.playerIdx >= 0) {
           this.handleHostDisconnect();
         } else {
@@ -192,17 +215,30 @@ export const Phone = {
           btn.textContent = '🔮 Entrar no Ritual';
         }
       });
-    });
-    this.peer.on('error', err => {
-      if (this.playerIdx >= 0) {
-        this.handleHostDisconnect();
-      } else {
-        showToast(peerErrorMessage(err?.type));
-        if (badge) badge.textContent = `Sala ${code} • Pronto para entrar`;
-        btn.disabled = false;
-        btn.textContent = '🔮 Entrar no Ritual';
-      }
-    });
+    };
+
+    if (typeof Peer === 'undefined') {
+      loadScriptOnce('./vendor/peerjs.min.js')
+        .then(() => {
+          if (typeof Peer === 'undefined') {
+            showToast('Não foi possível carregar a conexão P2P local. Tente novamente.');
+            if (badge) badge.textContent = `Sala ${code} • Pronto para entrar`;
+            btn.disabled = false;
+            btn.textContent = '🔮 Entrar no Ritual';
+            return;
+          }
+          startPeerConnection();
+        })
+        .catch(() => {
+          showToast('Não foi possível carregar a conexão P2P local. Tente novamente.');
+          if (badge) badge.textContent = `Sala ${code} • Pronto para entrar`;
+          btn.disabled = false;
+          btn.textContent = '🔮 Entrar no Ritual';
+        });
+      return;
+    }
+
+    startPeerConnection();
   },
 
   handleHostDisconnect() {
