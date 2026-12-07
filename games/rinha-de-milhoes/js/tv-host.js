@@ -134,9 +134,22 @@ export const TV = {
     this.initPeer();
   },
 
-  initPeer() {
+  async initPeer() {
+    const activeRoom = this.roomCode;
     if (typeof window.Peer !== 'function') {
-      showToast('PeerJS ainda carregando, usando modo local com bots.');
+      try {
+        await loadScriptOnce('./vendor/peerjs.min.js');
+      } catch (e) {
+        showToast('Não foi possível carregar PeerJS. Usando modo local com bots.');
+        return;
+      }
+      if (typeof window === 'undefined' || !this.roomCode || this.roomCode !== activeRoom) {
+        return;
+      }
+    }
+
+    if (typeof window.Peer !== 'function') {
+      showToast('PeerJS indisponível. Usando modo local com bots.');
       return;
     }
 
