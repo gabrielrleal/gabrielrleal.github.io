@@ -53,6 +53,13 @@ export const Phone = {
       nameInput.value = ROOSTER_NAMES[Math.floor(Math.random() * ROOSTER_NAMES.length)];
     }
 
+    this.roomCode = '';
+    const pill = document.getElementById('phone-room-pill');
+    if (pill) {
+      pill.textContent = '----';
+      pill.classList.add('hidden');
+    }
+
     this.resetLeaveButton();
     this.showView('phone-join');
     this.initWorkshopUi();
@@ -109,7 +116,10 @@ export const Phone = {
         conn.on('open', () => {
           this.roomCode = code;
           const pill = document.getElementById('phone-room-pill');
-          if (pill) pill.textContent = code;
+          if (pill) {
+            pill.textContent = code;
+            pill.classList.remove('hidden');
+          }
           conn.send({ type: 'join', name });
           this.showView('phone-workshop');
           this.renderWorkshop();
@@ -137,6 +147,7 @@ export const Phone = {
 
     if (msg.type === 'join_error') {
       showToast(msg.message || 'Não foi possível entrar na sala.');
+      document.getElementById('phone-room-pill')?.classList.add('hidden');
       this.showView('phone-join');
       return;
     }
@@ -205,6 +216,15 @@ export const Phone = {
     });
   },
 
+  randomizeName() {
+    const others = ROOSTER_NAMES.filter(n => n !== this.rooster.name);
+    const pool = others.length ? others : ROOSTER_NAMES;
+    const pickedName = pool[Math.floor(Math.random() * pool.length)];
+    this.rooster.name = pickedName;
+    const nameEl = document.getElementById('input-rooster-name');
+    if (nameEl) nameEl.value = pickedName;
+  },
+
   randomizeRooster() {
     const pickedName = ROOSTER_NAMES[Math.floor(Math.random() * ROOSTER_NAMES.length)];
     this.rooster = createRandomRooster(pickedName, this.playerId || 'local');
@@ -247,6 +267,11 @@ export const Phone = {
     const funCount = this.rooster.stickers.filter(s => s.kind === 'fun').length;
 
     if (kind === 'power' && powerCount >= MAX_POWER_STICKERS) {
+      const power = getPowerByEmoji(emoji);
+      const descEl = document.getElementById('phone-power-desc');
+      if (power && descEl) {
+        descEl.textContent = `${power.emoji} ${power.name}: ${power.shortDesc}`;
+      }
       showToast(`Limite de ${MAX_POWER_STICKERS} poderes! Toque num equipado para tirar.`);
       return;
     }
@@ -311,6 +336,9 @@ export const Phone = {
   },
 
   renderWorkshop() {
+    if (!this.selectedStickerId && this.rooster.stickers.length > 0) {
+      this.selectedStickerId = this.rooster.stickers[0].id;
+    }
     this.renderBaseRooster();
     this.renderStickersLayer();
     this.renderColors();
@@ -411,18 +439,29 @@ export const Phone = {
       for (const p of POWER_EMOJIS) {
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = `emoji-pick-btn ${equipped.has(p.emoji) ? 'is-equipped' : ''}`;
+        btn.className = `emoji-pick-btn is-power ${equipped.has(p.emoji) ? 'is-equipped' : ''}`;
         btn.title = `${p.name}: ${p.shortDesc}`;
         btn.setAttribute('aria-label', `${p.name} - ${p.shortDesc}`);
-        btn.textContent = p.emoji;
+        const iconSpan = document.createElement('span');
+        iconSpan.className = 'emoji-pick-icon';
+        iconSpan.setAttribute('aria-hidden', 'true');
+        iconSpan.textContent = p.emoji;
+        const labelSpan = document.createElement('span');
+        labelSpan.className = 'emoji-pick-label';
+        labelSpan.textContent = p.name;
+        btn.append(iconSpan, labelSpan);
         btn.addEventListener('click', () => this.togglePowerOrAdd(p.emoji));
         grid.appendChild(btn);
       }
     } else {
+      const equippedFun = new Set(
+        this.rooster.stickers.filter(s => s.kind === 'fun').map(s => s.emoji)
+      );
       for (const emoji of FUN_EMOJIS) {
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = 'emoji-pick-btn';
+        btn.className = `emoji-pick-btn ${equippedFun.has(emoji) ? 'is-equipped' : ''}`;
+        btn.setAttribute('aria-label', `Zoeira ${emoji}`);
         btn.textContent = emoji;
         btn.addEventListener('click', () => this.addSticker(emoji, 'fun'));
         grid.appendChild(btn);
@@ -561,6 +600,12 @@ export const Phone = {
     this.resetLeaveButton();
     this.send({ type: 'leave' });
     this.cleanupPeer();
+    this.roomCode = '';
+    const pill = document.getElementById('phone-room-pill');
+    if (pill) {
+      pill.textContent = '----';
+      pill.classList.add('hidden');
+    }
     document.getElementById('screen-phone')?.classList.add('hidden');
     document.getElementById('screen-landing')?.classList.remove('hidden');
   },
