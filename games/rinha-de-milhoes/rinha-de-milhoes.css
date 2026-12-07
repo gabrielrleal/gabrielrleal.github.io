@@ -417,12 +417,12 @@ input:focus-visible,
 /* TV Lobby */
 .tv-lobby-grid {
   display: grid;
-  grid-template-columns: 320px 1fr;
-  gap: 22px;
+  grid-template-columns: clamp(230px, 30vw, 320px) 1fr;
+  gap: 18px;
   align-items: stretch;
 }
 
-@media (max-width: 900px) {
+@media (max-width: 680px) {
   .tv-lobby-grid {
     grid-template-columns: 1fr;
   }
@@ -1143,6 +1143,64 @@ input:focus-visible,
 .sticky-cta-bar .btn-gold {
   width: 100%;
   font-size: 1.05rem;
+}
+
+/* Modo compacto para Smart TVs com escala 2x (960x540 / 854x480) */
+@media (max-height: 600px) {
+  .tv-shell {
+    padding: 8px 16px 10px;
+  }
+  .tv-topbar {
+    margin-bottom: 8px;
+  }
+  .tv-qr-panel,
+  .tv-players-panel {
+    padding: 12px 14px;
+    gap: 8px;
+  }
+  .tv-room-code {
+    font-size: 1.65rem;
+    padding: 4px 12px;
+  }
+  .qr-box {
+    min-width: 132px;
+    min-height: 132px;
+    padding: 8px;
+  }
+  .qr-box img,
+  .qr-box canvas {
+    max-width: 120px;
+    max-height: 120px;
+  }
+  .tv-section-title {
+    font-size: 1.25rem;
+  }
+  .fight-hud {
+    margin-bottom: 6px;
+  }
+  .fighter-hud-card {
+    padding: 6px 10px;
+  }
+  .fight-timer-box {
+    font-size: 1.35rem;
+    padding: 5px 12px;
+  }
+  .narrator-ribbon {
+    height: 40px;
+    margin-bottom: 6px;
+    font-size: 0.96rem;
+  }
+  .arena-canvas-wrap {
+    max-height: 62vh;
+  }
+  .champion-card {
+    padding: 16px 20px;
+    gap: 8px;
+  }
+  .champion-canvas {
+    width: 116px;
+    height: 116px;
+  }
 }
 
 /* Compactação quando teclado virtual abre (390x480) */
