@@ -19,7 +19,6 @@ import {
 
 const PEER_PREFIX = 'rinha-milhoes-';
 const BRACKET_AUTO_SEC = 4;
-const LOBBY_AUTO_SEC = 3;
 
 const VIEW_MAP = {
   lobby: 'tv-lobby',
@@ -52,8 +51,6 @@ export const TV = {
   lastFrameTime: 0,
   finishDelayTimer: null,
   focusTimer: null,
-  lobbyAutoTimer: null,
-  lobbyAutoInterval: null,
   autoShow: true,
   autoShowTimer: null,
   autoShowInterval: null,
@@ -79,7 +76,6 @@ export const TV = {
   },
 
   setPhase(nextPhase) {
-    this.clearLobbyAutoStart();
     this.clearBracketAutoShow();
     const ctrl = this.ensurePhaseController();
     this.phase = ctrl.setPhase(nextPhase);
@@ -211,7 +207,6 @@ export const TV = {
       this.renderWorkshop();
       this.sendToPlayer(player);
       showToast(`🐓 ${player.name} está pronto pra rinha!`);
-      this.maybeAutoStartFromReady();
       return;
     }
 
@@ -275,7 +270,6 @@ export const TV = {
       return;
     }
 
-    this.clearLobbyAutoStart();
     const id = 'p-' + Math.random().toString(36).slice(2, 8);
     const player = {
       id,
@@ -341,43 +335,6 @@ export const TV = {
     document.getElementById('btn-lobby-start')?.focus();
   },
 
-  clearLobbyAutoStart() {
-    if (this.lobbyAutoTimer !== null) {
-      clearTimeout(this.lobbyAutoTimer);
-      this.lobbyAutoTimer = null;
-    }
-    if (this.lobbyAutoInterval !== null) {
-      clearInterval(this.lobbyAutoInterval);
-      this.lobbyAutoInterval = null;
-    }
-  },
-
-  maybeAutoStartFromReady() {
-    if (this.phase !== 'lobby' && this.phase !== 'workshop') return;
-    if (this.players.length < 2 || this.paused) return;
-    const humans = this.players.filter(p => !p.isBot && p.connected);
-    if (!humans.length || !humans.every(p => p.ready)) return;
-
-    this.clearLobbyAutoStart();
-    let left = LOBBY_AUTO_SEC;
-    const hintEl = document.getElementById('tv-lobby-hint');
-    if (hintEl) hintEl.textContent = `Todos os galos prontos! Torneio começa em ${left}s...`;
-
-    this.lobbyAutoInterval = setInterval(() => {
-      left -= 1;
-      if (hintEl && left > 0) {
-        hintEl.textContent = `Todos os galos prontos! Torneio começa em ${left}s...`;
-      }
-    }, 1000);
-
-    this.lobbyAutoTimer = setTimeout(() => {
-      this.clearLobbyAutoStart();
-      if ((this.phase === 'lobby' || this.phase === 'workshop') && !this.paused && this.players.length >= 2) {
-        this.startTournament();
-      }
-    }, LOBBY_AUTO_SEC * 1000);
-  },
-
   renderLobby() {
     document.getElementById('tv-player-count').textContent = String(this.players.length);
 
@@ -388,14 +345,14 @@ export const TV = {
     if (startBtn) startBtn.disabled = this.players.length < 2;
 
     const hintEl = document.getElementById('tv-lobby-hint');
-    if (hintEl && this.lobbyAutoTimer === null) {
+    if (hintEl) {
       if (this.players.length < 2) {
         hintEl.textContent = 'Conecte pelo menos 2 galos ou complete com Bots.';
       } else {
         const waiting = this.players.filter(p => !p.isBot && !p.ready).length;
         hintEl.textContent = waiting > 0
           ? `Aguardando ${waiting} jogador(es) terminarem no celular...`
-          : `${this.players.length} galos prontos para o torneio!`;
+          : `${this.players.length} galos prontos! Clique em Iniciar Torneio quando quiser começar.`;
       }
     }
 
@@ -503,7 +460,6 @@ export const TV = {
       return;
     }
 
-    this.clearLobbyAutoStart();
     for (const p of this.players) {
       if (!p.ready) p.ready = true;
     }
@@ -754,7 +710,6 @@ export const TV = {
     if (this.paused) {
       this.stopFightLoop();
       this.clearBracketAutoShow();
-      this.clearLobbyAutoStart();
       return;
     }
 
@@ -762,8 +717,6 @@ export const TV = {
       this.startFightLoop();
     } else if (this.phase === 'bracket' && this.autoShow) {
       this.scheduleBracketAutoShow();
-    } else if (this.phase === 'lobby' || this.phase === 'workshop') {
-      this.maybeAutoStartFromReady();
     }
   },
 
@@ -839,7 +792,6 @@ export const TV = {
   backToLobby() {
     this.stopFightLoop();
     this.clearBracketAutoShow();
-    this.clearLobbyAutoStart();
     this.bracket = null;
     this.activeMatch = null;
     this.setPhase('lobby');
@@ -896,7 +848,6 @@ export const TV = {
 
   cleanup() {
     this.stopFightLoop();
-    this.clearLobbyAutoStart();
     this.clearBracketAutoShow();
     if (this.focusTimer !== null) {
       clearTimeout(this.focusTimer);

@@ -534,6 +534,55 @@ test('Funcional: torneio completo de 8 jogadores (TV + 4 celulares + 4 bots) e e
   }
 });
 
+test('Fluxo do Lobby (#46): sem auto-start surpresa ao ficar pronto, mas Show Automático ativo no Chaveamento', async () => {
+  const env = setupRinhaDom();
+  const { TV } = await importEsm('games/rinha-de-milhoes/js/tv-host.js');
+  const { clearRenderCaches } = await importEsm('games/rinha-de-milhoes/js/rooster-render.js');
+
+  clearRenderCaches();
+  try {
+    TV.startHost();
+    assert.equal(TV.phase, 'lobby');
+
+    const conns = ['Faísca', 'Tropeiro'].map((name, idx) => {
+      const c = new env.FakeConn(`phone-lobby-${idx + 1}`, TV.peer);
+      c.remoteConn = { open: true, emit() {} };
+      c.received = [];
+      c.send = payload => c.received.push(payload);
+      TV.handleClientMessage(c, { type: 'join', name });
+      return c;
+    });
+
+    // Ambos confirmam "Pronto" no celular
+    conns.forEach((c, idx) => {
+      TV.handleClientMessage(c, {
+        type: 'submit_rooster',
+        rooster: { name: idx === 0 ? 'Faísca' : 'Tropeiro', colorId: idx === 0 ? 'gold' : 'crimson', stickers: [] }
+      });
+    });
+
+    assert.equal(TV.players.every(p => p.ready), true);
+    assert.equal(TV.phase, 'lobby');
+    assert.equal(TV.lobbyAutoTimer, undefined);
+    assert.match(env.elements.get('tv-lobby-hint').textContent, /Iniciar Torneio/i);
+
+    // Continua no Lobby aguardando comando explícito do líder ou da TV
+    await new Promise(r => setTimeout(r, 80));
+    assert.equal(TV.phase, 'lobby');
+
+    // Líder inicia explicitamente com 1 comando e entra no Chaveamento com Show Automático ativo
+    TV.handleClientMessage(conns[0], { type: 'host_start_tournament' });
+    assert.equal(TV.phase, 'bracket');
+    assert.equal(TV.autoShow, true);
+    assert.notEqual(TV.autoShowTimer, null);
+
+    TV.cleanup();
+  } finally {
+    clearRenderCaches();
+    env.teardown();
+  }
+});
+
 test('Desempenho (TV fraca): CPU 60fps, cache de canvas, dirty-checking de HUD e payload P2P', async () => {
   const domCounters = { textWrites: 0, styleWrites: 0 };
   const canvasCounters = { total: 0 };
