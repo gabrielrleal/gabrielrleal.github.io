@@ -426,6 +426,9 @@ input:focus-visible,
   .tv-lobby-grid {
     grid-template-columns: 1fr;
   }
+  .tv-player-chips {
+    grid-template-columns: 1fr;
+  }
 }
 
 .tv-qr-panel {
@@ -483,8 +486,8 @@ input:focus-visible,
 
 .tv-player-chips {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
   margin: 12px 0;
 }
 
@@ -510,8 +513,8 @@ input:focus-visible,
 }
 
 .chip-thumb {
-  width: 40px;
-  height: 40px;
+  width: 52px;
+  height: 52px;
   flex-shrink: 0;
 }
 
@@ -523,12 +526,22 @@ input:focus-visible,
 }
 
 .chip-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.chip-name-text {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .chip-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   font-size: 0.72rem;
   font-weight: 700;
 }
@@ -573,6 +586,9 @@ input:focus-visible,
 }
 
 .status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   font-size: 0.78rem;
   padding: 4px 10px;
   border-radius: 999px;
@@ -776,11 +792,11 @@ input:focus-visible,
 }
 
 .hp-fill-left {
-  background: linear-gradient(90deg, #b88b1e 0%, #f2cf66 100%);
+  background: linear-gradient(90deg, var(--hp-bar-tint, #b88b1e) 0%, var(--hp-bar-color, #f2cf66) 100%);
 }
 
 .hp-fill-right {
-  background: linear-gradient(90deg, #d84348 0%, #8f1d20 100%);
+  background: linear-gradient(90deg, var(--hp-bar-color, #d84348) 0%, var(--hp-bar-tint, #8f1d20) 100%);
 }
 
 .fight-timer-box {

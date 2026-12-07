@@ -29,6 +29,16 @@ const VIEW_MAP = {
   champion: 'tv-champion'
 };
 
+function setEmojiLabel(el, emoji, label) {
+  if (!el) return;
+  const icon = document.createElement('span');
+  icon.setAttribute('aria-hidden', 'true');
+  icon.textContent = emoji;
+  const text = document.createElement('span');
+  text.textContent = label;
+  el.replaceChildren(icon, text);
+}
+
 export const TV = {
   peer: null,
   roomCode: '',
@@ -79,7 +89,7 @@ export const TV = {
 
   focusPrimaryCta(phase) {
     const ctaMap = {
-      lobby: 'btn-fill-bots',
+      lobby: this.players.length >= 2 ? 'btn-lobby-start' : 'btn-fill-bots',
       workshop: 'btn-start-tournament',
       bracket: 'btn-start-match',
       champion: 'btn-rematch-workshop'
@@ -412,8 +422,8 @@ export const TV = {
       dot.style.backgroundColor = color.ring;
 
       const thumb = document.createElement('canvas');
-      thumb.width = 48;
-      thumb.height = 48;
+      thumb.width = 56;
+      thumb.height = 56;
       thumb.className = 'chip-thumb';
       renderRoosterThumb(thumb, p.rooster);
 
@@ -422,12 +432,21 @@ export const TV = {
 
       const label = document.createElement('span');
       label.className = 'chip-name';
-      const prefix = p.id === leaderId ? '👑 ' : (p.isBot ? '🤖 ' : '');
-      label.textContent = `${prefix}${p.name}`;
+      const prefixIcon = p.id === leaderId ? '👑' : (p.isBot ? '🤖' : '');
+      if (prefixIcon) {
+        const iconSpan = document.createElement('span');
+        iconSpan.setAttribute('aria-hidden', 'true');
+        iconSpan.textContent = prefixIcon;
+        label.appendChild(iconSpan);
+      }
+      const nameSpan = document.createElement('span');
+      nameSpan.className = 'chip-name-text';
+      nameSpan.textContent = p.name;
+      label.appendChild(nameSpan);
 
       const stateTag = document.createElement('span');
       stateTag.className = `chip-status ${p.ready ? 'is-ready' : 'is-waiting'}`;
-      stateTag.textContent = p.ready ? '✅ Pronto' : '⏳ Montando...';
+      setEmojiLabel(stateTag, p.ready ? '✅' : '⏳', p.ready ? 'Pronto' : 'Montando...');
 
       meta.append(label, stateTag);
       chip.append(dot, thumb, meta);
@@ -471,7 +490,7 @@ export const TV = {
 
       const status = document.createElement('span');
       status.className = `status-pill ${p.ready ? 'is-ready' : 'is-waiting'}`;
-      status.textContent = p.ready ? '✅ Pronto!' : '⏳ Montando...';
+      setEmojiLabel(status, p.ready ? '✅' : '⏳', p.ready ? 'Pronto!' : 'Montando...');
 
       card.append(thumb, name, status);
       grid.appendChild(card);
@@ -523,7 +542,7 @@ export const TV = {
   updateBracketAutoUi() {
     const autoBtn = document.getElementById('btn-bracket-auto');
     if (autoBtn) {
-      autoBtn.textContent = this.autoShow ? '⏸️ Pausar Show' : '▶️ Retomar Show';
+      setEmojiLabel(autoBtn, this.autoShow ? '⏸️' : '▶️', this.autoShow ? 'Pausar Show' : 'Retomar Show');
     }
     const sub = document.getElementById('tv-bracket-subtitle');
     if (sub && !this.autoShow) {
@@ -665,9 +684,29 @@ export const TV = {
 
     document.getElementById('hud-left-name').textContent = match.fighterA.name;
     document.getElementById('hud-right-name').textContent = match.fighterB.name;
+    this.applyFightHudColors(match.fighterA, match.fighterB);
     this.updateFightHud();
 
     this.startFightLoop();
+  },
+
+  applyFightHudColors(fighterA, fighterB) {
+    const colorA = getColorById(fighterA?.rooster?.colorId);
+    const colorB = getColorById(fighterB?.rooster?.colorId);
+    const sameColor = colorA.id === colorB.id;
+    const altRightColor = colorB.id === 'crimson' ? '#6ca0ff' : '#e04f54';
+    const altRightTint = colorB.id === 'crimson' ? '#3b6fd8' : '#b5262a';
+
+    const leftBar = document.getElementById('hud-left-bar');
+    if (leftBar?.style?.setProperty) {
+      leftBar.style.setProperty('--hp-bar-color', colorA.ring);
+      leftBar.style.setProperty('--hp-bar-tint', colorA.tint);
+    }
+    const rightBar = document.getElementById('hud-right-bar');
+    if (rightBar?.style?.setProperty) {
+      rightBar.style.setProperty('--hp-bar-color', sameColor ? altRightColor : colorB.ring);
+      rightBar.style.setProperty('--hp-bar-tint', sameColor ? altRightTint : colorB.tint);
+    }
   },
 
   startFightLoop() {

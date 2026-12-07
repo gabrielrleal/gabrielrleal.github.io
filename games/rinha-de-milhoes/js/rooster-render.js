@@ -72,7 +72,7 @@ export function drawRooster(ctx, rooster, {
 
   if (showGroundRing) {
     ctx.save();
-    ctx.translate(cx, cy + size * 0.4);
+    ctx.translate(cx, cy + size * 0.28);
     ctx.scale(1, 0.4);
     ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
     ctx.beginPath();
@@ -258,11 +258,12 @@ function paintArenaBackdrop(ctx, width, height, suddenDeath, pts, cx, cy, rx, ry
   // Sol gravado no centro
   drawWoodcutSun(ctx, cx, cy, rx * 0.34, suddenDeath);
 
-  ctx.fillStyle = suddenDeath ? 'rgba(224, 79, 84, 0.18)' : 'rgba(212, 175, 55, 0.13)';
-  ctx.font = `700 ${Math.round(height * 0.032)}px Georgia, serif`;
+  // Marca d'água discreta na moldura superior, fora da zona das placas de nome
+  ctx.fillStyle = suddenDeath ? 'rgba(224, 79, 84, 0.24)' : 'rgba(212, 175, 55, 0.2)';
+  ctx.font = `700 ${Math.round(height * 0.024)}px Georgia, serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('RINHA DE MILHÕES', cx, cy + ry * 0.52);
+  ctx.fillText('RINHA DE MILHÕES', cx, Math.max(18, (cy - ry - railH) * 0.5));
   ctx.restore();
 
   // Grade traseira (segmentos 7, 0, 1, 2, 3 e 6->7)
@@ -373,7 +374,7 @@ export function drawArena(ctx, width, height, sim) {
     ctx.font = `700 ${fontSize}px Georgia, serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const labelY = pos.y + roosterSize * 0.72;
+    const labelY = pos.y + roosterSize * 0.60;
     const padW = Math.max(110, f.name.length * (fontSize * 0.62) + 22);
     const padH = fontSize + 10;
     ctx.fillStyle = 'rgba(9, 11, 20, 0.86)';

@@ -87,6 +87,7 @@ function createFakeElement(tag = 'div', id = '', domCounters = null, canvasCount
   const attributes = new Map();
 
   let _widthStyle = '';
+  const cssVars = new Map();
   const style = {
     get width() {
       return _widthStyle;
@@ -94,6 +95,13 @@ function createFakeElement(tag = 'div', id = '', domCounters = null, canvasCount
     set width(v) {
       _widthStyle = String(v);
       if (domCounters) domCounters.styleWrites += 1;
+    },
+    setProperty(name, value) {
+      cssVars.set(String(name), String(value));
+      if (domCounters) domCounters.styleWrites += 1;
+    },
+    getPropertyValue(name) {
+      return cssVars.get(String(name)) || '';
     }
   };
 
@@ -147,7 +155,9 @@ function createFakeElement(tag = 'div', id = '', domCounters = null, canvasCount
     getBoundingClientRect() {
       return { left: 0, top: 0, width: 240, height: 210 };
     },
-    focus() {},
+    focus() {
+      if (domCounters) domCounters.focusedId = id;
+    },
     remove() {},
     setPointerCapture() {},
     addEventListener(type, fn) {
@@ -630,6 +640,83 @@ test('Desempenho (TV fraca): CPU 60fps, cache de canvas, dirty-checking de HUD e
 
     TV.cleanup();
     await new Promise(resolve => setImmediate(resolve));
+  } finally {
+    clearRenderCaches();
+    env.teardown();
+  }
+});
+
+test('Polimento pós-playtest #1 (#45): foco do lobby, cores da HUD de HP e separação de emojis', async () => {
+  const domCounters = { textWrites: 0, styleWrites: 0, focusedId: '' };
+  const env = setupRinhaDom({ domCounters });
+  const { TV } = await importEsm('games/rinha-de-milhoes/js/tv-host.js');
+  const { clearRenderCaches } = await importEsm('games/rinha-de-milhoes/js/rooster-render.js');
+
+  clearRenderCaches();
+  try {
+    env.elements.get('modal-exit-confirm').classList.add('hidden');
+
+    // 1. Lobby vazio (< 2 galos) foca em Completar com Bots
+    TV.startHost();
+    await new Promise(r => setTimeout(r, 60));
+    assert.equal(domCounters.focusedId, 'btn-fill-bots');
+
+    // 2. Com >= 2 galos, voltar ao Lobby foca em Iniciar Torneio
+    TV.fillWithBots();
+    TV.startTournament();
+    TV.backToLobby();
+    await new Promise(r => setTimeout(r, 60));
+    assert.equal(domCounters.focusedId, 'btn-lobby-start');
+
+    // 3. Emojis e textos ficam separados em <span> dedicados (Lobby, Oficina e Bracket)
+    const lobbyPlayers = env.elements.get('tv-lobby-players');
+    const firstChipMeta = lobbyPlayers.children[0].children[2];
+    const firstStatus = firstChipMeta.children[1];
+    assert.equal(firstStatus.children.length, 2);
+    assert.equal(firstStatus.children[0].textContent, '✅');
+    assert.equal(firstStatus.children[1].textContent, 'Pronto');
+
+    TV.openWorkshop();
+    const workshopCard = env.elements.get('tv-workshop-list').children[0];
+    const workshopStatus = workshopCard.children[2];
+    assert.equal(workshopStatus.children.length, 2);
+    assert.equal(workshopStatus.children[0].textContent, '✅');
+    assert.equal(workshopStatus.children[1].textContent, 'Pronto!');
+
+    TV.startTournament();
+    const autoBtn = env.elements.get('btn-bracket-auto');
+    assert.equal(autoBtn.children.length, 2);
+    assert.equal(autoBtn.children[0].textContent, '⏸️');
+    assert.equal(autoBtn.children[1].textContent, 'Pausar Show');
+
+    // 4. Barras de HP sincronizadas com a cor de cada galo + fallback para mesma cor
+    const leftBar = env.elements.get('hud-left-bar');
+    const rightBar = env.elements.get('hud-right-bar');
+
+    TV.applyFightHudColors(
+      { rooster: { colorId: 'crimson' } },
+      { rooster: { colorId: 'purple' } }
+    );
+    assert.equal(leftBar.style.getPropertyValue('--hp-bar-color'), '#e04f54');
+    assert.equal(rightBar.style.getPropertyValue('--hp-bar-color'), '#ba77d9');
+
+    // Mesma cor (ambos crimson -> direita usa azul anil de contraste)
+    TV.applyFightHudColors(
+      { rooster: { colorId: 'crimson' } },
+      { rooster: { colorId: 'crimson' } }
+    );
+    assert.equal(leftBar.style.getPropertyValue('--hp-bar-color'), '#e04f54');
+    assert.equal(rightBar.style.getPropertyValue('--hp-bar-color'), '#6ca0ff');
+
+    // Mesma cor (ambos gold -> direita usa vermelho de contraste)
+    TV.applyFightHudColors(
+      { rooster: { colorId: 'gold' } },
+      { rooster: { colorId: 'gold' } }
+    );
+    assert.equal(leftBar.style.getPropertyValue('--hp-bar-color'), '#f4c95d');
+    assert.equal(rightBar.style.getPropertyValue('--hp-bar-color'), '#e04f54');
+
+    TV.cleanup();
   } finally {
     clearRenderCaches();
     env.teardown();
