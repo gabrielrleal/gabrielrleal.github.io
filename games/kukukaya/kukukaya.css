@@ -270,13 +270,15 @@ textarea:focus-visible,
 
 /* QR Code e Medalhões com Gravura Mística Autoral */
 .card-medallion {
-  width: 84%;
+  width: 70%;
+  max-height: 52%;
   aspect-ratio: 1 / 1;
   border-radius: 9999px;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 4px;
+  flex-shrink: 1;
 }
 
 .card-medallion-omen {
@@ -307,16 +309,19 @@ textarea:focus-visible,
 }
 
 .card-emoji-pair {
-  font-size: clamp(2.1rem, 4.4vw, 3.35rem);
+  font-size: clamp(1.5rem, 3.2vw, 2.75rem);
   letter-spacing: 0.04em;
 }
 
 .card-emoji-solo {
-  font-size: clamp(2.8rem, 5.8vw, 4.35rem);
+  font-size: clamp(2.1rem, 4.4vw, 3.6rem);
 }
 
 #card1-title, #card2-arcana, #card3-title {
-  padding-inline: 8px;
+  padding-inline: 6px;
+  line-height: 1.18;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 #tv-qrcode img, #tv-qrcode canvas {
@@ -463,38 +468,87 @@ textarea:focus-visible,
   #screen-tv > header h1 { font-size: 18px; }
   #tv-view-reveal { gap: 5px; grid-template-rows: auto minmax(0, 1fr) auto; padding-bottom: 10px; }
   #tv-view-reveal > div:first-child > div:first-child { margin-bottom: 10px; }
-  #tv-view-reveal .tarot-slot { max-height: 212px; }
-  #tv-view-reveal .tarot-face { padding: 8px 9px; }
+  #tv-view-reveal .tarot-slot { max-height: 268px; }
+  #tv-view-reveal .tarot-face { padding: 8px 9px; gap: 4px; }
   .tarot-corner { width: 10px; height: 10px; }
   .tarot-corner.tl { top: 7px; left: 7px; }
   .tarot-corner.tr { top: 7px; right: 7px; }
   .tarot-corner.bl { bottom: 7px; left: 7px; }
   .tarot-corner.br { bottom: 7px; right: 7px; }
-  #card1-emojis { font-size: clamp(1.2rem, 2.4vw, 1.85rem); }
+  #card1-emojis { font-size: clamp(1.35rem, 2.6vw, 2.15rem); }
+  .card-emoji-solo { font-size: clamp(1.9rem, 3.6vw, 2.95rem); }
   .card-emoji-symbol { font-size: clamp(1.7rem, 3.6vw, 2.75rem); }
+  #card1-title, #card2-arcana, #card3-title { font-size: clamp(11px, 1.35vw, 14px); }
   #tv-view-reveal > div:nth-child(1) .xilo-frame { padding-top: 6px; padding-bottom: 6px; }
   #tv-view-reveal > div:last-child .xilo-frame { min-height: 0; padding-top: 6px; padding-bottom: 6px; }
   #tv-interpretation-box { font-size: 16px; line-height: 1.25; -webkit-line-clamp: 3; line-clamp: 3; }
   #tv-view-reveal > div:last-child > div:last-child { padding: 10px 8px 10px; }
   #tv-view-reveal > div:last-child button { padding-top: 8px; padding-bottom: 8px; }
-  #tv-view-voting, #tv-view-results { padding-top: 4px; padding-bottom: 4px; }
+  #tv-view-voting, #tv-view-results { padding-top: 4px; padding-bottom: 8px; }
   #tv-view-voting > div:first-child { margin-bottom: 6px; }
   #tv-view-voting > div:first-child h2 { margin-top: 2px; font-size: 22px; }
   #tv-voting-grid { grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 6px; }
   #tv-voting-grid > div { padding: 8px 10px; }
-  #tv-view-results { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; }
-  #tv-view-results > div { margin-bottom: 4px; }
-  #tv-view-results > div:first-child { margin-bottom: 14px; }
+  #tv-view-results {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+    overflow-y: auto;
+    gap: 8px;
+  }
+  #tv-view-results > div { margin-bottom: 0; }
+  #tv-view-results > div:first-child { margin-bottom: 4px; }
   #tv-view-results > div:first-child > .text-4xl { display: none; }
   #tv-view-results > div:first-child h2 { font-size: 20px; }
-  #tv-winner-banner { margin-top: 2px; padding: 5px 10px; }
+  #tv-winner-banner { margin-top: 2px; padding: 6px 10px; }
   #tv-scoreboard { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
   #tv-scoreboard > div { padding: 5px; }
   #tv-scoreboard > div > div { margin-top: 2px; }
   #tv-gallery { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
   #tv-gallery > div { min-height: 0; padding: 6px 8px; }
   #tv-gallery p { font-size: 10px; line-height: 1.25; }
-  #btn-new-round { padding: 6px 16px; font-size: 13px; }
+  #tv-view-results > div:last-child { margin-top: 4px; padding-bottom: 6px; }
+  #btn-new-round { padding: 8px 18px; font-size: 14px; }
+}
+
+/* Smart TVs com escala 2x (ex: Android TV / TCL 960x540 ou 854x480) */
+@media (min-width: 720px) {
+  #tv-view-lobby > div {
+    grid-template-columns: minmax(230px, 5fr) minmax(0, 7fr);
+    gap: 16px;
+    align-items: center;
+  }
+}
+
+@media (max-height: 620px) {
+  #tv-view-lobby {
+    padding-top: 4px;
+    padding-bottom: 6px;
+  }
+  #tv-view-lobby .xilo-frame {
+    padding: 12px 14px;
+  }
+  #tv-qrcode {
+    min-height: 128px;
+    margin-top: 6px;
+    margin-bottom: 6px;
+  }
+  #tv-qrcode img,
+  #tv-qrcode canvas {
+    max-width: 124px;
+    max-height: 124px;
+  }
+  #tv-room-code-big {
+    font-size: 2rem;
+    line-height: 1.1;
+  }
+  #tv-view-reveal .tarot-slot {
+    max-height: 218px;
+  }
+  .winner-tie-card {
+    padding: 6px 8px;
+    font-size: 12px;
+  }
 }
 
 @media (min-width: 3000px) and (min-height: 1800px) {
