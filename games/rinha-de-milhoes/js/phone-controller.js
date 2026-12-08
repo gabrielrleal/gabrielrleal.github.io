@@ -17,7 +17,7 @@ import {
   drawRooster,
   renderRoosterThumb
 } from './rooster-render.js';
-import { showToast } from './utils.js';
+import { loadScriptOnce, showToast } from './utils.js';
 
 const PEER_PREFIX = 'rinha-milhoes-';
 const STAGE_PX = 220;
@@ -91,9 +91,19 @@ export const Phone = {
     this.connectToHost(code, name);
   },
 
-  connectToHost(code, name) {
+  async connectToHost(code, name) {
     this.cleanupPeer();
     if (typeof window.Peer !== 'function') {
+      showToast('Carregando conexão P2P...');
+      try {
+        await loadScriptOnce('./vendor/peerjs.min.js');
+      } catch (e) {
+        showToast('Não foi possível carregar a conexão P2P. Recarregue a página.');
+        return;
+      }
+    }
+
+    if (typeof window === 'undefined' || typeof window.Peer !== 'function') {
       showToast('PeerJS não carregou. Recarregue a página.');
       return;
     }

@@ -695,6 +695,75 @@ test('Desempenho (TV fraca): CPU 60fps, cache de canvas, dirty-checking de HUD e
   }
 });
 
+test('Performance (#55): PeerJS é carregado sob demanda em TV.initPeer e Phone.connectToHost sem pesar no boot', async () => {
+  const html = fs.readFileSync(
+    path.join(ROOT, 'games/rinha-de-milhoes/index.html'),
+    'utf8'
+  );
+  assert.equal(
+    /peerjs\.min\.js/i.test(html),
+    false,
+    'index.html não deve carregar peerjs.min.js no boot inicial'
+  );
+
+  const env = setupRinhaDom();
+  const loadedScripts = [];
+  const origAppend = env.fakeDoc.head.appendChild.bind(env.fakeDoc.head);
+  env.fakeDoc.head.appendChild = node => {
+    if (node.tagName === 'SCRIPT' && node.src) {
+      loadedScripts.push(node.src);
+      if (node.src.includes('peerjs.min.js')) {
+        env.fakeWin.Peer = env.FakePeer;
+      }
+    }
+    return origAppend(node);
+  };
+  // Simula boot sem window.Peer pré-carregado
+  delete env.fakeWin.Peer;
+
+  const { TV } = await importEsm('games/rinha-de-milhoes/js/tv-host.js');
+  const { Phone } = await importEsm('games/rinha-de-milhoes/js/phone-controller.js');
+  const { clearRenderCaches } = await importEsm('games/rinha-de-milhoes/js/rooster-render.js');
+
+  clearRenderCaches();
+  try {
+    TV.startHost();
+    await new Promise(r => setTimeout(r, 20));
+    assert.ok(loadedScripts.some(s => s.includes('peerjs.min.js')), 'TV.initPeer deve injetar peerjs.min.js');
+    assert.ok(TV.peer, 'TV.peer deve ser instanciado após lazy-load');
+    const roomCode = TV.roomCode;
+    TV.cleanup();
+
+    // Testa também Phone.connectToHost em documento limpo sem window.Peer pré-carregado
+    env.teardown();
+    const envPhone = setupRinhaDom();
+    const phoneScripts = [];
+    const origPhoneAppend = envPhone.fakeDoc.head.appendChild.bind(envPhone.fakeDoc.head);
+    envPhone.fakeDoc.head.appendChild = node => {
+      if (node.tagName === 'SCRIPT' && node.src) {
+        phoneScripts.push(node.src);
+        if (node.src.includes('peerjs.min.js')) {
+          envPhone.fakeWin.Peer = envPhone.FakePeer;
+        }
+      }
+      return origPhoneAppend(node);
+    };
+    delete envPhone.fakeWin.Peer;
+
+    try {
+      await Phone.connectToHost(roomCode, 'Faísca');
+      assert.ok(phoneScripts.some(s => s.includes('peerjs.min.js')), 'Phone.connectToHost deve injetar peerjs.min.js');
+      assert.ok(Phone.peer, 'Phone.peer deve ser instanciado após lazy-load');
+      Phone.cleanupPeer();
+    } finally {
+      envPhone.teardown();
+    }
+  } finally {
+    clearRenderCaches();
+    env.teardown();
+  }
+});
+
 test('Polimento pós-playtest #1 (#45): foco do lobby, cores da HUD de HP e separação de emojis', async () => {
   const domCounters = { textWrites: 0, styleWrites: 0, focusedId: '' };
   const env = setupRinhaDom({ domCounters });
