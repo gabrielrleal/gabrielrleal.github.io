@@ -902,6 +902,57 @@ test('Editor mobile autoexplicativo (#50): rótulos de poderes, pré-seleção, 
   }
 });
 
+test('HUD de combate e Cartaz de Cordel (#49): retratos, poderes, trilha de dano e resumo do campeão', async () => {
+  const domCounters = { textWrites: 0, styleWrites: 0 };
+  const env = setupRinhaDom({ domCounters });
+  const { TV } = await importEsm('games/rinha-de-milhoes/js/tv-host.js');
+  const { clearRenderCaches } = await importEsm('games/rinha-de-milhoes/js/rooster-render.js');
+
+  clearRenderCaches();
+  try {
+    TV.startHost();
+    TV.fillWithBots();
+    TV.startTournament();
+    TV.startNextMatch();
+    TV.stopFightLoop();
+
+    // 1. Poderes equipados e trilha inicial 100% preenchidos em startNextMatch
+    assert.ok(env.elements.get('hud-left-powers').textContent.length > 0);
+    assert.ok(env.elements.get('hud-right-powers').textContent.length > 0);
+    assert.equal(env.elements.get('hud-left-trail').style.width, '100%');
+    assert.equal(env.elements.get('hud-right-trail').style.width, '100%');
+
+    // 2. Dirty-checking: sem mudança de HP, zero escritas adicionais na trilha/HUD
+    domCounters.textWrites = 0;
+    domCounters.styleWrites = 0;
+    TV.updateFightHud();
+    assert.equal(domCounters.textWrites + domCounters.styleWrites, 0);
+
+    // Ao sofrer dano, barra e trilha atualizam juntas
+    TV.sim.fighters[0].hp = 70;
+    TV.updateFightHud();
+    assert.equal(env.elements.get('hud-left-bar').style.width, '70%');
+    assert.equal(env.elements.get('hud-left-trail').style.width, '70%');
+
+    // 3. Avança até o campeão e valida resumo da campanha em #champion-sub
+    while (TV.phase !== 'champion') {
+      if (TV.phase === 'bracket') {
+        TV.startNextMatch();
+        TV.stopFightLoop();
+      }
+      TV.sim.finished = true;
+      TV.sim.winnerId = TV.sim.fighters[0].id;
+      TV.onFightFinished();
+    }
+    assert.match(env.elements.get('champion-sub').textContent, /vitória/i);
+
+    TV.cleanup();
+  } finally {
+    clearRenderCaches();
+    env.teardown();
+  }
+});
+
 test('Arena Xilogravura Solar (#47): cache offscreen de backdrop/grade frontal e tingimento das 6 cores', async () => {
   const canvasCounters = { total: 0 };
   const env = setupRinhaDom({ canvasCounters });

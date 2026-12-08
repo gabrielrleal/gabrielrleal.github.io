@@ -171,21 +171,39 @@
       <div id="tv-fight" class="hidden">
         <div class="fight-hud">
           <div class="xilo-frame fighter-hud-card">
-            <div class="fighter-hud-name font-serif-drama">
-              <span id="hud-left-name">Galo A</span>
-              <span id="hud-left-hp" class="font-mono-code">100</span>
+            <div class="fighter-hud-row">
+              <canvas id="hud-left-avatar" class="fighter-hud-avatar" width="56" height="56" aria-hidden="true"></canvas>
+              <div class="fighter-hud-info">
+                <div class="fighter-hud-name font-serif-drama">
+                  <span id="hud-left-name">Galo A</span>
+                  <span id="hud-left-powers" class="fighter-hud-powers" aria-label="Poderes equipados"></span>
+                  <span id="hud-left-hp" class="font-mono-code">100</span>
+                </div>
+                <div class="hp-track">
+                  <div id="hud-left-trail" class="hp-damage-trail"></div>
+                  <div id="hud-left-bar" class="hp-fill hp-fill-left"></div>
+                </div>
+              </div>
             </div>
-            <div class="hp-track"><div id="hud-left-bar" class="hp-fill hp-fill-left"></div></div>
           </div>
 
           <div id="hud-timer" class="xilo-frame fight-timer-box font-mono-code">0:35</div>
 
           <div class="xilo-frame fighter-hud-card">
-            <div class="fighter-hud-name font-serif-drama">
-              <span id="hud-right-hp" class="font-mono-code">100</span>
-              <span id="hud-right-name">Galo B</span>
+            <div class="fighter-hud-row">
+              <div class="fighter-hud-info">
+                <div class="fighter-hud-name font-serif-drama">
+                  <span id="hud-right-hp" class="font-mono-code">100</span>
+                  <span id="hud-right-powers" class="fighter-hud-powers" aria-label="Poderes equipados"></span>
+                  <span id="hud-right-name">Galo B</span>
+                </div>
+                <div class="hp-track">
+                  <div id="hud-right-trail" class="hp-damage-trail"></div>
+                  <div id="hud-right-bar" class="hp-fill hp-fill-right"></div>
+                </div>
+              </div>
+              <canvas id="hud-right-avatar" class="fighter-hud-avatar" width="56" height="56" aria-hidden="true"></canvas>
             </div>
-            <div class="hp-track"><div id="hud-right-bar" class="hp-fill hp-fill-right"></div></div>
           </div>
         </div>
 
@@ -207,12 +225,24 @@
       <!-- FASE: CAMPEÃO -->
       <div id="tv-champion" class="hidden">
         <div class="xilo-card-bone champion-card">
-          <div style="font-size: 2.5rem;">🏆</div>
+          <span class="cordel-corner is-tl" aria-hidden="true"></span>
+          <span class="cordel-corner is-tr" aria-hidden="true"></span>
+          <span class="cordel-corner is-bl" aria-hidden="true"></span>
+          <span class="cordel-corner is-br" aria-hidden="true"></span>
+          <div class="champion-trophy" aria-hidden="true">🏆</div>
           <div class="field-label" style="color: #6b1215;">Grande Campeão da Rinha</div>
-          <canvas id="champion-canvas" class="champion-canvas" width="220" height="220"></canvas>
-          <h2 id="champion-name" class="font-ritual" style="margin: 0; font-size: 2rem; color: #161210;">Faísca</h2>
-          <p id="champion-sub" style="margin: 0; color: #4a3a2c; font-weight: 600;">Levou a glória no brilho do esporão!</p>
-          <div class="modal-actions" style="width: 100%;">
+          <div class="champion-portrait-stage">
+            <svg class="champion-sunburst" viewBox="0 0 240 240" fill="none" aria-hidden="true">
+              <circle cx="120" cy="120" r="96" fill="#d4af37" fill-opacity="0.12" stroke="#8f1d20" stroke-width="1.2" stroke-dasharray="5 5"/>
+              <circle cx="120" cy="120" r="76" fill="#d4af37" fill-opacity="0.16" stroke="#b88b1e" stroke-width="1.4"/>
+              <path d="M120 8 L128 42 L112 42 Z M120 232 L128 198 L112 198 Z M8 120 L42 112 L42 128 Z M232 120 L198 112 L198 128 Z M41 41 L68 58 L58 68 Z M199 199 L172 182 L182 172 Z M199 41 L182 68 L172 58 Z M41 199 L58 172 L68 182 Z" fill="#b88b1e" fill-opacity="0.45"/>
+              <path d="M78 18 L88 46 M162 222 L152 194 M162 18 L152 46 M78 222 L88 194 M18 78 L46 88 M222 162 L194 152 M222 78 L194 88 M18 162 L46 152" stroke="#8f1d20" stroke-width="1.6" stroke-linecap="round" stroke-opacity="0.5"/>
+            </svg>
+            <canvas id="champion-canvas" class="champion-canvas" width="260" height="260"></canvas>
+          </div>
+          <h2 id="champion-name" class="font-ritual champion-title">Faísca</h2>
+          <p id="champion-sub" class="champion-sub">Levou a glória no brilho do esporão!</p>
+          <div class="modal-actions" style="width: 100%; margin-top: 8px;">
             <button id="btn-rematch-workshop" type="button" class="btn-crimson"><span aria-hidden="true">🛠️</span><span>Remontar Galos</span></button>
             <button id="btn-back-lobby" type="button" class="btn-gold"><span aria-hidden="true">🔁</span><span>Novo Torneio</span></button>
           </div>
