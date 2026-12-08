@@ -13,7 +13,7 @@ function createOffscreen(w, h) {
 }
 
 /**
- * Gera sprite 2D leve do Juiz Pintinho em cache offscreen (normal ou vermelho de raiva).
+ * Gera sprite do Juiz Pintinho baseado no emoji 🐥 + apito 2D leve em cache offscreen.
  * Renderização em runtime custa apenas 1 drawImage().
  */
 export function getRefereeCanvas(angry = false) {
@@ -28,89 +28,55 @@ export function getRefereeCanvas(angry = false) {
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
 
-  // Perninhas
-  ctx.strokeStyle = '#d97706';
-  ctx.lineWidth = 3.5;
-  ctx.beginPath();
-  ctx.moveTo(-8, 22);
-  ctx.lineTo(-10, 34);
-  ctx.moveTo(8, 22);
-  ctx.lineTo(10, 34);
-  ctx.stroke();
-
-  // Corpo (camisa listrada de juiz)
-  ctx.fillStyle = '#f8fafc';
-  ctx.strokeStyle = '#140b07';
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.arc(0, 10, 17, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-
-  // Listras pretas da camisa
-  ctx.fillStyle = '#18181b';
-  ctx.fillRect(-11, -3, 4, 24);
-  ctx.fillRect(-2, -5, 4, 28);
-  ctx.fillRect(7, -3, 4, 24);
-
-  // Cabeça do pintinho (amarela ou vermelha de raiva)
-  ctx.fillStyle = angry ? '#ef4444' : '#fde047';
-  ctx.beginPath();
-  ctx.arc(0, -14, 15, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-
-  // Topetinho
-  ctx.fillStyle = angry ? '#dc2626' : '#facc15';
-  ctx.beginPath();
-  ctx.moveTo(-4, -28);
-  ctx.lineTo(0, -37);
-  ctx.lineTo(5, -28);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-
-  // Olhos
-  ctx.fillStyle = '#140b07';
-  ctx.beginPath();
-  ctx.arc(-5, -16, 2.5, 0, Math.PI * 2);
-  ctx.arc(6, -16, 2.5, 0, Math.PI * 2);
-  ctx.fill();
-
+  // Halo vermelho suave quando atropelado/bravo
   if (angry) {
-    // Sobrancelha brava
-    ctx.strokeStyle = '#140b07';
-    ctx.lineWidth = 2.6;
+    ctx.fillStyle = 'rgba(239, 68, 68, 0.34)';
     ctx.beginPath();
-    ctx.moveTo(-10, -22);
-    ctx.lineTo(-2, -18);
-    ctx.moveTo(11, -22);
-    ctx.lineTo(3, -18);
-    ctx.stroke();
+    ctx.arc(0, -2, 34, 0, Math.PI * 2);
+    ctx.fill();
   }
 
-  // Biquinho
-  ctx.fillStyle = '#f97316';
+  // Emoji do pintinho
+  ctx.font = '56px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('🐥', 0, 2);
+
+  // Cordão preto do apito
+  ctx.strokeStyle = '#140b07';
+  ctx.lineWidth = 2.4;
   ctx.beginPath();
-  ctx.moveTo(-3, -11);
-  ctx.lineTo(3, -11);
-  ctx.lineTo(0, -6);
-  ctx.closePath();
-  ctx.fill();
+  ctx.moveTo(-10, -2);
+  ctx.lineTo(0, 12);
+  ctx.lineTo(10, -2);
   ctx.stroke();
 
-  // Apito pendurado
-  ctx.fillStyle = '#cbd5e1';
+  // Apito metálico de juiz no peito/bico
+  ctx.fillStyle = '#e2e8f0';
+  ctx.strokeStyle = '#140b07';
+  ctx.lineWidth = 2.2;
   ctx.beginPath();
-  ctx.arc(0, 0, 3.8, 0, Math.PI * 2);
+  ctx.arc(0, 14, 6.5, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
+  ctx.fillRect(4, 10, 10, 5);
+  ctx.strokeRect(4, 10, 10, 5);
 
-  // Cartão vermelho erguido quando bravo
+  // Detalhe interno do apito
+  ctx.fillStyle = '#334155';
+  ctx.beginPath();
+  ctx.arc(0, 14, 2.2, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Cartão vermelho erguido + sinal de raiva quando bravo
   if (angry) {
     ctx.fillStyle = '#dc2626';
-    ctx.fillRect(16, -24, 12, 17);
-    ctx.strokeRect(16, -24, 12, 17);
+    ctx.strokeStyle = '#140b07';
+    ctx.lineWidth = 2.2;
+    ctx.fillRect(20, -28, 14, 20);
+    ctx.strokeRect(20, -28, 14, 20);
+    ctx.font = '20px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+    ctx.fillText('💢', -22, -26);
   }
 
   refCache.set(key, c);
@@ -120,7 +86,7 @@ export function getRefereeCanvas(angry = false) {
 export function drawRefereeChick(ctx, x, y, refState, scale = 1) {
   if (!refState) return;
   const sprite = getRefereeCanvas(Boolean(refState.angryTimer > 0 || refState.redCardTimer > 0));
-  const size = Math.round(74 * scale);
+  const size = Math.round(76 * scale);
 
   ctx.save();
   ctx.translate(x, y);
@@ -130,10 +96,10 @@ export function drawRefereeChick(ctx, x, y, refState, scale = 1) {
   if (sprite) {
     ctx.drawImage(sprite, -size / 2, -size / 2, size, size);
   } else {
-    ctx.fillStyle = refState.angryTimer > 0 ? '#ef4444' : '#fde047';
-    ctx.beginPath();
-    ctx.arc(0, 0, size * 0.35, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.font = `${Math.round(size * 0.65)}px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('🐥', 0, 0);
   }
 
   ctx.restore();
