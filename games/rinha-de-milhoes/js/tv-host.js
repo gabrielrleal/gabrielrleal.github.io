@@ -653,10 +653,34 @@ export const TV = {
 
     document.getElementById('hud-left-name').textContent = match.fighterA.name;
     document.getElementById('hud-right-name').textContent = match.fighterB.name;
+    this.renderFightHudIdentity(match.fighterA, match.fighterB);
     this.applyFightHudColors(match.fighterA, match.fighterB);
     this.updateFightHud();
 
     this.startFightLoop();
+  },
+
+  renderFightHudIdentity(fighterA, fighterB) {
+    const leftAvatar = document.getElementById('hud-left-avatar');
+    if (leftAvatar) renderRoosterThumb(leftAvatar, fighterA?.rooster, 1);
+    const rightAvatar = document.getElementById('hud-right-avatar');
+    if (rightAvatar) renderRoosterThumb(rightAvatar, fighterB?.rooster, -1);
+
+    const formatPowers = fighter => {
+      const stickers = Array.isArray(fighter?.rooster?.stickers) ? fighter.rooster.stickers : [];
+      const powers = stickers.filter(s => s.kind === 'power').map(s => s.emoji);
+      return powers.length ? powers.join(' ') : '🐓';
+    };
+
+    const leftPowers = document.getElementById('hud-left-powers');
+    if (leftPowers) leftPowers.textContent = formatPowers(fighterA);
+    const rightPowers = document.getElementById('hud-right-powers');
+    if (rightPowers) rightPowers.textContent = formatPowers(fighterB);
+
+    const leftTrail = document.getElementById('hud-left-trail');
+    if (leftTrail) leftTrail.style.width = '100%';
+    const rightTrail = document.getElementById('hud-right-trail');
+    if (rightTrail) rightTrail.style.width = '100%';
   },
 
   applyFightHudColors(fighterA, fighterB) {
@@ -755,13 +779,19 @@ export const TV = {
     const prev = this.lastHud || {};
 
     if (prev.hpA !== a.hp) {
+      const pctA = `${(a.hp / a.maxHp) * 100}%`;
       document.getElementById('hud-left-hp').textContent = String(a.hp);
-      document.getElementById('hud-left-bar').style.width = `${(a.hp / a.maxHp) * 100}%`;
+      document.getElementById('hud-left-bar').style.width = pctA;
+      const leftTrail = document.getElementById('hud-left-trail');
+      if (leftTrail) leftTrail.style.width = pctA;
     }
 
     if (prev.hpB !== b.hp) {
+      const pctB = `${(b.hp / b.maxHp) * 100}%`;
       document.getElementById('hud-right-hp').textContent = String(b.hp);
-      document.getElementById('hud-right-bar').style.width = `${(b.hp / b.maxHp) * 100}%`;
+      document.getElementById('hud-right-bar').style.width = pctB;
+      const rightTrail = document.getElementById('hud-right-trail');
+      if (rightTrail) rightTrail.style.width = pctB;
     }
 
     const timerEl = document.getElementById('hud-timer');
@@ -792,6 +822,21 @@ export const TV = {
     if (champion) {
       this.setPhase('champion');
       document.getElementById('champion-name').textContent = champion.name;
+      const subEl = document.getElementById('champion-sub');
+      if (subEl) {
+        let wins = 0;
+        for (const round of this.bracket.rounds || []) {
+          for (const m of round) {
+            if (m.winnerId === champion.id && m.fighterA && m.fighterB) wins += 1;
+          }
+        }
+        const stickers = Array.isArray(champion.rooster?.stickers) ? champion.rooster.stickers : [];
+        const powers = stickers.filter(s => s.kind === 'power').map(s => s.emoji);
+        const winsLabel = wins === 1 ? '1 vitória no octógono' : `${Math.max(1, wins)} vitórias no octógono`;
+        subEl.textContent = powers.length
+          ? `${winsLabel} • Poderes: ${powers.join(' ')}`
+          : `${winsLabel} • Puro no esporão!`;
+      }
       const champCanvas = document.getElementById('champion-canvas');
       if (champCanvas) renderRoosterThumb(champCanvas, champion.rooster);
       return;

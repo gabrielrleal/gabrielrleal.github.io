@@ -757,16 +757,36 @@ input:focus-visible,
 }
 
 .fighter-hud-card {
-  padding: 10px 14px;
+  padding: 8px 12px;
+}
+
+.fighter-hud-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.fighter-hud-avatar {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  background: rgba(9, 11, 20, 0.78);
+  border: 1.5px solid rgba(212, 175, 55, 0.5);
+  flex-shrink: 0;
+}
+
+.fighter-hud-info {
+  flex: 1;
+  min-width: 0;
 }
 
 .fighter-hud-name {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   font-weight: 700;
-  font-size: 1.05rem;
+  font-size: 1.02rem;
   margin-bottom: 6px;
   font-variant-numeric: tabular-nums;
 }
@@ -777,7 +797,20 @@ input:focus-visible,
   text-overflow: ellipsis;
 }
 
+.fighter-hud-powers {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.92rem;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(9, 11, 20, 0.72);
+  border: 1px solid rgba(212, 175, 55, 0.35);
+  flex-shrink: 0;
+}
+
 .hp-track {
+  position: relative;
   height: 16px;
   border-radius: 999px;
   background: #090b14;
@@ -785,7 +818,18 @@ input:focus-visible,
   overflow: hidden;
 }
 
+.hp-damage-trail {
+  position: absolute;
+  inset: 0 auto 0 0;
+  height: 100%;
+  width: 100%;
+  background: rgba(244, 236, 216, 0.75);
+  transition: width 0.45s ease-out;
+}
+
 .hp-fill {
+  position: relative;
+  z-index: 1;
   height: 100%;
   width: 100%;
   transition: width 0.12s linear;
@@ -876,22 +920,94 @@ input:focus-visible,
   display: block;
 }
 
-/* TV Champion */
+/* TV Champion — Cartaz de Cordel */
 .champion-card {
-  max-width: 540px;
+  position: relative;
+  overflow: hidden;
+  max-width: 580px;
   width: 100%;
   margin: 0 auto;
-  padding: 28px;
+  padding: 24px 30px;
   text-align: center;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
+}
+
+.cordel-corner {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  border-color: var(--crimson);
+  border-style: solid;
+  pointer-events: none;
+}
+
+.cordel-corner.is-tl {
+  top: 12px;
+  left: 12px;
+  border-width: 3px 0 0 3px;
+}
+
+.cordel-corner.is-tr {
+  top: 12px;
+  right: 12px;
+  border-width: 3px 3px 0 0;
+}
+
+.cordel-corner.is-bl {
+  bottom: 12px;
+  left: 12px;
+  border-width: 0 0 3px 3px;
+}
+
+.cordel-corner.is-br {
+  bottom: 12px;
+  right: 12px;
+  border-width: 0 3px 3px 0;
+}
+
+.champion-trophy {
+  font-size: 2.2rem;
+  line-height: 1;
+}
+
+.champion-portrait-stage {
+  position: relative;
+  width: 228px;
+  height: 228px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.champion-sunburst {
+  position: absolute;
+  inset: -12px;
+  width: calc(100% + 24px);
+  height: calc(100% + 24px);
+  pointer-events: none;
 }
 
 .champion-canvas {
-  width: 168px;
-  height: 168px;
+  position: relative;
+  z-index: 1;
+  width: 214px;
+  height: 214px;
+}
+
+.champion-title {
+  margin: 0;
+  font-size: 2.05rem;
+  color: #161210;
+}
+
+.champion-sub {
+  margin: 0;
+  color: #4a3a2c;
+  font-weight: 700;
+  font-size: 0.96rem;
 }
 
 /* =========================================================
@@ -1359,7 +1475,11 @@ input:focus-visible,
     margin-bottom: 6px;
   }
   .fighter-hud-card {
-    padding: 6px 10px;
+    padding: 5px 9px;
+  }
+  .fighter-hud-avatar {
+    width: 36px;
+    height: 36px;
   }
   .fight-timer-box {
     font-size: 1.35rem;
@@ -1374,12 +1494,25 @@ input:focus-visible,
     max-height: 62vh;
   }
   .champion-card {
-    padding: 16px 20px;
-    gap: 8px;
+    padding: 12px 18px;
+    gap: 6px;
+  }
+  .champion-trophy {
+    font-size: 1.65rem;
+  }
+  .champion-portrait-stage {
+    width: 136px;
+    height: 136px;
   }
   .champion-canvas {
-    width: 116px;
-    height: 116px;
+    width: 126px;
+    height: 126px;
+  }
+  .champion-title {
+    font-size: 1.65rem;
+  }
+  .champion-sub {
+    font-size: 0.86rem;
   }
 }
 
