@@ -122,6 +122,47 @@ export function drawSpeechBalloon(ctx, x, y, text, opts = {}) {
   ctx.restore();
 }
 
+export function drawRefereeSpotlight(ctx, width, height, spotlight) {
+  if (!spotlight) return;
+  ctx.save();
+  // Escurece suavemente o fundo para dar 100% de foco ao Juiz Pintinho
+  ctx.fillStyle = 'rgba(9, 11, 20, 0.74)';
+  ctx.fillRect(0, 0, width, height);
+
+  const cx = width * 0.5;
+  const cy = height * 0.5;
+  const cardW = Math.min(width - 64, 720);
+  const cardH = Math.min(height - 64, 240);
+  const bx = Math.round(cx - cardW / 2);
+  const by = Math.round(cy - cardH / 2);
+
+  // Cartaz central estilo cordel
+  ctx.fillStyle = '#fdf6e3';
+  ctx.strokeStyle = spotlight.angry ? '#dc2626' : '#d4af37';
+  ctx.lineWidth = 5;
+  ctx.fillRect(bx, by, cardW, cardH);
+  ctx.strokeRect(bx, by, cardW, cardH);
+
+  // Juiz Pintinho grande em destaque no topo do cartaz
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = '78px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+  ctx.fillText(spotlight.angry ? '💢🐥🟥' : '🐥', cx, by + 58);
+
+  // Título do anúncio
+  ctx.fillStyle = spotlight.angry ? '#991b1b' : '#140b07';
+  ctx.font = `900 ${Math.max(24, Math.round(height * 0.048))}px Georgia, serif`;
+  ctx.fillText(spotlight.title || 'ATENÇÃO!', cx, by + 132, cardW - 36);
+
+  // Instrução clara do que vai acontecer / o que fazer no celular
+  if (spotlight.instruction) {
+    ctx.fillStyle = '#3b2416';
+    ctx.font = `700 ${Math.max(18, Math.round(height * 0.032))}px system-ui, -apple-system, sans-serif`;
+    ctx.fillText(spotlight.instruction, cx, by + 186, cardW - 44);
+  }
+  ctx.restore();
+}
+
 export function drawCountdownOverlay(ctx, width, height, label) {
   if (!label) return;
   ctx.save();

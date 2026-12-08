@@ -4,6 +4,7 @@ import {
   clearRefereeCache,
   drawCountdownOverlay,
   drawRefereeChick,
+  drawRefereeSpotlight,
   drawSpeechBalloon
 } from './referee-render.js';
 import { drawCrabArenaScene, drawMinigameOverlay } from './minigames.js';
@@ -1023,6 +1024,11 @@ export function drawArena(ctx, width, height, sim) {
         canvasWidth: width
       });
     }
+  }
+
+  // Momento especial de destaque do Juiz Pintinho (pausa a luta com instrução clara)
+  if (sim.refSpotlight) {
+    drawRefereeSpotlight(ctx, width, height, sim.refSpotlight);
   }
 
   // Contagem 3-2-1-RINHA!

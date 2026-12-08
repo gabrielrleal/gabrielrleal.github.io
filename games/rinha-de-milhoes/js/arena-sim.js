@@ -124,6 +124,7 @@ export function createFightSim(fighterA, fighterB, rng = Math.random, options = 
     hijackTriggered: false,
     hijackAtSec: 12,
     hijack: null,
+    refSpotlight: null,
     secretEnding: null,
     replacementFighter: null,
     secretEndingId: null,
@@ -344,13 +345,18 @@ function applyAccumulatedCards(sim) {
   }
 }
 
+export function showRefereeSpotlight(sim, title, instruction, duration = 2.0, angry = false) {
+  if (!sim) return;
+  sim.refSpotlight = { title, instruction, timer: duration, angry };
+}
+
 export function applyRefereeBribe(sim, briberName = 'Plateia', targetId = null) {
   if (!sim || sim.finished || sim.subState !== 'combat') return false;
   const target = sim.fighters.find(f => f.id === targetId) || sim.fighters[Math.floor(sim.rng() * 2)];
   if (sim.referee) sim.referee.facing = target.x >= sim.referee.x ? 1 : -1;
   emitSound(sim, 'bribe');
   emitStat(sim, 'bribe', { briberName, targetId: target.id });
-  pushBalloon(sim, 'referee', sim.dialogue.pickRefereeLine('bribe'), 1.8);
+  showRefereeSpotlight(sim, '💸 SUBORNO NA MESA!', `${briberName} pagou o Juiz — lá vem banana no terreiro!`, 1.7, false);
   pushNarrator(sim, `💸 ${briberName} subornou o Juiz Pintinho!`, 'high');
 
   if (sim.hazards.length < 4) {
@@ -382,12 +388,17 @@ export function startGenreHijack(sim, hijackSpec) {
     f.windupTimer = 0;
     f.pendingPower = null;
   }
+  const instructions = {
+    rps: '📱 OLHE NO CELULAR! Escolha Fogo, Água ou Planta em 5s!',
+    crabs: '📱 OLHE NO CELULAR! Aposte no Caranguejo Rubro ou Azul em 5s!',
+    rap: '📱 LUTADORES escolhem a rima e a PLATEIA vota em 5s!'
+  };
   sim.hijack = {
     id: hijackSpec.id,
     emoji: hijackSpec.emoji,
     title: hijackSpec.title,
     phase: 'whistle',
-    timer: 0.85,
+    timer: 2.3,
     resolveElapsed: 0,
     choiceA: null,
     choiceB: null,
@@ -397,8 +408,14 @@ export function startGenreHijack(sim, hijackSpec) {
   };
   if (sim.referee) sim.referee.facing = 1;
   emitSound(sim, 'whistle');
-  pushBalloon(sim, 'referee', sim.dialogue.pickRefereeLine('whistle'), 1.6);
-  pushNarrator(sim, `${hijackSpec.emoji} PIU! ${hijackSpec.title}!`, 'high');
+  showRefereeSpotlight(
+    sim,
+    `${hijackSpec.emoji} ${hijackSpec.title.toUpperCase()}!`,
+    instructions[hijackSpec.id] || '📱 Olhe no celular para escolher em 5s!',
+    2.3,
+    false
+  );
+  pushNarrator(sim, `${hijackSpec.emoji} ${hijackSpec.title}! Olhe no celular!`, 'high');
   return sim.hijack;
 }
 
@@ -887,8 +904,7 @@ function stepReferee(sim, dt) {
         f.stunTimer = Math.max(f.stunTimer, 1.25);
         emitSound(sim, 'red_card');
         emitStat(sim, 'ref_hit', { playerId: f.id, name: f.name });
-        pushBalloon(sim, 'referee', sim.dialogue.pickRefereeLine('angry'), 1.8);
-        spawnPopup(sim, f.x, f.y - 0.22, '🟥 CARTÃO!', '#ef4444');
+        showRefereeSpotlight(sim, '🟥 ME ATROPELOU?!', `${f.name} tomou Cartão Vermelho e ficou travado!`, 1.7, true);
         pushNarrator(sim, `🟥 ${f.name} atropelou o Juiz Pintinho e tomou Cartão Vermelho!`, 'high');
         break;
       }
@@ -970,6 +986,23 @@ export function stepFightSim(sim, dt) {
   if (sim.shakeTimer > 0) {
     sim.shakeTimer = Math.max(0, sim.shakeTimer - rawDt);
     if (sim.shakeTimer <= 0) sim.shakeIntensity = 0;
+  }
+
+  // Momento de destaque do Juiz Pintinho: pausa a luta para todos lerem o anúncio
+  if (sim.refSpotlight) {
+    sim.refSpotlight.timer -= rawDt;
+    if (sim.subState === 'hijack_whistle' && sim.hijack) {
+      sim.hijack.timer -= rawDt;
+      if (sim.hijack.timer <= 0) {
+        sim.subState = 'hijack_choice';
+        sim.hijack.phase = 'choice';
+        sim.hijack.timer = 5.0;
+      }
+    }
+    if (sim.refSpotlight.timer <= 0) {
+      sim.refSpotlight = null;
+    }
+    return sim;
   }
 
   // 1. Abertura sincronizada 3-2-1-RINHA! com bate-boca

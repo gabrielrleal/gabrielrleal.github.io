@@ -222,8 +222,10 @@ test('Fase 2 e 3 (minigames.js): Jo-Ken-Pô, Rinha de Caranguejos e regra condic
   );
   simMod.startGenreHijack(sim, mini.HIJACK_TYPES[0]);
   assert.equal(sim.subState, 'hijack_whistle');
-  for (let i = 0; i < 20; i += 1) simMod.stepFightSim(sim, 0.05);
+  assert.ok(sim.refSpotlight && sim.refSpotlight.instruction);
+  for (let i = 0; i < 50; i += 1) simMod.stepFightSim(sim, 0.05);
   assert.equal(sim.subState, 'hijack_choice');
+  assert.equal(sim.refSpotlight, null);
   simMod.resolveHijackChoices(sim, { a: 'fire', b: 'plant' });
   assert.equal(sim.subState, 'hijack_resolve');
   assert.ok(sim.fighters[1].hp < 100);
