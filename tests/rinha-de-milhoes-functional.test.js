@@ -901,3 +901,46 @@ test('Editor mobile autoexplicativo (#50): rótulos de poderes, pré-seleção, 
     env.teardown();
   }
 });
+
+test('Arena Xilogravura Solar (#47): cache offscreen de backdrop/grade frontal e tingimento das 6 cores', async () => {
+  const canvasCounters = { total: 0 };
+  const env = setupRinhaDom({ canvasCounters });
+  const { ROOSTER_COLORS } = await importEsm('games/rinha-de-milhoes/js/data.js');
+  const {
+    clearRenderCaches,
+    getArenaBackdropCanvas,
+    getArenaFrontRailCanvas,
+    getTintedRoosterCanvas
+  } = await importEsm('games/rinha-de-milhoes/js/rooster-render.js');
+
+  clearRenderCaches();
+  try {
+    // 1. Todas as 6 cores (incluindo 'natural' / Sombrio) geram e cacheiam sprites tingidos
+    const sprites = new Map();
+    for (const c of ROOSTER_COLORS) {
+      const beforeCalls = canvasCounters.total;
+      const spr = getTintedRoosterCanvas(c.id);
+      assert.ok(spr, `Sprite deve ser gerado para ${c.id}`);
+      assert.ok(canvasCounters.total > beforeCalls, `Cor ${c.id} deve desenhar no cache offscreen`);
+      assert.equal(getTintedRoosterCanvas(c.id), spr, `Segunda chamada de ${c.id} deve reutilizar cache`);
+      sprites.set(c.id, spr);
+    }
+    assert.equal(new Set(sprites.values()).size, 6);
+
+    // 2. Backdrop normal, Morte Súbita e grade frontal usam cache offscreen e respeitam clearRenderCaches()
+    const bgNorm = getArenaBackdropCanvas(1280, 720, false);
+    const bgSd = getArenaBackdropCanvas(1280, 720, true);
+    const frontRail = getArenaFrontRailCanvas(1280, 720);
+    assert.ok(bgNorm && bgSd && frontRail);
+    assert.notEqual(bgNorm, bgSd);
+    assert.equal(getArenaBackdropCanvas(1280, 720, false), bgNorm);
+    assert.equal(getArenaFrontRailCanvas(1280, 720), frontRail);
+
+    clearRenderCaches();
+    assert.notEqual(getArenaBackdropCanvas(1280, 720, false), bgNorm);
+    assert.notEqual(getArenaFrontRailCanvas(1280, 720), frontRail);
+  } finally {
+    clearRenderCaches();
+    env.teardown();
+  }
+});
