@@ -995,3 +995,46 @@ test('Arena Xilogravura Solar (#47): cache offscreen de backdrop/grade frontal e
     env.teardown();
   }
 });
+
+test('Landing, poleiros do Lobby e árvore do Chaveamento (#51): slots vazios e conectores em chave', async () => {
+  const env = setupRinhaDom();
+  const { TV } = await importEsm('games/rinha-de-milhoes/js/tv-host.js');
+  const { clearRenderCaches } = await importEsm('games/rinha-de-milhoes/js/rooster-render.js');
+
+  clearRenderCaches();
+  try {
+    // 1. Lobby vazio (0/8) exibe 4 poleiros livres
+    TV.startHost();
+    const list = env.elements.get('tv-lobby-players');
+    assert.equal(list.children.length, 4);
+    assert.equal(list.children.filter(c => c.className === 'tv-perch-slot').length, 4);
+
+    // 2. Com 4 bots, preenche os 4 poleiros (0 livres)
+    TV.fillWithBots();
+    assert.equal(list.children.length, 4);
+    assert.equal(list.children.filter(c => c.className === 'tv-player-chip').length, 4);
+
+    // 3. Chaveamento de 4 galos renderiza 1 coluna conectora com 1 fork
+    TV.startTournament();
+    const rounds4 = env.elements.get('tv-bracket-rounds');
+    const connCols4 = rounds4.children.filter(c => c.className === 'bracket-connector-col');
+    assert.equal(connCols4.length, 1);
+    assert.equal(connCols4[0].children.length, 1);
+
+    // 4. Voltando ao lobby e expandindo para 8 galos -> 2 colunas conectoras (2 forks nas Quartas, 1 nas Semis)
+    TV.backToLobby();
+    TV.fillWithBots();
+    assert.equal(list.children.length, 8);
+    TV.startTournament();
+    const rounds8 = env.elements.get('tv-bracket-rounds');
+    const connCols8 = rounds8.children.filter(c => c.className === 'bracket-connector-col');
+    assert.equal(connCols8.length, 2);
+    assert.equal(connCols8[0].children.length, 2);
+    assert.equal(connCols8[1].children.length, 1);
+
+    TV.cleanup();
+  } finally {
+    clearRenderCaches();
+    env.teardown();
+  }
+});

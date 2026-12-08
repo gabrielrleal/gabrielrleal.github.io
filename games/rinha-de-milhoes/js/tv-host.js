@@ -373,14 +373,6 @@ export const TV = {
     if (!list) return;
     list.replaceChildren();
 
-    if (this.players.length === 0) {
-      const empty = document.createElement('p');
-      empty.className = 'tv-muted';
-      empty.textContent = 'Aguardando galos entrarem pelo celular ou via Bots...';
-      list.appendChild(empty);
-      return;
-    }
-
     const leaderId = this.getLeaderPlayer()?.id;
 
     for (const p of this.players) {
@@ -421,6 +413,31 @@ export const TV = {
       meta.append(label, stateTag);
       chip.append(dot, thumb, meta);
       list.appendChild(chip);
+    }
+
+    const targetSlots = this.players.length > 4 ? MAX_PLAYERS : 4;
+    for (let slot = this.players.length + 1; slot <= targetSlots; slot += 1) {
+      const perch = document.createElement('div');
+      perch.className = 'tv-perch-slot';
+
+      const badge = document.createElement('span');
+      badge.className = 'perch-badge font-mono-code';
+      badge.textContent = `#${slot}`;
+
+      const meta = document.createElement('div');
+      meta.className = 'perch-meta';
+
+      const title = document.createElement('span');
+      title.className = 'perch-title';
+      title.textContent = 'Poleiro livre';
+
+      const hint = document.createElement('span');
+      hint.className = 'perch-hint';
+      hint.textContent = 'Escaneie o QR ou use Bots';
+
+      meta.append(title, hint);
+      perch.append(badge, meta);
+      list.appendChild(perch);
     }
   },
 
@@ -595,10 +612,16 @@ export const TV = {
 
       container.appendChild(col);
       if (rIdx < this.bracket.rounds.length - 1) {
-        const connector = document.createElement('div');
-        connector.className = 'bracket-connector';
-        connector.setAttribute('aria-hidden', 'true');
-        container.appendChild(connector);
+        const connectorCol = document.createElement('div');
+        connectorCol.className = 'bracket-connector-col';
+        connectorCol.setAttribute('aria-hidden', 'true');
+        const forkCount = Math.max(1, Math.floor(roundMatches.length / 2));
+        for (let f = 0; f < forkCount; f += 1) {
+          const fork = document.createElement('div');
+          fork.className = 'bracket-fork';
+          connectorCol.appendChild(fork);
+        }
+        container.appendChild(connectorCol);
       }
     });
 
