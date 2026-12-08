@@ -7,12 +7,12 @@ export const SUDDEN_DEATH_SEC = 10;
 export const BASE_ROOSTER_HP = 100;
 
 export const ROOSTER_COLORS = Object.freeze([
-  { id: 'gold', label: 'Ouro', tint: '#d4af37', ring: '#f4c95d', accent: '#fff1b8' },
-  { id: 'crimson', label: 'Carmesim', tint: '#b5262a', ring: '#e04f54', accent: '#ffb3b5' },
-  { id: 'indigo', label: 'Anil', tint: '#3b6fd8', ring: '#6ca0ff', accent: '#bfd6ff' },
-  { id: 'emerald', label: 'Sertão', tint: '#4f9a4b', ring: '#7ed179', accent: '#c9f5c6' },
-  { id: 'purple', label: 'Roxo', tint: '#8e44ad', ring: '#ba77d9', accent: '#ebd0f7' },
-  { id: 'natural', label: 'Sombrio', tint: '#6e7688', ring: '#cbd5e1', accent: '#f4ecd8' }
+  { id: 'gold', label: 'Ouro', tint: '#e6b422', shade: '#f0c43e', ring: '#f4c95d', accent: '#fff1b8' },
+  { id: 'crimson', label: 'Carmesim', tint: '#d9262c', shade: '#e0383e', ring: '#e04f54', accent: '#ffb3b5' },
+  { id: 'indigo', label: 'Anil', tint: '#2f6ee8', shade: '#4682f4', ring: '#6ca0ff', accent: '#bfd6ff' },
+  { id: 'emerald', label: 'Sertão', tint: '#2fa84f', shade: '#43bf64', ring: '#7ed179', accent: '#c9f5c6' },
+  { id: 'purple', label: 'Roxo', tint: '#9b3ee0', shade: '#b15cf0', ring: '#ba77d9', accent: '#ebd0f7' },
+  { id: 'natural', label: 'Sombrio', tint: '#4b5568', shade: '#647087', ring: '#cbd5e1', accent: '#f4ecd8' }
 ]);
 
 export const POWER_EMOJIS = Object.freeze([
