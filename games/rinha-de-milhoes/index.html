@@ -106,6 +106,7 @@
         <span class="font-ritual tv-brand">🐓 Rinha de Milhões</span>
       </div>
       <div class="tv-topbar-right">
+        <button id="btn-tv-mute" type="button" class="btn-ghost tv-mute-btn" aria-label="Silenciar som" title="Som">🔊</button>
         <span class="tv-badge font-mono-code">SALA: <strong id="tv-room-code">----</strong></span>
         <span class="tv-badge">👥 <span><span id="tv-player-count">0</span>/8</span></span>
       </div>
@@ -213,6 +214,7 @@
 
         <div class="arena-canvas-wrap">
           <canvas id="arena-canvas" width="1280" height="720"></canvas>
+          <div id="tv-cheer-layer" class="tv-cheer-layer" aria-hidden="true"></div>
           <div id="fight-ko-banner" class="hidden fight-ko-overlay" aria-live="assertive">
             <div class="xilo-card-crimson fight-ko-card">
               <h3 id="fight-ko-title" class="font-ritual fight-ko-title">🏆 NOCAUTE!</h3>
@@ -242,6 +244,7 @@
           </div>
           <h2 id="champion-name" class="font-ritual champion-title">Faísca</h2>
           <p id="champion-sub" class="champion-sub">Levou a glória no brilho do esporão!</p>
+          <div id="champion-awards" class="champion-awards" aria-label="Prêmios do torneio"></div>
           <div class="modal-actions" style="width: 100%; margin-top: 8px;">
             <button id="btn-rematch-workshop" type="button" class="btn-crimson"><span aria-hidden="true">🛠️</span><span>Remontar Galos</span></button>
             <button id="btn-back-lobby" type="button" class="btn-gold"><span aria-hidden="true">🔁</span><span>Novo Torneio</span></button>
@@ -281,8 +284,9 @@
         </div>
       </div>
 
-      <div class="sticky-cta-bar">
+      <div class="sticky-cta-bar" style="display: flex; flex-direction: column; gap: 8px;">
         <button id="btn-join-room" type="button" class="btn-gold">Entrar na Rinha →</button>
+        <button id="btn-join-audience" type="button" class="btn-ghost">👀 Entrar na Plateia</button>
       </div>
     </div>
 
@@ -353,8 +357,14 @@
         </div>
       </div>
 
-      <!-- Espaço reservado para torcida interativa na v2 -->
-      <div id="phone-cheer-slot" class="hidden"></div>
+      <!-- Prompt de escolha simultânea (5s) — Cartas, Jo-Ken-Pô, Caranguejos, Rima -->
+      <div id="phone-prompt-slot" class="hidden phone-prompt-slot"></div>
+
+      <!-- Resumo de Campeão + colocação + prêmios no celular -->
+      <div id="phone-champion-slot" class="hidden phone-champion-slot"></div>
+
+      <!-- Espaço de torcida interativa, aposta e suborno -->
+      <div id="phone-cheer-slot" class="hidden phone-cheer-slot"></div>
 
       <button id="btn-edit-again" type="button" class="btn-ghost" style="width: 100%;">✏️ Editar Meu Galo</button>
     </div>

@@ -1,5 +1,28 @@
-import { createFightSim, stepFightSim } from './arena-sim.js';
+import {
+  applyRefereeBribe,
+  createFightSim,
+  resolveHijackChoices,
+  startGenreHijack,
+  stepFightSim,
+  triggerSecretEnding
+} from './arena-sim.js';
+import {
+  CARD_MODIFIERS,
+  ROUND_CARDS,
+  drawCardOffers,
+  getCardById,
+  parseCardChoiceId
+} from './cards.js';
 import { MAX_PLAYERS, createBotPlayer, createRandomRooster, getColorById } from './data.js';
+import { createShuffleDeck } from './deck.js';
+import { createDialogueDirector } from './dialogue.js';
+import {
+  CRAB_BET_OPTIONS,
+  HIJACK_TYPES,
+  RPS_OPTIONS,
+  buildRapVerseOptions,
+  isHijackEligible
+} from './minigames.js';
 import {
   buildStateSyncPayload,
   parseClientMessage,
@@ -8,6 +31,8 @@ import {
   translatePeerError
 } from './protocol.js';
 import { drawArena, renderRoosterThumb } from './rooster-render.js';
+import { SECRET_ENDINGS, computeTournamentAwards } from './secret-endings.js';
+import { RinhaSound } from './sound.js';
 import {
   formatTimer,
   generateRoomCode,
@@ -44,6 +69,7 @@ export const TV = {
   phase: 'lobby',
   phaseCtrl: null,
   players: [],
+  audience: [],
   bracket: null,
   activeMatch: null,
   sim: null,
@@ -57,7 +83,75 @@ export const TV = {
   autoShowRemaining: 0,
   paused: false,
   botCounter: 0,
+  matchCounter: 0,
   lastHud: null,
+  decks: null,
+  activePrompt: null,
+  promptTimer: null,
+  promptSeq: 0,
+  cheerCooldowns: new Map(),
+  cheerSideToggle: false,
+  tournamentStats: null,
+  matchBets: {},
+  bribesUsed: new Set(),
+  lastAwards: [],
+
+  ensureDecks() {
+    if (!this.decks) {
+      this.decks = {
+        cards: createShuffleDeck(ROUND_CARDS),
+        mods: createShuffleDeck(CARD_MODIFIERS),
+        hijacks: createShuffleDeck(HIJACK_TYPES),
+        endings: createShuffleDeck(SECRET_ENDINGS),
+        dialogue: createDialogueDirector()
+      };
+    }
+    return this.decks;
+  },
+
+  resetTournamentStats() {
+    this.tournamentStats = {
+      slipsByPlayer: {},
+      wrongBetsByPlayer: {},
+      refHitsByPlayer: {},
+      wallSplatsByPlayer: {},
+      closestWin: null,
+      mostWallSplats: null
+    };
+    this.matchBets = {};
+    this.bribesUsed = new Set();
+    this.lastAwards = [];
+    this.matchCounter = 0;
+  },
+
+  toggleMute() {
+    const isMuted = RinhaSound.toggleMute();
+    const btn = document.getElementById('btn-tv-mute');
+    if (btn) {
+      btn.textContent = isMuted ? '🔇' : '🔊';
+      btn.setAttribute('aria-label', isMuted ? 'Ativar som' : 'Silenciar som');
+    }
+    return isMuted;
+  },
+
+  getNonFightingHumanCount(match = this.activeMatch) {
+    const activeIds = new Set([match?.fighterA?.id, match?.fighterB?.id].filter(Boolean));
+    const benchHumans = this.players.filter(p => !p.isBot && p.connected && !activeIds.has(p.id)).length;
+    const audienceHumans = this.audience.filter(a => a.connected).length;
+    return benchHumans + audienceHumans;
+  },
+
+  getAllConnectedParticipants() {
+    return [...this.players, ...this.audience];
+  },
+
+  findParticipantByConn(conn) {
+    return (
+      this.players.find(p => p.conn === conn || p.peerId === conn.peer) ||
+      this.audience.find(a => a.conn === conn || a.peerId === conn.peer) ||
+      null
+    );
+  },
 
   ensurePhaseController() {
     if (!this.phaseCtrl) {
@@ -203,12 +297,40 @@ export const TV = {
     if (!msg) return;
 
     if (msg.type === 'join') {
-      this.handleJoin(conn, msg.name);
+      this.handleJoin(conn, msg.name, msg.role || 'fighter');
       return;
     }
 
-    const player = this.players.find(p => p.conn === conn || p.peerId === conn.peer);
-    if (!player) return;
+    const participant = this.findParticipantByConn(conn);
+    if (!participant) return;
+
+    if (msg.type === 'leave') {
+      this.handlePlayerLeave(participant);
+      return;
+    }
+
+    if (msg.type === 'cheer') {
+      this.handleCheer(participant, msg.emoji);
+      return;
+    }
+
+    if (msg.type === 'prompt_choice') {
+      this.handlePromptChoice(participant, msg.promptId, msg.choiceId);
+      return;
+    }
+
+    if (msg.type === 'bracket_bet') {
+      this.handleBracketBet(participant, msg.matchId, msg.fighterId);
+      return;
+    }
+
+    if (msg.type === 'bribe_referee') {
+      this.handleBribeReferee(participant, msg.matchId);
+      return;
+    }
+
+    if (participant.role === 'audience') return;
+    const player = participant;
     const isLeader = this.getLeaderPlayer()?.id === player.id;
 
     if (msg.type === 'submit_rooster') {
@@ -220,11 +342,6 @@ export const TV = {
       this.renderWorkshop();
       this.sendToPlayer(player);
       showToast(`🐓 ${player.name} está pronto pra rinha!`);
-      return;
-    }
-
-    if (msg.type === 'leave') {
-      this.handlePlayerLeave(player);
       return;
     }
 
@@ -256,8 +373,35 @@ export const TV = {
     }
   },
 
-  handleJoin(conn, rawName) {
-    const cleanName = sanitizeName(rawName, 'Galo');
+  handleJoin(conn, rawName, role = 'fighter') {
+    const cleanName = sanitizeName(rawName, role === 'audience' ? 'Torcedor' : 'Galo');
+    if (role === 'audience') {
+      const existingAud = this.audience.find(a => a.name.toLowerCase() === cleanName.toLowerCase());
+      if (existingAud) {
+        existingAud.conn = conn;
+        existingAud.peerId = conn.peer;
+        existingAud.connected = true;
+        this.sendToPlayer(existingAud);
+        showToast(`👀 ${existingAud.name} voltou para a plateia!`);
+        return;
+      }
+      const aud = {
+        id: 'aud-' + Math.random().toString(36).slice(2, 8),
+        peerId: conn.peer,
+        conn,
+        name: cleanName,
+        role: 'audience',
+        isBot: false,
+        ready: true,
+        connected: true,
+        rooster: null
+      };
+      this.audience.push(aud);
+      this.sendToPlayer(aud);
+      showToast(`👀 ${cleanName} entrou na plateia!`);
+      return;
+    }
+
     const existing = this.players.find(
       p => !p.isBot && p.name.toLowerCase() === cleanName.toLowerCase()
     );
@@ -274,12 +418,20 @@ export const TV = {
     }
 
     if (this.phase !== 'lobby' && this.phase !== 'workshop') {
-      conn.send({ type: 'join_error', message: 'Torneio já começou na TV.' });
+      conn.send({
+        type: 'join_error',
+        suggestAudience: true,
+        message: 'Torneio já começou na TV. Entre na Plateia para torcer e subornar o Juiz!'
+      });
       return;
     }
 
     if (this.players.length >= MAX_PLAYERS) {
-      conn.send({ type: 'join_error', message: 'Arena lotada (máx. 8 galos).' });
+      conn.send({
+        type: 'join_error',
+        suggestAudience: true,
+        message: 'Arena lotada (máx. 8 galos). Entre na Plateia!'
+      });
       return;
     }
 
@@ -289,9 +441,11 @@ export const TV = {
       peerId: conn.peer,
       conn,
       name: cleanName,
+      role: 'fighter',
       isBot: false,
       ready: false,
       connected: true,
+      cards: [],
       rooster: createRandomRooster(cleanName, id)
     };
 
@@ -302,7 +456,119 @@ export const TV = {
     showToast(`🐓 ${cleanName} entrou na roda!`);
   },
 
+  handleCheer(sender, emoji) {
+    if (this.phase !== 'fight' || !sender) return;
+    const now = Date.now();
+    const last = this.cheerCooldowns.get(sender.id) || 0;
+    if (now - last < 950) return;
+    this.cheerCooldowns.set(sender.id, now);
+
+    const layer = typeof document !== 'undefined' ? document.getElementById('tv-cheer-layer') : null;
+    if (!layer) return;
+    while (layer.children.length >= 8) {
+      layer.removeChild(layer.firstChild);
+    }
+    const bubble = document.createElement('div');
+    this.cheerSideToggle = !this.cheerSideToggle;
+    bubble.className = `tv-cheer-bubble ${this.cheerSideToggle ? 'is-left' : 'is-right'}`;
+    bubble.textContent = `${emoji} ${sender.name}`;
+    layer.appendChild(bubble);
+    setTimeout(() => {
+      if (bubble.parentNode === layer) layer.removeChild(bubble);
+    }, 2150);
+  },
+
+  handleBracketBet(sender, matchId, fighterId) {
+    if (this.phase !== 'bracket' || !this.activeMatch || this.activeMatch.id !== matchId) return;
+    if (fighterId !== this.activeMatch.fighterA?.id && fighterId !== this.activeMatch.fighterB?.id) return;
+    this.matchBets[sender.id] = fighterId;
+    this.sendToPlayer(sender);
+  },
+
+  handleBribeReferee(sender, matchId) {
+    if (this.phase !== 'fight' || !this.sim || !this.activeMatch) return;
+    if (matchId && matchId !== this.activeMatch.id) return;
+    const key = `${this.activeMatch.id}:${sender.id}`;
+    if (this.bribesUsed.has(key)) return;
+    if (applyRefereeBribe(this.sim, sender.name)) {
+      this.bribesUsed.add(key);
+      this.sendToPlayer(sender);
+    }
+  },
+
+  openPrompt({ kind, title, subtitle = '', durationMs = 5000, eligibleIds = [], optionsByPlayer = null, options = [], onResolve }) {
+    this.closePrompt();
+    this.promptSeq += 1;
+    const promptId = `pr-${this.promptSeq}`;
+    const eligibleSet = new Set(eligibleIds);
+    this.activePrompt = {
+      promptId,
+      kind,
+      title,
+      subtitle,
+      durationMs,
+      eligibleSet,
+      optionsByPlayer,
+      options,
+      choices: {},
+      onResolve
+    };
+    this.broadcastSync();
+
+    // Se nenhum humano elegível está conectado, resolve imediatamente
+    const connectedHumans = this.getAllConnectedParticipants().filter(
+      p => !p.isBot && p.connected && eligibleSet.has(p.id)
+    );
+    if (connectedHumans.length === 0) {
+      this.finishPrompt();
+      return;
+    }
+
+    this.promptTimer = setTimeout(() => this.finishPrompt(), durationMs);
+  },
+
+  handlePromptChoice(sender, promptId, choiceId) {
+    const pr = this.activePrompt;
+    if (!pr || pr.promptId !== promptId) return;
+    if (!pr.eligibleSet.has(sender.id)) return;
+    if (pr.choices[sender.id]) return;
+
+    const opts = pr.optionsByPlayer ? (pr.optionsByPlayer[sender.id] || []) : pr.options;
+    if (!opts.some(o => o.choiceId === choiceId)) return;
+    pr.choices[sender.id] = choiceId;
+    this.sendToPlayer(sender);
+
+    const connectedHumans = this.getAllConnectedParticipants().filter(
+      p => !p.isBot && p.connected && pr.eligibleSet.has(p.id)
+    );
+    if (connectedHumans.every(p => pr.choices[p.id])) {
+      this.finishPrompt();
+    }
+  },
+
+  finishPrompt() {
+    const pr = this.activePrompt;
+    if (!pr) return;
+    this.closePrompt();
+    const cb = pr.onResolve;
+    this.broadcastSync();
+    if (typeof cb === 'function') cb(pr.choices);
+  },
+
+  closePrompt() {
+    if (this.promptTimer !== null) {
+      clearTimeout(this.promptTimer);
+      this.promptTimer = null;
+    }
+    this.activePrompt = null;
+  },
+
   handlePlayerLeave(player) {
+    if (player.role === 'audience') {
+      player.connected = false;
+      this.audience = this.audience.filter(a => a.id !== player.id);
+      return;
+    }
     if (this.phase === 'lobby') {
       this.removePlayer(player);
       showToast(`📱 ${player.name} saiu da sala.`);
@@ -315,9 +581,9 @@ export const TV = {
   },
 
   handleDisconnect(conn) {
-    const player = this.players.find(p => p.conn === conn);
-    if (!player) return;
-    this.handlePlayerLeave(player);
+    const participant = this.findParticipantByConn(conn);
+    if (!participant) return;
+    this.handlePlayerLeave(participant);
   },
 
   removePlayer(player) {
@@ -490,8 +756,12 @@ export const TV = {
       return;
     }
 
+    this.ensureDecks();
+    this.resetTournamentStats();
+    this.closePrompt();
     for (const p of this.players) {
       if (!p.ready) p.ready = true;
+      p.cards = [];
     }
 
     const shuffled = [...this.players].sort(() => Math.random() - 0.5);
@@ -499,6 +769,7 @@ export const TV = {
     this.activeMatch = window.RinhaState.getNextMatch(this.bracket);
     this.setPhase('bracket');
     this.renderBracket();
+    this.offerRoundCardsForMatch(this.activeMatch);
   },
 
   clearBracketAutoShow() {
@@ -663,15 +934,65 @@ export const TV = {
     return row;
   },
 
+  offerRoundCardsForMatch(match) {
+    if (!match || !match.fighterA || !match.fighterB) return;
+    if (match.cardsOffered) return;
+    match.cardsOffered = true;
+    const decks = this.ensureDecks();
+    const fighters = [match.fighterA, match.fighterB];
+    const optionsByPlayer = {};
+    const eligibleIds = [];
+
+    for (const f of fighters) {
+      const offers = drawCardOffers(decks.cards, decks.mods, 3);
+      if (f.isBot || !f.connected) {
+        const picked = parseCardChoiceId(offers[0]?.choiceId);
+        if (picked) {
+          f.cards = [...(f.cards || []), picked];
+        }
+      } else {
+        optionsByPlayer[f.id] = offers;
+        eligibleIds.push(f.id);
+      }
+    }
+
+    if (eligibleIds.length === 0) return;
+    this.openPrompt({
+      kind: 'round_card',
+      title: '🃏 Carta na Manga!',
+      subtitle: 'Escolha 1 efeito acumulável para a luta:',
+      durationMs: 5000,
+      eligibleIds,
+      optionsByPlayer,
+      onResolve: choices => {
+        for (const id of eligibleIds) {
+          const fighter = fighters.find(f => f.id === id);
+          if (!fighter) continue;
+          const rawChoice = choices[id] || optionsByPlayer[id]?.[0]?.choiceId;
+          const parsed = parseCardChoiceId(rawChoice);
+          if (parsed) fighter.cards = [...(fighter.cards || []), parsed];
+        }
+      }
+    });
+  },
+
   startNextMatch() {
     const match = window.RinhaState.getNextMatch(this.bracket);
     if (!match || !match.fighterA || !match.fighterB) return;
 
     this.clearBracketAutoShow();
+    this.closePrompt();
+    this.matchCounter += 1;
     this.activeMatch = match;
-    this.sim = createFightSim(match.fighterA, match.fighterB);
+    const decks = this.ensureDecks();
+    this.sim = createFightSim(match.fighterA, match.fighterB, Math.random, {
+      enableHijack: true,
+      dialogueDirector: decks.dialogue
+    });
     this.lastHud = null;
     document.getElementById('fight-ko-banner')?.classList.add('hidden');
+    const cheerLayer = document.getElementById('tv-cheer-layer');
+    if (cheerLayer) cheerLayer.replaceChildren();
     this.setPhase('fight');
 
     document.getElementById('hud-left-name').textContent = match.fighterA.name;
@@ -692,7 +1013,9 @@ export const TV = {
     const formatPowers = fighter => {
       const stickers = Array.isArray(fighter?.rooster?.stickers) ? fighter.rooster.stickers : [];
       const powers = stickers.filter(s => s.kind === 'power').map(s => s.emoji);
-      return powers.length ? powers.join(' ') : '🐓';
+      const cardEmojis = (fighter?.cards || []).map(c => getCardById(c.cardId)?.emoji).filter(Boolean);
+      const all = [...powers, ...cardEmojis];
+      return all.length ? all.join(' ') : '🐓';
     };
 
     const leftPowers = document.getElementById('hud-left-powers');
@@ -725,6 +1048,116 @@ export const TV = {
     }
   },
 
+  drainSimEvents() {
+    if (!this.sim) return;
+    while (this.sim.soundEvents?.length) {
+      const ev = this.sim.soundEvents.shift();
+      RinhaSound.playEvent(ev.type, ev);
+    }
+    if (!this.tournamentStats) this.resetTournamentStats();
+    while (this.sim.statEvents?.length) {
+      const st = this.sim.statEvents.shift();
+      if (st.type === 'slip' && st.playerId) {
+        this.tournamentStats.slipsByPlayer[st.playerId] = (this.tournamentStats.slipsByPlayer[st.playerId] || 0) + 1;
+      } else if (st.type === 'ref_hit' && st.playerId) {
+        this.tournamentStats.refHitsByPlayer[st.playerId] = (this.tournamentStats.refHitsByPlayer[st.playerId] || 0) + 1;
+      } else if (st.type === 'wall_splat' && st.playerId) {
+        const count = (this.tournamentStats.wallSplatsByPlayer[st.playerId] || 0) + 1;
+        this.tournamentStats.wallSplatsByPlayer[st.playerId] = count;
+        if (!this.tournamentStats.mostWallSplats || count > this.tournamentStats.mostWallSplats.count) {
+          this.tournamentStats.mostWallSplats = { id: st.playerId, name: st.name, count };
+        }
+      }
+    }
+  },
+
+  triggerSecretEndingNow(endingId = null) {
+    if (!this.sim || this.sim.finished) return false;
+    const decks = this.ensureDecks();
+    const chosenId = endingId || decks.endings.draw()?.id || 'love';
+    return triggerSecretEnding(this.sim, chosenId, String(this.matchCounter || 1));
+  },
+
+  maybeOrchestrateHijack() {
+    if (!this.sim || !this.activeMatch) return;
+    if (
+      this.sim.subState === 'combat' &&
+      !this.sim.secretEnding &&
+      this.sim.combatElapsed >= 18 &&
+      !this.sim.secretRollDone
+    ) {
+      this.sim.secretRollDone = true;
+      if (this.sim.rng() < 0.08) {
+        this.triggerSecretEndingNow();
+        return;
+      }
+    }
+    if (this.sim.hijackEnabled && !this.sim.hijackTriggered && this.sim.subState === 'combat' && this.sim.combatElapsed >= this.sim.hijackAtSec) {
+      const decks = this.ensureDecks();
+      const nonFightingHumans = this.getNonFightingHumanCount(this.activeMatch);
+      const spec = decks.hijacks.draw(h => isHijackEligible(h, { nonFightingHumans }));
+      if (spec) {
+        startGenreHijack(this.sim, spec);
+      }
+    }
+
+    if (this.sim.subState === 'hijack_choice' && this.sim.hijack && !this.activePrompt) {
+      const h = this.sim.hijack;
+      const [a, b] = this.sim.fighters;
+      if (h.id === 'rps') {
+        this.openPrompt({
+          kind: 'hijack_rps',
+          title: '🔮 Jo-Ken-Pô Elemental!',
+          subtitle: 'Escolha em segredo (5s):',
+          durationMs: 5000,
+          eligibleIds: [a.id, b.id],
+          options: RPS_OPTIONS,
+          onResolve: choices => resolveHijackChoices(this.sim, choices)
+        });
+      } else if (h.id === 'crabs') {
+        this.openPrompt({
+          kind: 'hijack_crabs',
+          title: '🦀 Rinha de Caranguejos!',
+          subtitle: 'Aposte em quem vence no ringue (5s):',
+          durationMs: 5000,
+          eligibleIds: [a.id, b.id],
+          options: CRAB_BET_OPTIONS,
+          onResolve: choices => resolveHijackChoices(this.sim, choices)
+        });
+      } else if (h.id === 'rap' && h.phase === 'choice') {
+        const optsA = buildRapVerseOptions();
+        const optsB = buildRapVerseOptions();
+        this.openPrompt({
+          kind: 'hijack_rap_verse',
+          title: '🎤 Batalha de Rima!',
+          subtitle: 'Mande seu melhor verso (5s):',
+          durationMs: 5000,
+          eligibleIds: [a.id, b.id],
+          optionsByPlayer: { [a.id]: optsA, [b.id]: optsB },
+          onResolve: choices => {
+            resolveHijackChoices(this.sim, choices);
+            // Abre votação para humanos fora da luta
+            const voters = this.getAllConnectedParticipants()
+              .filter(p => !p.isBot && p.connected && p.id !== a.id && p.id !== b.id)
+              .map(p => p.id);
+            this.openPrompt({
+              kind: 'hijack_rap_vote',
+              title: '🎤 Quem rimou melhor?',
+              subtitle: 'Vote no vencedor da rima (5s):',
+              durationMs: 5000,
+              eligibleIds: voters,
+              options: [
+                { choiceId: a.id, emoji: '🎤', title: a.name, subtitle: 'Votar no galo da esquerda' },
+                { choiceId: b.id, emoji: '🎤', title: b.name, subtitle: 'Votar no galo da direita' }
+              ],
+              onResolve: votes => resolveHijackChoices(this.sim, votes)
+            });
+          }
+        });
+      }
+    }
+  },
+
   startFightLoop() {
     this.stopFightLoop();
     if (!this.sim || this.paused) return;
@@ -745,6 +1178,8 @@ export const TV = {
       this.lastFrameTime = now;
 
       stepFightSim(this.sim, dt);
+      this.maybeOrchestrateHijack();
+      this.drainSimEvents();
       const canvas = document.getElementById('arena-canvas');
       if (canvas) {
         const ctx = canvas.getContext('2d');
@@ -754,6 +1189,7 @@ export const TV = {
 
       if (this.sim.finished) {
         this.rafId = null;
+        this.closePrompt();
         this.showKoBanner();
         this.finishDelayTimer = setTimeout(() => this.onFightFinished(), 2400);
         return;
@@ -785,12 +1221,19 @@ export const TV = {
     const banner = document.getElementById('fight-ko-banner');
     const titleEl = document.getElementById('fight-ko-title');
     const winnerEl = document.getElementById('fight-ko-winner');
-    const winner = this.sim.fighters.find(f => f.id === this.sim.winnerId);
+    const winner = this.sim.replacementFighter || this.sim.fighters.find(f => f.id === this.sim.winnerId);
     if (titleEl) {
-      titleEl.textContent = this.sim.winReason === 'ko' ? '🏆 NOCAUTE!' : '⏱️ FIM DO TEMPO!';
+      if (this.sim.winReason === 'secret') {
+        const ending = SECRET_ENDINGS.find(e => e.id === this.sim.secretEndingId);
+        titleEl.textContent = ending ? `${ending.emoji} ${ending.title}` : '✨ FINAL SECRETO!';
+      } else {
+        titleEl.textContent = this.sim.winReason === 'ko' ? '🏆 NOCAUTE!' : '⏱️ FIM DO TEMPO!';
+      }
     }
     if (winnerEl && winner) {
-      winnerEl.textContent = `${winner.name} venceu a luta!`;
+      winnerEl.textContent = this.sim.replacementFighter
+        ? `${winner.name} assumiu a vaga no chaveamento!`
+        : `${winner.name} venceu a luta!`;
     }
     banner?.classList.remove('hidden');
   },
@@ -837,12 +1280,59 @@ export const TV = {
     };
   },
 
+  computePlacementLabel(player) {
+    if (!this.bracket || !player) return null;
+    if (player.role === 'audience') return '👀 Plateia VIP';
+    const champ = window.RinhaState.getChampion(this.bracket);
+    if (champ && (champ.id === player.id || champ.coParentIds?.includes(player.id))) {
+      return '🏆 Você foi Campeão!';
+    }
+    const rounds = this.bracket.rounds || [];
+    for (let r = rounds.length - 1; r >= 0; r -= 1) {
+      for (const m of rounds[r]) {
+        if (m.fighterA?.id === player.id || m.fighterB?.id === player.id) {
+          if (r === rounds.length - 1) return '🥈 Vice-campeão';
+          if (r === rounds.length - 2) return '🥉 Eliminado na Semifinal';
+          return '🐓 Eliminado nas Quartas';
+        }
+      }
+    }
+    return null;
+  },
+
   onFightFinished() {
     if (this.paused || !this.sim || !this.activeMatch || !this.bracket) return;
-    window.RinhaState.recordMatchWinner(this.bracket, this.activeMatch.id, this.sim.winnerId);
+    this.drainSimEvents();
+    this.closePrompt();
+
+    // Avalia apostas da plateia/espectadores na luta
+    if (!this.tournamentStats) this.resetTournamentStats();
+    for (const [bettorId, pickedId] of Object.entries(this.matchBets)) {
+      if (pickedId !== this.sim.winnerId) {
+        this.tournamentStats.wrongBetsByPlayer[bettorId] = (this.tournamentStats.wrongBetsByPlayer[bettorId] || 0) + 1;
+      }
+    }
+    this.matchBets = {};
+
+    // Registra menor HP vencedor ("Vitória no Sufoco")
+    const winFighter = this.sim.fighters.find(f => f.id === this.sim.winnerId);
+    if (winFighter && winFighter.hp > 0) {
+      if (!this.tournamentStats.closestWin || winFighter.hp < this.tournamentStats.closestWin.hp) {
+        this.tournamentStats.closestWin = { id: winFighter.id, name: winFighter.name, hp: winFighter.hp };
+      }
+    }
+
+    window.RinhaState.recordMatchWinner(
+      this.bracket,
+      this.activeMatch.id,
+      this.sim.winnerId,
+      this.sim.replacementFighter || null
+    );
 
     const champion = window.RinhaState.getChampion(this.bracket);
     if (champion) {
+      this.lastAwards = computeTournamentAwards(this.tournamentStats, this.players, this.audience);
+      RinhaSound.playChampionFanfare();
       this.setPhase('champion');
       document.getElementById('champion-name').textContent = champion.name;
       const subEl = document.getElementById('champion-sub');
@@ -860,6 +1350,16 @@ export const TV = {
           ? `${winsLabel} • Poderes: ${powers.join(' ')}`
           : `${winsLabel} • Puro no esporão!`;
       }
+      const awardsEl = document.getElementById('champion-awards');
+      if (awardsEl) {
+        awardsEl.replaceChildren();
+        for (const aw of this.lastAwards) {
+          const pill = document.createElement('div');
+          pill.className = 'award-pill';
+          pill.textContent = `${aw.emoji} ${aw.title}: ${aw.winner}`;
+          awardsEl.appendChild(pill);
+        }
+      }
       const champCanvas = document.getElementById('champion-canvas');
       if (champCanvas) renderRoosterThumb(champCanvas, champion.rooster);
       return;
@@ -868,20 +1368,43 @@ export const TV = {
     this.activeMatch = window.RinhaState.getNextMatch(this.bracket);
     this.setPhase('bracket');
     this.renderBracket();
+    this.offerRoundCardsForMatch(this.activeMatch);
   },
 
   backToLobby() {
     this.stopFightLoop();
     this.clearBracketAutoShow();
+    this.closePrompt();
     this.bracket = null;
     this.activeMatch = null;
     this.setPhase('lobby');
     this.renderLobby();
   },
 
+  buildPromptForPlayer(player) {
+    const pr = this.activePrompt;
+    if (!pr || !player || !pr.eligibleSet.has(player.id)) return null;
+    const options = pr.optionsByPlayer ? (pr.optionsByPlayer[player.id] || []) : pr.options;
+    return {
+      promptId: pr.promptId,
+      kind: pr.kind,
+      title: pr.title,
+      subtitle: pr.subtitle,
+      durationMs: pr.durationMs,
+      pickedChoiceId: pr.choices[player.id] || null,
+      options
+    };
+  },
+
   sendToPlayer(player) {
     if (!player || player.isBot || !player.conn || !player.conn.open) return;
     const leaderId = this.getLeaderPlayer()?.id;
+    const bribeKey = this.activeMatch ? `${this.activeMatch.id}:${player.id}` : '';
+    const isFighting = Boolean(
+      this.activeMatch &&
+      (this.activeMatch.fighterA?.id === player.id || this.activeMatch.fighterB?.id === player.id)
+    );
+    const canBribe = this.phase === 'fight' && !isFighting && Boolean(bribeKey) && !this.bribesUsed.has(bribeKey);
     try {
       player.conn.send(buildStateSyncPayload({
         phase: this.phase,
@@ -891,28 +1414,19 @@ export const TV = {
         players: this.players,
         isLeader: player.id === leaderId,
         autoShowPaused: !this.autoShow,
-        canStartTournament: this.players.length >= 2
+        canStartTournament: this.players.length >= 2,
+        activePrompt: this.buildPromptForPlayer(player),
+        canBribe,
+        betFighterId: this.matchBets[player.id] || null,
+        placement: this.phase === 'champion' ? this.computePlacementLabel(player) : null,
+        awards: this.phase === 'champion' ? this.lastAwards : null
       }));
     } catch (e) {}
   },
 
   broadcastSync() {
-    const champion = this.bracket ? window.RinhaState.getChampion(this.bracket) : null;
-    const leaderId = this.getLeaderPlayer()?.id;
-    for (const p of this.players) {
-      if (p.isBot || !p.conn || !p.conn.open) continue;
-      try {
-        p.conn.send(buildStateSyncPayload({
-          phase: this.phase,
-          player: p,
-          currentMatch: this.activeMatch,
-          champion,
-          players: this.players,
-          isLeader: p.id === leaderId,
-          autoShowPaused: !this.autoShow,
-          canStartTournament: this.players.length >= 2
-        }));
-      } catch (e) {}
+    for (const p of this.getAllConnectedParticipants()) {
+      this.sendToPlayer(p);
     }
   },
 
@@ -930,13 +1444,16 @@ export const TV = {
   cleanup() {
     this.stopFightLoop();
     this.clearBracketAutoShow();
+    this.closePrompt();
+    RinhaSound.stopAll();
     if (this.focusTimer !== null) {
       clearTimeout(this.focusTimer);
       this.focusTimer = null;
     }
-    for (const p of this.players) {
+    for (const p of this.getAllConnectedParticipants()) {
       try { p.conn?.close(); } catch (e) {}
     }
+    this.audience = [];
     try { this.peer?.destroy(); } catch (e) {}
     this.peer = null;
   }

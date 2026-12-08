@@ -160,7 +160,7 @@
     return null;
   }
 
-  function recordMatchWinner(bracket, matchId, winnerId) {
+  function recordMatchWinner(bracket, matchId, winnerId, replacementFighter = null) {
     if (!bracket || !Array.isArray(bracket.rounds)) {
       throw new TypeError('Chaveamento inválido');
     }
@@ -183,12 +183,15 @@
       throw new RangeError('Luta não encontrada na chave: ' + matchId);
     }
 
-    const winner = findFighterInMatch(targetMatch, winnerId);
+    const winner = replacementFighter && typeof replacementFighter === 'object' && replacementFighter.id
+      ? replacementFighter
+      : findFighterInMatch(targetMatch, winnerId);
     if (!winner) {
       throw new RangeError('Vencedor inválido para a luta: ' + winnerId);
     }
 
     targetMatch.winnerId = winner.id;
+    targetMatch.winnerFighter = winner;
 
     if (roundIdx + 1 < bracket.rounds.length) {
       const nextRound = bracket.rounds[roundIdx + 1];
@@ -200,6 +203,7 @@
       }
     } else {
       bracket.championId = winner.id;
+      bracket.championFighter = winner;
     }
 
     return bracket;
@@ -207,7 +211,13 @@
 
   function getChampion(bracket) {
     if (!bracket || !bracket.championId || !bracket.rounds.length) return null;
+    if (bracket.championFighter && bracket.championFighter.id === bracket.championId) {
+      return bracket.championFighter;
+    }
     const finalMatch = bracket.rounds[bracket.rounds.length - 1][0];
+    if (finalMatch?.winnerFighter && finalMatch.winnerFighter.id === bracket.championId) {
+      return finalMatch.winnerFighter;
+    }
     return findFighterInMatch(finalMatch, bracket.championId);
   }
 

@@ -1,5 +1,13 @@
 import { getColorById } from './data.js';
 import { OCTAGON_CORNER_LIMIT, OCTAGON_HALF_H, OCTAGON_HALF_W } from './arena-sim.js';
+import {
+  clearRefereeCache,
+  drawCountdownOverlay,
+  drawRefereeChick,
+  drawSpeechBalloon
+} from './referee-render.js';
+import { drawMinigameOverlay } from './minigames.js';
+import { drawSecretEndingOverlay } from './secret-endings.js';
 
 const tintedCache = new Map();
 const backdropCache = new Map();
@@ -12,6 +20,7 @@ export function clearRenderCaches() {
   tintedCache.clear();
   backdropCache.clear();
   frontRailCache.clear();
+  clearRefereeCache();
 }
 
 export function getTintedRoosterCanvas(colorId) {
@@ -788,6 +797,26 @@ export function drawArena(ctx, width, height, sim) {
     ctx.restore();
   }
 
+  // Juiz Pintinho na borda superior da arena (1 drawImage em cache offscreen)
+  if (sim.referee) {
+    const refPos = toScreen(sim.referee.x, sim.referee.y);
+    const refBob = Math.abs(Math.sin(sim.referee.bobPhase || 0)) * 4;
+    drawRefereeChick(ctx, refPos.x, refPos.y - refBob, sim.referee, Math.min(1.05, height / 680));
+  }
+
+  // Mini-Galos auxiliares (carta 3 Mini-Galos)
+  if (Array.isArray(sim.minions) && sim.minions.length) {
+    ctx.save();
+    ctx.font = `${Math.round(height * 0.052)}px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (const m of sim.minions) {
+      const pos = toScreen(m.x, m.y);
+      ctx.fillText('🐣', pos.x, pos.y);
+    }
+    ctx.restore();
+  }
+
   // Ordenação por Y para sensação 2.5D e distinção de cor se ambos tiverem a mesma cor
   const [fA, fB] = sim.fighters;
   const sameColor = Boolean(fA && fB && fA.color.id === fB.color.id);
@@ -800,20 +829,25 @@ export function drawArena(ctx, width, height, sim) {
     const ringColor = sameColor && f === fB ? altRingColor : f.color.ring;
     const isKo = f.hp <= 0;
     const hopSin = Math.abs(Math.sin(f.hopPhase));
-    const hop = isKo || f.stunTimer > 0 || f.eatTimer > 0
+    const balloonLift = f.balloon && !isKo ? 16 + Math.sin(sim.elapsed * 5) * 6 : 0;
+    const hop = (isKo || f.stunTimer > 0 || f.eatTimer > 0
       ? 0
-      : hopSin * (roosterSize * 0.13);
-    const tilt = f.stunTimer > 0
+      : hopSin * (roosterSize * 0.13)) + balloonLift;
+    const spinTilt = f.spinTimer > 0 ? (f.spinTimer / 0.72) * Math.PI * 2 : 0;
+    const tilt = spinTilt || (f.stunTimer > 0
       ? Math.sin(sim.elapsed * 18) * 0.22
       : (f.windupTimer > 0
         ? -0.14 * f.facing
-        : (f.lungeTimer > 0 ? 0.18 * f.facing : Math.sin(f.hopPhase) * 0.055 * f.facing));
+        : (f.lungeTimer > 0 ? 0.18 * f.facing : Math.sin(f.hopPhase) * 0.055 * f.facing)));
 
-    // Squash & stretch para dar sensação tátil de peso e agilidade
+    // Squash & stretch + wall splat
     let scaleX = 1;
     let scaleY = 1;
     if (!isKo) {
-      if (f.flashTimer > 0) {
+      if (f.splatTimer > 0) {
+        scaleX = 0.72;
+        scaleY = 1.24;
+      } else if (f.flashTimer > 0) {
         scaleX = 1.14;
         scaleY = 0.86;
       } else if (f.windupTimer > 0) {
@@ -832,10 +866,17 @@ export function drawArena(ctx, width, height, sim) {
       ? f.pendingPower
       : null;
 
-    drawRooster(ctx, f.rooster, {
+    const visibleRooster = f.lostStickerIds?.length
+      ? {
+          ...f.rooster,
+          stickers: (f.rooster?.stickers || []).filter(s => !f.lostStickerIds.includes(s.id))
+        }
+      : f.rooster;
+
+    drawRooster(ctx, visibleRooster, {
       cx: pos.x,
       cy: pos.y,
-      size: roosterSize,
+      size: Math.round(roosterSize * (f.scale || 1)),
       facing: f.facing,
       hopOffset: hop,
       flash: f.flashTimer > 0,
@@ -913,6 +954,32 @@ export function drawArena(ctx, width, height, sim) {
     ctx.restore();
   }
 
+  // Acessórios voando em golpe crítico / Valendo o Chapéu
+  if (Array.isArray(sim.flyingAccessories) && sim.flyingAccessories.length) {
+    for (const acc of sim.flyingAccessories) {
+      const pos = toScreen(acc.x, acc.y);
+      ctx.save();
+      ctx.translate(pos.x, pos.y);
+      ctx.rotate(acc.rot);
+      ctx.font = `${Math.round(height * 0.058)}px sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(acc.emoji, 0, 0);
+      ctx.restore();
+    }
+  }
+
+  // Carta Apagão (vinheta escura simples sem gradiente por frame)
+  if (sim.blackout) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(5, 6, 12, 0.56)';
+    ctx.fillRect(0, 0, width, height * 0.24);
+    ctx.fillRect(0, height * 0.82, width, height * 0.18);
+    ctx.fillRect(0, height * 0.24, width * 0.18, height * 0.58);
+    ctx.fillRect(width * 0.82, height * 0.24, width * 0.18, height * 0.58);
+    ctx.restore();
+  }
+
   // Grade frontal em cache offscreen (1 drawImage/frame na TV fraca)
   const cachedFrontRail = typeof ctx.drawImage === 'function'
     ? getArenaFrontRailCanvas(width, height)
@@ -923,11 +990,12 @@ export function drawArena(ctx, width, height, sim) {
     paintArenaFrontRail(ctx, pts, railH);
   }
 
-  // Textos cômicos flutuantes
+  // Textos cômicos flutuantes (fade apenas nos últimos 35% para máxima legibilidade)
   for (const pop of sim.popups) {
     const pos = toScreen(pop.x, pop.y);
+    const ratio = Math.max(0, pop.life / pop.maxLife);
     ctx.save();
-    ctx.globalAlpha = Math.max(0, pop.life / pop.maxLife);
+    ctx.globalAlpha = ratio < 0.35 ? ratio / 0.35 : 1;
     ctx.font = `800 ${Math.max(17, Math.round(height * 0.038))}px Georgia, serif`;
     ctx.textAlign = 'center';
     ctx.strokeStyle = '#090b14';
@@ -936,6 +1004,36 @@ export function drawArena(ctx, width, height, sim) {
     ctx.fillStyle = pop.color;
     ctx.fillText(pop.text, pos.x, pos.y);
     ctx.restore();
+  }
+
+  // Overlays de Sequestro de Gênero e Finais Secretos
+  if (sim.hijack) drawMinigameOverlay(ctx, width, height, sim.hijack);
+  if (sim.secretEnding) drawSecretEndingOverlay(ctx, width, height, sim.secretEnding);
+
+  // Balões de diálogo curtos (máx. 2 simultâneos)
+  if (Array.isArray(sim.balloons) && sim.balloons.length) {
+    for (const b of sim.balloons) {
+      let bx = width * 0.5;
+      let by = height * 0.26;
+      if (b.ownerId === 'referee' && sim.referee) {
+        const rp = toScreen(sim.referee.x, sim.referee.y);
+        bx = rp.x;
+        by = Math.max(58, rp.y - 46);
+      } else {
+        const owner = sim.fighters.find(f => f.id === b.ownerId);
+        if (owner) {
+          const op = toScreen(owner.x, owner.y);
+          bx = op.x;
+          by = Math.max(66, op.y - roosterSize * 0.58);
+        }
+      }
+      drawSpeechBalloon(ctx, bx, by, b.text, { fontSize: Math.max(14, Math.round(height * 0.025)) });
+    }
+  }
+
+  // Contagem 3-2-1-RINHA!
+  if (sim.countdownLabel) {
+    drawCountdownOverlay(ctx, width, height, sim.countdownLabel);
   }
 
   ctx.restore();

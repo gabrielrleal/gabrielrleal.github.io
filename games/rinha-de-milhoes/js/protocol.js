@@ -11,6 +11,8 @@ import {
 
 const VALID_COLOR_IDS = new Set(ROOSTER_COLORS.map(c => c.id));
 const MAX_NAME_LENGTH = 18;
+export const CHEER_EMOJIS = Object.freeze(['🔥', '🥊', '😂', '😱', '🐓']);
+const CHEER_EMOJI_SET = new Set(CHEER_EMOJIS);
 
 export function clamp(val, min, max) {
   const num = Number(val);
@@ -87,7 +89,9 @@ export function parseClientMessage(raw) {
     case 'join': {
       const name = sanitizeName(raw.name, '');
       if (!name) return null;
-      return { type: 'join', name };
+      return raw.role === 'audience'
+        ? { type: 'join', name, role: 'audience' }
+        : { type: 'join', name };
     }
     case 'submit_rooster': {
       const rooster = sanitizeRooster(raw.rooster, 'Galo Brabo');
@@ -106,18 +110,37 @@ export function parseClientMessage(raw) {
       return { type: 'host_rematch', mode };
     }
     case 'cheer': {
-      // Reservado para a v2 (torcida pelo celular durante a luta)
+      const emoji = typeof raw.emoji === 'string' && CHEER_EMOJI_SET.has(raw.emoji.trim())
+        ? raw.emoji.trim()
+        : null;
       const targetId = typeof raw.targetId === 'string' ? raw.targetId.slice(0, 32) : '';
-      return { type: 'cheer', targetId };
+      if (!emoji && !targetId) return null;
+      return { type: 'cheer', emoji: emoji || '🔥', targetId };
+    }
+    case 'prompt_choice': {
+      const promptId = typeof raw.promptId === 'string' ? raw.promptId.trim().slice(0, 32) : '';
+      const choiceId = typeof raw.choiceId === 'string' ? raw.choiceId.trim().slice(0, 32) : '';
+      if (!promptId || !choiceId) return null;
+      return { type: 'prompt_choice', promptId, choiceId };
+    }
+    case 'bracket_bet': {
+      const matchId = typeof raw.matchId === 'string' ? raw.matchId.trim().slice(0, 24) : '';
+      const fighterId = typeof raw.fighterId === 'string' ? raw.fighterId.trim().slice(0, 32) : '';
+      if (!matchId || !fighterId) return null;
+      return { type: 'bracket_bet', matchId, fighterId };
+    }
+    case 'bribe_referee': {
+      const matchId = typeof raw.matchId === 'string' ? raw.matchId.trim().slice(0, 24) : '';
+      return { type: 'bribe_referee', matchId };
     }
     default:
       return null;
   }
 }
 
-export function summarizeFighter(player) {
+export function summarizeFighter(player, includeRooster = false) {
   if (!player) return null;
-  return {
+  const base = {
     id: player.id,
     name: player.name,
     isBot: Boolean(player.isBot),
@@ -125,6 +148,10 @@ export function summarizeFighter(player) {
     colorId: player.rooster?.colorId || 'gold',
     stickerEmojis: (player.rooster?.stickers || []).map(s => s.emoji)
   };
+  if (includeRooster && player.rooster) {
+    base.rooster = sanitizeRooster(player.rooster, player.name, player.id);
+  }
+  return base;
 }
 
 export function buildStateSyncPayload({
@@ -135,19 +162,26 @@ export function buildStateSyncPayload({
   players = [],
   isLeader = false,
   autoShowPaused = false,
-  canStartTournament = false
+  canStartTournament = false,
+  activePrompt = null,
+  canBribe = false,
+  betFighterId = null,
+  placement = null,
+  awards = null
 }) {
-  return {
+  const payload = {
     type: 'state_sync',
     phase,
     playerCount: players.length,
     isLeader: Boolean(isLeader),
     autoShowPaused: Boolean(autoShowPaused),
     canStartTournament: Boolean(canStartTournament),
+    role: player?.role || 'fighter',
     you: player
       ? {
           id: player.id,
           name: player.name,
+          role: player.role || 'fighter',
           ready: Boolean(player.ready),
           rooster: player.rooster || null
         }
@@ -161,8 +195,16 @@ export function buildStateSyncPayload({
           winnerId: currentMatch.winnerId || null
         }
       : null,
-    champion: summarizeFighter(champion)
+    champion: summarizeFighter(champion, phase === 'champion')
   };
+  if (activePrompt) payload.activePrompt = activePrompt;
+  if (canBribe) payload.canBribe = true;
+  if (betFighterId) payload.betFighterId = betFighterId;
+  if (placement) payload.placement = placement;
+  if (phase === 'champion' && Array.isArray(awards) && awards.length) {
+    payload.awards = awards;
+  }
+  return payload;
 }
 
 export function translatePeerError(typeOrErr) {

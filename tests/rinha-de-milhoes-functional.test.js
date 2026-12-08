@@ -1038,3 +1038,113 @@ test('Landing, poleiros do Lobby e árvore do Chaveamento (#51): slots vazios e 
     env.teardown();
   }
 });
+
+
+test('Party Chaos E2E (#48/#52/#53/#54 + Fases 1-3): Plateia, Suborno 1x, Torcida, Prompt 5s e Prêmios', async () => {
+  const env = setupRinhaDom();
+  const { TV } = await importEsm('games/rinha-de-milhoes/js/tv-host.js');
+  const { Phone } = await importEsm('games/rinha-de-milhoes/js/phone-controller.js');
+  const { clearRenderCaches } = await importEsm('games/rinha-de-milhoes/js/rooster-render.js');
+
+  clearRenderCaches();
+  try {
+    TV.startHost();
+    const muted = TV.toggleMute();
+    assert.equal(muted, true);
+    assert.equal(TV.toggleMute(), false);
+
+    // 2 jogadores humanos + 2 bots
+    const makeConn = peerId => {
+      const c = new env.FakeConn(peerId, TV.peer);
+      c.remoteConn = { open: true, emit() {} };
+      c.received = [];
+      c.send = payload => c.received.push(payload);
+      return c;
+    };
+
+    const p1Conn = makeConn('phone-chaos-1');
+    const p2Conn = makeConn('phone-chaos-2');
+    TV.handleClientMessage(p1Conn, { type: 'join', name: 'Faísca' });
+    TV.handleClientMessage(p2Conn, { type: 'join', name: 'Tropeiro' });
+    TV.fillWithBots();
+    TV.startTournament();
+
+    // Plateia entra no meio do torneio sem erro!
+    const audConn = makeConn('phone-aud-1');
+    TV.handleClientMessage(audConn, { type: 'join', name: 'Zé Plateia', role: 'audience' });
+    assert.equal(TV.audience.length, 1);
+    const audSync = audConn.received.at(-1);
+    assert.equal(audSync.role, 'audience');
+
+    // Plateia aposta no chaveamento
+    TV.handleClientMessage(audConn, {
+      type: 'bracket_bet',
+      matchId: TV.activeMatch.id,
+      fighterId: TV.activeMatch.fighterA.id
+    });
+    assert.equal(TV.matchBets[TV.audience[0].id], TV.activeMatch.fighterA.id);
+
+    // Renderiza prompt 5s (Carta na Manga) no celular se ativo
+    const p1Sync = p1Conn.received.at(-1);
+    Phone.playerId = p1Sync.you.id;
+    Phone.renderSpectator(p1Sync);
+    if (p1Sync.activePrompt) {
+      const firstChoice = p1Sync.activePrompt.options[0].choiceId;
+      TV.handleClientMessage(p1Conn, {
+        type: 'prompt_choice',
+        promptId: p1Sync.activePrompt.promptId,
+        choiceId: firstChoice
+      });
+    }
+
+    // Inicia luta e testa Torcida + Suborno 1x
+    TV.startNextMatch();
+    TV.stopFightLoop();
+    TV.sim.subState = 'combat';
+    const audFightSync = audConn.received.at(-1);
+    assert.equal(audFightSync.canBribe, true);
+    Phone.playerId = audFightSync.you.id;
+    Phone.renderSpectator(audFightSync);
+    assert.equal(env.elements.get('phone-cheer-slot').classList.contains('hidden'), false);
+
+    // Envia torcida e valida bolha na TV
+    TV.handleClientMessage(audConn, { type: 'cheer', emoji: '🔥' });
+    assert.equal(env.elements.get('tv-cheer-layer').children.length, 1);
+
+    // Envia Suborno 1x -> canBribe passa a falso
+    TV.handleClientMessage(audConn, { type: 'bribe_referee', matchId: TV.activeMatch.id });
+    assert.equal(Boolean(audConn.received.at(-1).canBribe), false);
+
+    // Dispara Final Secreto do Amor e finaliza o torneio até Campeão + Prêmios
+    TV.triggerSecretEndingNow('love');
+    TV.sim.finished = true;
+    TV.onFightFinished();
+
+    // Finaliza lutas restantes
+    let guard = 0;
+    while (TV.phase !== 'champion' && guard < 10) {
+      guard += 1;
+      TV.startNextMatch();
+      TV.stopFightLoop();
+      TV.sim.winnerId = TV.sim.fighters[0].id;
+      TV.sim.finished = true;
+      TV.onFightFinished();
+    }
+
+    assert.equal(TV.phase, 'champion');
+    assert.ok(TV.lastAwards.length >= 1);
+    assert.ok(env.elements.get('champion-awards').children.length >= 1);
+
+    // Celular renderiza Campeão + colocação + prêmios
+    const champSync = audConn.received.at(-1);
+    assert.equal(champSync.phase, 'champion');
+    assert.ok(champSync.champion?.rooster);
+    Phone.renderSpectator(champSync);
+    assert.equal(env.elements.get('phone-champion-slot').classList.contains('hidden'), false);
+
+    TV.cleanup();
+  } finally {
+    clearRenderCaches();
+    env.teardown();
+  }
+});

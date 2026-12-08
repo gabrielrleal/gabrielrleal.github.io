@@ -101,6 +101,10 @@ window.addEventListener('DOMContentLoaded', () => {
   document.getElementById('btn-confirm-exit')?.addEventListener('click', closeToCentral);
 
   // Ações da TV
+  document.getElementById('btn-tv-mute')?.addEventListener('click', async () => {
+    const TV = await loadTV();
+    TV.toggleMute();
+  });
   document.getElementById('btn-fill-bots')?.addEventListener('click', async () => {
     const TV = await loadTV();
     TV.fillWithBots();
@@ -170,7 +174,11 @@ window.addEventListener('DOMContentLoaded', () => {
   });
   document.getElementById('btn-join-room')?.addEventListener('click', async () => {
     const Phone = await loadPhone();
-    Phone.joinRoom();
+    Phone.joinRoom('fighter');
+  });
+  document.getElementById('btn-join-audience')?.addEventListener('click', async () => {
+    const Phone = await loadPhone();
+    Phone.joinRoom('audience');
   });
 
   // Enviar formulário de entrada com Enter

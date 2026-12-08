@@ -76,7 +76,10 @@ export const Phone = {
     });
   },
 
-  joinRoom() {
+  role: 'fighter',
+  lastCheerAt: 0,
+
+  joinRoom(role = 'fighter') {
     const code = (document.getElementById('input-room-code')?.value || '')
       .toUpperCase()
       .replace(/[^A-Z0-9]/g, '')
@@ -89,16 +92,18 @@ export const Phone = {
       return;
     }
     if (!name) {
-      showToast('Dê um nome para o seu galo!');
+      showToast(role === 'audience' ? 'Digite seu nome para a plateia!' : 'Dê um nome para o seu galo!');
       return;
     }
 
+    this.role = role === 'audience' ? 'audience' : 'fighter';
     this.rooster.name = name;
-    document.getElementById('input-rooster-name').value = name;
-    this.connectToHost(code, name);
+    const workshopInput = document.getElementById('input-rooster-name');
+    if (workshopInput) workshopInput.value = name;
+    this.connectToHost(code, name, this.role);
   },
 
-  async connectToHost(code, name) {
+  async connectToHost(code, name, role = 'fighter') {
     this.cleanupPeer();
     if (typeof window.Peer !== 'function') {
       showToast('Carregando conexão P2P...');
@@ -130,9 +135,15 @@ export const Phone = {
             pill.textContent = code;
             pill.classList.remove('hidden');
           }
-          conn.send({ type: 'join', name });
-          this.showView('phone-workshop');
-          this.renderWorkshop();
+          conn.send(role === 'audience'
+            ? { type: 'join', name, role: 'audience' }
+            : { type: 'join', name });
+          if (role === 'audience') {
+            this.showView('phone-spectator');
+          } else {
+            this.showView('phone-workshop');
+            this.renderWorkshop();
+          }
         });
 
         conn.on('data', data => this.handleServerMessage(data));
@@ -518,7 +529,8 @@ export const Phone = {
     const desc = document.getElementById('phone-spec-desc');
     const editBtn = document.getElementById('btn-edit-again');
 
-    const canEdit = msg.phase === 'lobby' || msg.phase === 'workshop';
+    const isAudience = msg.role === 'audience' || msg.you?.role === 'audience';
+    const canEdit = !isAudience && (msg.phase === 'lobby' || msg.phase === 'workshop');
     editBtn?.classList.toggle('hidden', !canEdit);
 
     const inCurrentFight = msg.currentMatch && (
@@ -553,7 +565,191 @@ export const Phone = {
         : 'Aguardando os outros galos terminarem no celular.';
     }
 
+    this.renderPromptSlot(msg);
+    this.renderChampionSlot(msg);
+    this.renderCheerSlot(msg);
     this.renderLeaderControls(msg);
+  },
+
+  renderPromptSlot(msg) {
+    const slot = document.getElementById('phone-prompt-slot');
+    if (!slot) return;
+    const pr = msg.activePrompt;
+    if (!pr || !Array.isArray(pr.options) || !pr.options.length) {
+      slot.classList.add('hidden');
+      slot.replaceChildren();
+      return;
+    }
+
+    slot.classList.remove('hidden');
+    slot.replaceChildren();
+
+    const header = document.createElement('div');
+    header.className = 'prompt-header';
+    const titleSpan = document.createElement('span');
+    titleSpan.textContent = pr.title || 'Escolha Rápida';
+    const subSpan = document.createElement('span');
+    subSpan.textContent = pr.pickedChoiceId ? '✅ Enviado!' : '⏱️ 5s';
+    header.append(titleSpan, subSpan);
+    slot.appendChild(header);
+
+    for (const opt of pr.options) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      const picked = pr.pickedChoiceId === opt.choiceId;
+      btn.className = `prompt-option-btn ${picked ? 'is-picked' : ''}`;
+      btn.disabled = Boolean(pr.pickedChoiceId);
+
+      const em = document.createElement('span');
+      em.className = 'prompt-opt-emoji';
+      em.textContent = opt.emoji || '✨';
+
+      const wrap = document.createElement('span');
+      wrap.className = 'prompt-opt-text';
+      const t = document.createElement('span');
+      t.className = 'prompt-opt-title';
+      t.textContent = opt.title || '';
+      const s = document.createElement('span');
+      s.className = 'prompt-opt-sub';
+      s.textContent = opt.subtitle || '';
+      wrap.append(t, s);
+
+      btn.append(em, wrap);
+      btn.addEventListener('click', () => {
+        this.send({ type: 'prompt_choice', promptId: pr.promptId, choiceId: opt.choiceId });
+      });
+      slot.appendChild(btn);
+    }
+  },
+
+  renderChampionSlot(msg) {
+    const slot = document.getElementById('phone-champion-slot');
+    if (!slot) return;
+    if (msg.phase !== 'champion' || !msg.champion) {
+      slot.classList.add('hidden');
+      slot.replaceChildren();
+      return;
+    }
+
+    slot.classList.remove('hidden');
+    slot.replaceChildren();
+
+    const card = document.createElement('div');
+    card.className = 'xilo-card-tarot phone-champion-card';
+
+    const champCanvas = document.createElement('canvas');
+    champCanvas.width = 112;
+    champCanvas.height = 112;
+    champCanvas.style.width = '92px';
+    champCanvas.style.height = '92px';
+    if (msg.champion.rooster) {
+      renderRoosterThumb(champCanvas, msg.champion.rooster, 1);
+    }
+
+    const nameEl = document.createElement('div');
+    nameEl.className = 'font-ritual';
+    nameEl.style.color = 'var(--gold-bright)';
+    nameEl.textContent = `🏆 ${msg.champion.name}`;
+    card.append(champCanvas, nameEl);
+
+    if (msg.placement) {
+      const placeEl = document.createElement('div');
+      placeEl.className = 'landing-pill font-mono-code';
+      placeEl.textContent = msg.placement;
+      card.appendChild(placeEl);
+    }
+
+    if (Array.isArray(msg.awards) && msg.awards.length) {
+      for (const aw of msg.awards) {
+        const row = document.createElement('div');
+        row.className = 'tv-muted';
+        row.style.fontSize = '0.82rem';
+        row.textContent = `${aw.emoji} ${aw.title}: ${aw.winner}`;
+        card.appendChild(row);
+      }
+    }
+
+    slot.appendChild(card);
+  },
+
+  renderCheerSlot(msg) {
+    const slot = document.getElementById('phone-cheer-slot');
+    if (!slot) return;
+    if (msg.activePrompt) {
+      slot.classList.add('hidden');
+      slot.replaceChildren();
+      return;
+    }
+
+    if (msg.phase === 'fight') {
+      slot.classList.remove('hidden');
+      slot.replaceChildren();
+
+      const grid = document.createElement('div');
+      grid.className = 'cheer-grid';
+      const cheers = [
+        { emoji: '🔥', label: '🔥 VAI!' },
+        { emoji: '🥊', label: '🥊 BATE!' },
+        { emoji: '😂', label: '😂 KKKKK' },
+        { emoji: '😱', label: '😱 EITA!' }
+      ];
+      for (const c of cheers) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'cheer-btn';
+        btn.textContent = c.label;
+        btn.addEventListener('click', () => {
+          const now = Date.now();
+          if (now - this.lastCheerAt < 1100) return;
+          this.lastCheerAt = now;
+          this.send({ type: 'cheer', emoji: c.emoji });
+        });
+        grid.appendChild(btn);
+      }
+      slot.appendChild(grid);
+
+      if (msg.canBribe && msg.currentMatch?.id) {
+        const bribeBtn = document.createElement('button');
+        bribeBtn.type = 'button';
+        bribeBtn.className = 'btn-gold bribe-btn';
+        bribeBtn.textContent = '💸 Subornar o Juiz (1×)';
+        bribeBtn.addEventListener('click', () => {
+          this.send({ type: 'bribe_referee', matchId: msg.currentMatch.id });
+        });
+        slot.appendChild(bribeBtn);
+      }
+      return;
+    }
+
+    if (msg.phase === 'bracket' && msg.currentMatch?.fighterA && msg.currentMatch?.fighterB) {
+      const inFight =
+        msg.currentMatch.fighterA.id === this.playerId ||
+        msg.currentMatch.fighterB.id === this.playerId;
+      if (!inFight) {
+        slot.classList.remove('hidden');
+        slot.replaceChildren();
+        const label = document.createElement('div');
+        label.className = 'field-label';
+        label.textContent = msg.betFighterId ? '🎯 Aposta registrada!' : '🎯 Quem vence a próxima?';
+        const row = document.createElement('div');
+        row.className = 'bet-row';
+        for (const f of [msg.currentMatch.fighterA, msg.currentMatch.fighterB]) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `cheer-btn ${msg.betFighterId === f.id ? 'is-picked' : ''}`;
+          btn.textContent = `🐓 ${f.name}`;
+          btn.addEventListener('click', () => {
+            this.send({ type: 'bracket_bet', matchId: msg.currentMatch.id, fighterId: f.id });
+          });
+          row.appendChild(btn);
+        }
+        slot.append(label, row);
+        return;
+      }
+    }
+
+    slot.classList.add('hidden');
+    slot.replaceChildren();
   },
 
   renderLeaderControls(msg) {
