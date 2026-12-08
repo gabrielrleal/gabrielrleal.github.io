@@ -6,7 +6,7 @@ import {
   drawRefereeChick,
   drawSpeechBalloon
 } from './referee-render.js';
-import { drawMinigameOverlay } from './minigames.js';
+import { drawCrabArenaScene, drawMinigameOverlay } from './minigames.js';
 import { drawSecretEndingOverlay } from './secret-endings.js';
 
 const tintedCache = new Map();
@@ -739,6 +739,12 @@ export function drawArena(ctx, width, height, sim) {
   if (!ctx || !sim) return;
   ctx.clearRect(0, 0, width, height);
 
+  // Cenário próprio e leve para Rinha de Caranguejos (sem desenhar o octógono por baixo)
+  if (sim.hijack && sim.hijack.id === 'crabs' && sim.hijack.crabSim) {
+    drawCrabArenaScene(ctx, width, height, sim);
+    return;
+  }
+
   const cx = width * 0.5;
   const cy = height * 0.54;
   const rx = width * 0.42;
@@ -892,22 +898,24 @@ export function drawArena(ctx, width, height, sim) {
       telegraphEmoji
     });
 
-    // Placa de nome com fundo escuro abaixo do aro sem cobrir os pés
+    // Placa de nome com clamp seguro dentro da arena (sem cortar na cerca ou bordas)
     ctx.save();
     const fontSize = Math.max(15, Math.round(height * 0.026));
     ctx.font = `700 ${fontSize}px Georgia, serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const labelY = pos.y + roosterSize * 0.44;
     const padW = Math.max(114, f.name.length * (fontSize * 0.62) + 22);
     const padH = fontSize + 10;
+    const labelX = Math.max(padW / 2 + 12, Math.min(width - padW / 2 - 12, pos.x));
+    const maxLabelY = Math.min(height - padH / 2 - 14, cy + ry - padH / 2 - 6);
+    const labelY = Math.min(maxLabelY, pos.y + roosterSize * 0.40);
     ctx.fillStyle = 'rgba(9, 11, 20, 0.88)';
     ctx.strokeStyle = ringColor;
     ctx.lineWidth = 1.5;
-    ctx.fillRect(pos.x - padW / 2, labelY - padH / 2, padW, padH);
-    ctx.strokeRect(pos.x - padW / 2, labelY - padH / 2, padW, padH);
+    ctx.fillRect(labelX - padW / 2, labelY - padH / 2, padW, padH);
+    ctx.strokeRect(labelX - padW / 2, labelY - padH / 2, padW, padH);
     ctx.fillStyle = '#f4ecd8';
-    ctx.fillText(f.name, pos.x, labelY);
+    ctx.fillText(f.name, labelX, labelY);
     ctx.restore();
   }
 
@@ -969,17 +977,6 @@ export function drawArena(ctx, width, height, sim) {
     }
   }
 
-  // Carta Apagão (vinheta escura simples sem gradiente por frame)
-  if (sim.blackout) {
-    ctx.save();
-    ctx.fillStyle = 'rgba(5, 6, 12, 0.56)';
-    ctx.fillRect(0, 0, width, height * 0.24);
-    ctx.fillRect(0, height * 0.82, width, height * 0.18);
-    ctx.fillRect(0, height * 0.24, width * 0.18, height * 0.58);
-    ctx.fillRect(width * 0.82, height * 0.24, width * 0.18, height * 0.58);
-    ctx.restore();
-  }
-
   // Grade frontal em cache offscreen (1 drawImage/frame na TV fraca)
   const cachedFrontRail = typeof ctx.drawImage === 'function'
     ? getArenaFrontRailCanvas(width, height)
@@ -990,44 +987,31 @@ export function drawArena(ctx, width, height, sim) {
     paintArenaFrontRail(ctx, pts, railH);
   }
 
-  // Textos cômicos flutuantes (fade apenas nos últimos 35% para máxima legibilidade)
-  for (const pop of sim.popups) {
-    const pos = toScreen(pop.x, pop.y);
-    const ratio = Math.max(0, pop.life / pop.maxLife);
-    ctx.save();
-    ctx.globalAlpha = ratio < 0.35 ? ratio / 0.35 : 1;
-    ctx.font = `800 ${Math.max(17, Math.round(height * 0.038))}px Georgia, serif`;
-    ctx.textAlign = 'center';
-    ctx.strokeStyle = '#090b14';
-    ctx.lineWidth = 5;
-    ctx.strokeText(pop.text, pos.x, pos.y);
-    ctx.fillStyle = pop.color;
-    ctx.fillText(pop.text, pos.x, pos.y);
-    ctx.restore();
-  }
-
   // Overlays de Sequestro de Gênero e Finais Secretos
   if (sim.hijack) drawMinigameOverlay(ctx, width, height, sim.hijack);
   if (sim.secretEnding) drawSecretEndingOverlay(ctx, width, height, sim.secretEnding);
 
-  // Balões de diálogo curtos (máx. 2 simultâneos)
+  // Balões de diálogo/grito estilo emoji (💬 / 🗯️)
   if (Array.isArray(sim.balloons) && sim.balloons.length) {
     for (const b of sim.balloons) {
       let bx = width * 0.5;
-      let by = height * 0.26;
+      let by = height * 0.24;
       if (b.ownerId === 'referee' && sim.referee) {
         const rp = toScreen(sim.referee.x, sim.referee.y);
         bx = rp.x;
-        by = Math.max(58, rp.y - 46);
+        by = Math.max(54, rp.y - 44);
       } else {
         const owner = sim.fighters.find(f => f.id === b.ownerId);
         if (owner) {
           const op = toScreen(owner.x, owner.y);
           bx = op.x;
-          by = Math.max(66, op.y - roosterSize * 0.58);
+          by = Math.max(60, op.y - roosterSize * 0.58);
         }
       }
-      drawSpeechBalloon(ctx, bx, by, b.text, { fontSize: Math.max(14, Math.round(height * 0.025)) });
+      drawSpeechBalloon(ctx, bx, by, b.text, {
+        fontSize: Math.max(14, Math.round(height * 0.025)),
+        canvasWidth: width
+      });
     }
   }
 

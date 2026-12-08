@@ -4,8 +4,7 @@ export const ROUND_CARDS = Object.freeze([
   { id: 'bomb_rain', emoji: '💣', title: 'Chuva de Bombas', effect: 'Cai bomba do céu na arena' },
   { id: 'pinball', emoji: '🔮', title: 'Modo Pinball', effect: 'Todo mundo quica feito doido' },
   { id: 'balloon', emoji: '🎈', title: 'Galo Balão', effect: 'Flutua leve e desvia no ar' },
-  { id: 'red_card', emoji: '🟥', title: 'Cartão Vermelho', effect: 'Juiz trava o rival na bronca' },
-  { id: 'blackout', emoji: '🌑', title: 'Apagão', effect: 'Só fica o holofote no centro' }
+  { id: 'red_card', emoji: '🟥', title: 'Cartão Vermelho', effect: 'Juiz trava o rival na bronca' }
 ]);
 
 export const CARD_MODIFIERS = Object.freeze([

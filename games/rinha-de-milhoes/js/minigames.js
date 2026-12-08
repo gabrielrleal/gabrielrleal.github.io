@@ -43,8 +43,8 @@ export function createCrabSim(rng = Math.random) {
     elapsed: 0,
     winner: null,
     crabs: [
-      { id: 'red', color: '#ef4444', x: -0.18, y: 0, vx: 0.14, vy: (rng() - 0.5) * 0.08 },
-      { id: 'blue', color: '#3b82f6', x: 0.18, y: 0, vx: -0.14, vy: (rng() - 0.5) * 0.08 }
+      { id: 'red', color: '#ef4444', x: -0.18, y: -0.04, vx: 0.12, vy: 0.08, strafeDir: 1, strafeTimer: 0.45 },
+      { id: 'blue', color: '#3b82f6', x: 0.18, y: 0.04, vx: -0.12, vy: -0.08, strafeDir: -1, strafeTimer: 0.55 }
     ]
   };
 }
@@ -54,30 +54,41 @@ export function stepCrabSim(crabSim, dt, rng = Math.random) {
   crabSim.elapsed += dt;
   const [c1, c2] = crabSim.crabs;
 
-  // Empurrões leves e caóticos em direção ao rival
   const dx = c2.x - c1.x;
   const dy = c2.y - c1.y;
   const d = Math.hypot(dx, dy) || 0.001;
   const nx = dx / d;
   const ny = dy / d;
+  // Vetor perpendicular para caminhada lateral e investidas diagonais de caranguejo
+  const px = -ny;
+  const py = nx;
 
-  c1.vx += (nx * 0.55 + (rng() - 0.5) * 0.35) * dt;
-  c1.vy += (ny * 0.55 + (rng() - 0.5) * 0.35) * dt;
-  c2.vx += (-nx * 0.55 + (rng() - 0.5) * 0.35) * dt;
-  c2.vy += (-ny * 0.55 + (rng() - 0.5) * 0.35) * dt;
+  for (let i = 0; i < 2; i += 1) {
+    const c = crabSim.crabs[i];
+    const dir = i === 0 ? 1 : -1;
+    c.strafeTimer -= dt;
+    if (c.strafeTimer <= 0) {
+      c.strafeTimer = 0.35 + rng() * 0.45;
+      c.strafeDir = rng() < 0.5 ? 1 : -1;
+    }
+    const diagForward = 0.46;
+    const crabSide = 0.58 * c.strafeDir;
+    c.vx += (nx * dir * diagForward + px * crabSide) * dt;
+    c.vy += (ny * dir * diagForward + py * crabSide) * dt;
+  }
 
-  if (d < 0.14) {
-    const shoveA = 0.25 + rng() * 0.38;
-    const shoveB = 0.25 + rng() * 0.38;
-    c1.vx -= nx * shoveA;
-    c1.vy -= ny * shoveA * 0.6;
-    c2.vx += nx * shoveB;
-    c2.vy += ny * shoveB * 0.6;
+  if (d < 0.15) {
+    const shoveA = 0.28 + rng() * 0.36;
+    const shoveB = 0.28 + rng() * 0.36;
+    c1.vx -= nx * shoveA - px * 0.12 * c1.strafeDir;
+    c1.vy -= ny * shoveA - py * 0.12 * c1.strafeDir;
+    c2.vx += nx * shoveB + px * 0.12 * c2.strafeDir;
+    c2.vy += ny * shoveB + py * 0.12 * c2.strafeDir;
   }
 
   for (const c of crabSim.crabs) {
-    c.vx *= Math.pow(0.42, dt);
-    c.vy *= Math.pow(0.42, dt);
+    c.vx *= Math.pow(0.45, dt);
+    c.vy *= Math.pow(0.45, dt);
     c.x += c.vx * dt;
     c.y += c.vy * dt;
   }
@@ -108,6 +119,82 @@ export function buildRapVerseOptions(rng = Math.random) {
 
 export function getRapVerseText(verseId) {
   return RAP_VERSES.find(v => v.id === verseId)?.text || 'Meu galo rima no gogó!';
+}
+
+/**
+ * Cenário próprio e ultra-leve da Rinha de Caranguejos (visão de cima, sem desenhar o octógono por baixo).
+ */
+export function drawCrabArenaScene(ctx, width, height, sim) {
+  const hijack = sim?.hijack;
+  const crabSim = hijack?.crabSim;
+  if (!ctx || !crabSim) return;
+
+  ctx.save();
+  // Fundo oceano escuro leve
+  ctx.fillStyle = '#0e334d';
+  ctx.fillRect(0, 0, width, height);
+
+  const cx = width * 0.5;
+  const cy = height * 0.56;
+  const rPx = Math.min(width, height) * 0.34;
+
+  // Anel de espuma + tatame de areia visto de cima
+  ctx.fillStyle = '#1e5b7a';
+  ctx.beginPath();
+  ctx.arc(cx, cy, rPx + 14, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#e5c694';
+  ctx.strokeStyle = '#6b4726';
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.arc(cx, cy, rPx, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Linha central discreta
+  ctx.strokeStyle = 'rgba(107, 71, 38, 0.35)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(cx, cy, rPx * 0.38, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Faixa de título + plateia (galos e Juiz 🐥 assistindo de cima)
+  ctx.fillStyle = 'rgba(9, 11, 20, 0.85)';
+  ctx.fillRect(width * 0.24, 14, width * 0.52, 42);
+  ctx.strokeStyle = '#f4c95d';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(width * 0.24, 14, width * 0.52, 42);
+  ctx.fillStyle = '#f4c95d';
+  ctx.font = '700 22px Georgia, serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('🦀 RINHA DE CARANGUEJOS COM FACA 🔪', width / 2, 35);
+
+  ctx.font = '32px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+  ctx.fillText('🐓', width * 0.14, 48);
+  ctx.fillText('🐥', width * 0.5, 86);
+  ctx.fillText('🐓', width * 0.86, 48);
+
+  // Caranguejos com faca andando de lado/diagonal
+  for (const c of crabSim.crabs) {
+    const px = cx + (c.x / crabSim.radius) * rPx;
+    const py = cy + (c.y / crabSim.radius) * rPx;
+    ctx.fillStyle = c.color;
+    ctx.strokeStyle = '#140b07';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(px, py, 24, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.font = '28px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+    ctx.fillText('🦀', px, py + 2);
+    ctx.font = '20px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+    ctx.fillText('🔪', px + (c.id === 'red' ? 24 : -24), py - 10);
+  }
+
+  ctx.restore();
 }
 
 export function drawMinigameOverlay(ctx, width, height, hijack) {

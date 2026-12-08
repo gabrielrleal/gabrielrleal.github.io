@@ -156,8 +156,7 @@ test('Fase 2 (cards.js + arena-sim.js): Cartas na Manga acumuláveis e Modificad
     cards: [
       { cardId: 'giant', modId: 'turbo' },
       { cardId: 'minions', modId: 'sneaky' },
-      { cardId: 'pinball', modId: null },
-      { cardId: 'blackout', modId: null }
+      { cardId: 'pinball', modId: null }
     ],
     rooster: { colorId: 'gold', stickers: [{ id: 'hat', emoji: '🎩', kind: 'fun' }] }
   };
@@ -175,7 +174,6 @@ test('Fase 2 (cards.js + arena-sim.js): Cartas na Manga acumuláveis e Modificad
   const sim = simMod.createFightSim(fA, fB, makeDetRng(99), { skipIntro: true });
   assert.equal(sim.turboMode, true);
   assert.equal(sim.pinballMode, true);
-  assert.equal(sim.blackout, true);
   assert.ok(sim.fighters[0].scale > 1.2);
   assert.equal(sim.delayedCards.length, 1);
 
@@ -209,9 +207,9 @@ test('Fase 2 e 3 (minigames.js): Jo-Ken-Pô, Rinha de Caranguejos e regra condic
   }
   assert.ok(crab.winner === 'red' || crab.winner === 'blue');
 
-  // Overlay de canvas executa sem erros
+  // Cenário próprio top-down dos Caranguejos e overlay de RPS executam sem erros
   const ctx = makeFakeCtx();
-  mini.drawMinigameOverlay(ctx, 1280, 720, { id: 'crabs', emoji: '🦀', title: 'Caranguejos', crabSim: crab });
+  mini.drawCrabArenaScene(ctx, 1280, 720, { hijack: { id: 'crabs', emoji: '🦀', title: 'Caranguejos', crabSim: crab } });
   mini.drawMinigameOverlay(ctx, 1280, 720, { id: 'rps', emoji: '🔮', title: 'RPS', phase: 'resolve', choiceA: 'fire', choiceB: 'plant', winner: 'a' });
   assert.ok(ctx.calls.length > 10);
 

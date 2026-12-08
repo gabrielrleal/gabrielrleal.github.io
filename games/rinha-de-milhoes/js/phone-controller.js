@@ -344,7 +344,11 @@ export const Phone = {
     const descEl = document.getElementById('phone-power-desc');
     if (!descEl) return;
     const selected = this.rooster.stickers.find(s => s.id === this.selectedStickerId);
-    if (selected) {
+    const matchesTab = selected && (
+      (this.activeTab === 'powers' && selected.kind === 'power') ||
+      (this.activeTab === 'fun' && selected.kind === 'fun')
+    );
+    if (matchesTab) {
       const power = getPowerByEmoji(selected.emoji);
       descEl.textContent = power
         ? `${power.emoji} ${power.name}: ${power.shortDesc}`

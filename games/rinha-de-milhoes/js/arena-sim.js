@@ -111,7 +111,6 @@ export function createFightSim(fighterA, fighterB, rng = Math.random, options = 
     combatElapsed: 0,
     suddenDeath: false,
     pinballMode: false,
-    blackout: false,
     turboMode: false,
     bombRainTimer: 0,
     delayedCards: [],
@@ -236,9 +235,8 @@ function spawnFeathers(sim, x, y, tint, count = 4) {
   }
 }
 
-function spawnPopup(sim, x, y, text, color = '#f4ecd8') {
-  if (sim.popups.length >= MAX_POPUPS) sim.popups.shift();
-  sim.popups.push({ x, y, text, color, life: 0.85, maxLife: 0.85 });
+function spawnPopup() {
+  // Arena limpa: sem números de dano ou onomatopeias flutuantes (feedback via impacto, penas, HP e balões 💬/🗯️)
 }
 
 function popFlyingAccessory(sim, target) {
@@ -308,10 +306,7 @@ function activateSingleCard(sim, owner, rival, entry) {
       sim.referee.angryTimer = 2.2;
       sim.referee.redCardTimer = 2.2;
       emitSound(sim, 'red_card');
-      pushBalloon(sim, 'referee', '🟥 CARTÃO NA MANGA!', 1.8);
-      break;
-    case 'blackout':
-      sim.blackout = true;
+      pushBalloon(sim, 'referee', 'CARTÃO NA MANGA!', 1.8);
       break;
     default:
       break;
@@ -1112,18 +1107,18 @@ export function stepFightSim(sim, dt) {
     if (f.eatTimer > 0) f.eatTimer = Math.max(0, f.eatTimer - safeDt);
 
     if (f.stunTimer <= 0 && f.eatTimer <= 0) {
-      f.hopPhase += safeDt * (f.furyTimer > 0 ? 14 : 9.2);
+      f.hopPhase += safeDt * (f.furyTimer > 0 ? 11.5 : 7.6);
 
       f.wanderTimer -= safeDt;
       if (f.wanderTimer <= 0) {
-        f.wanderTimer = 0.35 + sim.rng() * 0.5;
+        f.wanderTimer = 0.48 + sim.rng() * 0.55;
         const dx = rival.x - f.x;
         const dy = rival.y - f.y;
         const d = Math.hypot(dx, dy) || 0.001;
-        const speed = f.furyTimer > 0 ? 0.94 : 0.60;
-        const strafe = (sim.rng() - 0.5) * 0.7;
-        f.vx += ((dx / d) * speed * 0.74 + (-dy / d) * strafe * 0.32) * 0.65;
-        f.vy += ((dy / d) * speed * 0.54 + (dx / d) * strafe * 0.24) * 0.65;
+        const speed = f.furyTimer > 0 ? 0.74 : 0.46;
+        const strafe = (sim.rng() - 0.5) * 0.65;
+        f.vx += ((dx / d) * speed * 0.74 + (-dy / d) * strafe * 0.32) * 0.62;
+        f.vy += ((dy / d) * speed * 0.54 + (dx / d) * strafe * 0.24) * 0.62;
       }
 
       if (f.windupTimer > 0) {
@@ -1134,11 +1129,11 @@ export function stepFightSim(sim, dt) {
           triggerPower(sim, f, rival, powerToFire);
         }
       } else {
-        f.actionTimer -= safeDt * (sim.suddenDeath ? 1.35 : 1);
+        f.actionTimer -= safeDt * (sim.suddenDeath ? 1.3 : 1);
         if (f.actionTimer <= 0) {
-          f.actionTimer = 1.55 + sim.rng() * 0.85;
+          f.actionTimer = 2.0 + sim.rng() * 0.85;
           f.pendingPower = chooseNextPower(sim, f);
-          f.windupTimer = 0.22;
+          f.windupTimer = 0.28;
           f.facing = rival.x >= f.x ? 1 : -1;
         }
       }

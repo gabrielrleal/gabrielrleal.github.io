@@ -13,7 +13,7 @@ function createOffscreen(w, h) {
 }
 
 /**
- * Gera sprite do Juiz Pintinho baseado no emoji 🐥 + apito 2D leve em cache offscreen.
+ * Gera sprite do Juiz Pintinho baseado apenas no emoji 🐥 em cache offscreen.
  * Renderização em runtime custa apenas 1 drawImage().
  */
 export function getRefereeCanvas(angry = false) {
@@ -36,37 +36,11 @@ export function getRefereeCanvas(angry = false) {
     ctx.fill();
   }
 
-  // Emoji do pintinho
+  // Emoji do pintinho (sem apito desenhado)
   ctx.font = '56px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText('🐥', 0, 2);
-
-  // Cordão preto do apito
-  ctx.strokeStyle = '#140b07';
-  ctx.lineWidth = 2.4;
-  ctx.beginPath();
-  ctx.moveTo(-10, -2);
-  ctx.lineTo(0, 12);
-  ctx.lineTo(10, -2);
-  ctx.stroke();
-
-  // Apito metálico de juiz no peito/bico
-  ctx.fillStyle = '#e2e8f0';
-  ctx.strokeStyle = '#140b07';
-  ctx.lineWidth = 2.2;
-  ctx.beginPath();
-  ctx.arc(0, 14, 6.5, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillRect(4, 10, 10, 5);
-  ctx.strokeRect(4, 10, 10, 5);
-
-  // Detalhe interno do apito
-  ctx.fillStyle = '#334155';
-  ctx.beginPath();
-  ctx.arc(0, 14, 2.2, 0, Math.PI * 2);
-  ctx.fill();
 
   // Cartão vermelho erguido + sinal de raiva quando bravo
   if (angry) {
@@ -108,27 +82,43 @@ export function drawRefereeChick(ctx, x, y, refState, scale = 1) {
 export function drawSpeechBalloon(ctx, x, y, text, opts = {}) {
   if (!text) return;
   const fontSize = opts.fontSize || 18;
-  ctx.save();
-  ctx.font = `700 ${fontSize}px system-ui, -apple-system, sans-serif`;
-  const textW = typeof ctx.measureText === 'function'
-    ? ctx.measureText(text).width
-    : String(text).length * (fontSize * 0.56);
-  const padX = 12;
-  const boxW = Math.min(opts.maxWidth || 280, Math.ceil(textW) + padX * 2);
-  const boxH = fontSize + 14;
-  const bx = Math.round(x - boxW / 2);
-  const by = Math.round(y - boxH);
+  const isShout = Boolean(opts.shout || /[!—]/.test(text) && text === text.toUpperCase());
+  const icon = isShout ? '🗯️' : '💬';
+  const displayText = `${icon} ${text}`;
 
-  ctx.fillStyle = opts.bg || '#fdf6e3';
-  ctx.strokeStyle = opts.border || '#140b07';
-  ctx.lineWidth = 2.5;
+  ctx.save();
+  ctx.font = `${isShout ? 800 : 700} ${fontSize}px system-ui, -apple-system, sans-serif`;
+  const textW = typeof ctx.measureText === 'function'
+    ? ctx.measureText(displayText).width
+    : String(displayText).length * (fontSize * 0.56);
+  const padX = 14;
+  const boxW = Math.min(opts.maxWidth || 300, Math.ceil(textW) + padX * 2);
+  const boxH = fontSize + 14;
+  const maxX = opts.canvasWidth ? opts.canvasWidth - boxW / 2 - 12 : x;
+  const minX = boxW / 2 + 12;
+  const clampedX = opts.canvasWidth ? Math.max(minX, Math.min(maxX, x)) : x;
+  const bx = Math.round(clampedX - boxW / 2);
+  const by = Math.round(Math.max(12, y - boxH));
+
+  ctx.fillStyle = isShout ? '#fff1b8' : (opts.bg || '#fdf6e3');
+  ctx.strokeStyle = isShout ? '#b5262a' : (opts.border || '#140b07');
+  ctx.lineWidth = isShout ? 3 : 2.5;
   ctx.fillRect(bx, by, boxW, boxH);
   ctx.strokeRect(bx, by, boxW, boxH);
 
-  ctx.fillStyle = opts.color || '#140b07';
+  // Pontinha do balão apontando para o personagem
+  ctx.beginPath();
+  ctx.moveTo(clampedX - 7, by + boxH);
+  ctx.lineTo(clampedX, by + boxH + 8);
+  ctx.lineTo(clampedX + 7, by + boxH);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = isShout ? '#7f1d1d' : (opts.color || '#140b07');
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(text, bx + boxW / 2, by + boxH / 2 + 1, boxW - 10);
+  ctx.fillText(displayText, bx + boxW / 2, by + boxH / 2 + 1, boxW - 12);
   ctx.restore();
 }
 
@@ -136,13 +126,14 @@ export function drawCountdownOverlay(ctx, width, height, label) {
   if (!label) return;
   ctx.save();
   const isGo = label === 'RINHA!';
-  ctx.font = `900 ${isGo ? 86 : 96}px Georgia, serif`;
+  ctx.font = `900 ${isGo ? 76 : 86}px Georgia, serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.lineWidth = 8;
   ctx.strokeStyle = '#140b07';
   ctx.fillStyle = isGo ? '#ef4444' : '#f4c95d';
-  ctx.strokeText(label, width / 2, height * 0.34);
-  ctx.fillText(label, width / 2, height * 0.34);
+  // Posicionado no centro inferior livre do ringue para não cobrir o Juiz 🐥 nem os balões
+  ctx.strokeText(label, width / 2, height * 0.58);
+  ctx.fillText(label, width / 2, height * 0.58);
   ctx.restore();
 }
