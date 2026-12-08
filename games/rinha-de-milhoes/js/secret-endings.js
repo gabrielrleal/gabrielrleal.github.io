@@ -28,6 +28,7 @@ export function createBabyChickFighter(fighterA, fighterB, suffix = '1') {
     rooster: {
       id,
       name,
+      species: 'baby_chick',
       colorId: ROOSTER_COLORS[0].id,
       stickers: inherited
     }
@@ -48,6 +49,7 @@ export function createRefereeFighter(suffix = '1') {
     rooster: {
       id,
       name,
+      species: 'referee',
       colorId: 'gold',
       stickers: [
         { id: 'ref-st-1', emoji: '👑', kind: 'fun', x: 0, y: -0.55, scale: 1.0, rotation: 0, flipX: false }

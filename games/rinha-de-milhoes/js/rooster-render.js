@@ -159,7 +159,13 @@ export function drawRooster(ctx, rooster, {
     ctx.globalAlpha = 0.68;
   }
 
-  if (sprite) {
+  const species = rooster?.species || 'rooster';
+  if (species === 'referee' || species === 'baby_chick') {
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `${Math.round(84 * scale)}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
+    ctx.fillText(species === 'referee' ? '🐥' : '🐣', 0, 4 * scale);
+  } else if (sprite) {
     ctx.drawImage(sprite, -size / 2, -size / 2, size, size);
   } else {
     ctx.textAlign = 'center';

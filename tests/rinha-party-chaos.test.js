@@ -257,10 +257,16 @@ test('Fase 3 (game-state.js + secret-endings.js): Final do Amor (Pintinho Filho)
   const champ = RinhaState.getChampion(bracket);
   assert.equal(champ.name, 'Pintinho Filho');
 
-  // Golpe de Estado do Juiz
+  // Golpe de Estado do Juiz: luta como 🐥 e não duplica outro Juiz na arena
   const simCoup = simMod.createFightSim(f3, f4, makeDetRng(8), { skipIntro: true });
   simMod.triggerSecretEnding(simCoup, 'referee_coup', '2');
   assert.equal(simCoup.replacementFighter.name, 'Juiz Pintinho');
+  assert.equal(simCoup.replacementFighter.rooster.species, 'referee');
+  assert.equal(sim.replacementFighter.rooster.species, 'baby_chick');
+
+  const simRefFight = simMod.createFightSim(simCoup.replacementFighter, f1, makeDetRng(9), { skipIntro: true });
+  assert.equal(simRefFight.referee, null);
+  simMod.stepFightSim(simRefFight, 0.05);
 
   // Overlay de finais secretos
   const ctx = makeFakeCtx();

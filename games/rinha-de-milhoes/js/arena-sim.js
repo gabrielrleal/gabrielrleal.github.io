@@ -84,9 +84,15 @@ export function createFightSim(fighterA, fighterB, rng = Math.random, options = 
   const right = createFighterState(fighterB, 'right', rng);
   const dialogue = options.dialogueDirector || createDialogueDirector(rng);
 
+  const refereeIsFighting =
+    fighterA?.isSpecial === 'referee' ||
+    fighterB?.isSpecial === 'referee' ||
+    fighterA?.rooster?.species === 'referee' ||
+    fighterB?.rooster?.species === 'referee';
+
   const sim = {
     fighters: [left, right],
-    referee: createRefereeState(),
+    referee: refereeIsFighting ? null : createRefereeState(),
     minions: [],
     projectiles: [],
     hazards: [],
@@ -165,8 +171,13 @@ export function pushNarrator(sim, text, priority = 'low') {
 
 export function pushBalloon(sim, ownerId, text, duration = 1.6) {
   if (!sim || !text) return;
-  const idx = sim.balloons.findIndex(b => b.ownerId === ownerId);
-  const entry = { ownerId, text, life: duration, maxLife: duration };
+  let resolvedOwnerId = ownerId;
+  if (ownerId === 'referee' && !sim.referee) {
+    const refFighter = sim.fighters.find(f => f.rooster?.species === 'referee');
+    if (refFighter) resolvedOwnerId = refFighter.id;
+  }
+  const idx = sim.balloons.findIndex(b => b.ownerId === resolvedOwnerId);
+  const entry = { ownerId: resolvedOwnerId, text, life: duration, maxLife: duration };
   if (idx !== -1) {
     sim.balloons[idx] = entry;
     return;
@@ -303,8 +314,10 @@ function activateSingleCard(sim, owner, rival, entry) {
       break;
     case 'red_card':
       foe.stunTimer = Math.max(foe.stunTimer, 2.2);
-      sim.referee.angryTimer = 2.2;
-      sim.referee.redCardTimer = 2.2;
+      if (sim.referee) {
+        sim.referee.angryTimer = 2.2;
+        sim.referee.redCardTimer = 2.2;
+      }
       emitSound(sim, 'red_card');
       pushBalloon(sim, 'referee', 'CARTÃO NA MANGA!', 1.8);
       break;
@@ -333,7 +346,7 @@ function applyAccumulatedCards(sim) {
 export function applyRefereeBribe(sim, briberName = 'Plateia', targetId = null) {
   if (!sim || sim.finished || sim.subState !== 'combat') return false;
   const target = sim.fighters.find(f => f.id === targetId) || sim.fighters[Math.floor(sim.rng() * 2)];
-  sim.referee.facing = target.x >= sim.referee.x ? 1 : -1;
+  if (sim.referee) sim.referee.facing = target.x >= sim.referee.x ? 1 : -1;
   emitSound(sim, 'bribe');
   emitStat(sim, 'bribe', { briberName, targetId: target.id });
   pushBalloon(sim, 'referee', sim.dialogue.pickRefereeLine('bribe'), 1.8);
@@ -372,7 +385,7 @@ export function startGenreHijack(sim, hijackSpec) {
     winner: null,
     crabSim: null
   };
-  sim.referee.facing = 1;
+  if (sim.referee) sim.referee.facing = 1;
   emitSound(sim, 'whistle');
   pushBalloon(sim, 'referee', sim.dialogue.pickRefereeLine('whistle'), 1.6);
   pushNarrator(sim, `${hijackSpec.emoji} PIU! ${hijackSpec.title}!`, 'high');
@@ -461,7 +474,7 @@ export function triggerSecretEnding(sim, endingId, suffix = '1') {
     pushNarrator(sim, '❤️ FINAL DO AMOR! Nasceu o Pintinho Filho e assumiu a vaga!', 'high');
   } else if (endingId === 'referee_coup') {
     emitSound(sim, 'red_card');
-    sim.referee.angryTimer = 3.0;
+    if (sim.referee) sim.referee.angryTimer = 3.0;
     const refFighter = createRefereeFighter(suffix);
     sim.replacementFighter = refFighter;
     sim.winnerId = refFighter.id;

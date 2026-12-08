@@ -72,12 +72,16 @@ export function sanitizeRooster(raw, fallbackName = ROOSTER_NAMES[0], fallbackId
     stickers.push(clean);
   }
 
-  return {
+  const out = {
     id: typeof source.id === 'string' && source.id.trim() ? source.id.trim().slice(0, 32) : fallbackId,
     name,
     colorId,
     stickers
   };
+  if (source.species === 'referee' || source.species === 'baby_chick') {
+    out.species = source.species;
+  }
+  return out;
 }
 
 export function parseClientMessage(raw) {
