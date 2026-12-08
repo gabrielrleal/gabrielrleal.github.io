@@ -12,7 +12,7 @@ export const ROOSTER_COLORS = Object.freeze([
   { id: 'indigo', label: 'Anil', tint: '#2f6ee8', shade: '#4682f4', ring: '#6ca0ff', accent: '#bfd6ff' },
   { id: 'emerald', label: 'Sertão', tint: '#2fa84f', shade: '#43bf64', ring: '#7ed179', accent: '#c9f5c6' },
   { id: 'purple', label: 'Roxo', tint: '#9b3ee0', shade: '#b15cf0', ring: '#ba77d9', accent: '#ebd0f7' },
-  { id: 'natural', label: 'Sombrio', tint: '#4b5568', shade: '#647087', ring: '#cbd5e1', accent: '#f4ecd8' }
+  { id: 'natural', label: 'Sombrio', tint: '#556278', shade: '#75839c', ring: '#cbd5e1', accent: '#f4ecd8' }
 ]);
 
 export const POWER_EMOJIS = Object.freeze([
