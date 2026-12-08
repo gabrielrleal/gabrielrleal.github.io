@@ -213,234 +213,126 @@ function tracePoly(ctx, pts) {
   ctx.closePath();
 }
 
-function drawWoodcutSun(ctx, cx, cy, radius, suddenDeath) {
+function drawWoodPlankRail(ctx, p1, p2, height) {
+  const plankH = Math.max(8, Math.round(height * 0.23));
+  const levels = [0.80, 0.40];
+
   ctx.save();
-  ctx.translate(cx, cy);
-  ctx.scale(1, 0.58);
-  const rayStroke = suddenDeath ? 'rgba(239, 83, 88, 0.38)' : 'rgba(242, 207, 102, 0.34)';
-  const rayFill = suddenDeath ? 'rgba(184, 41, 45, 0.22)' : 'rgba(212, 175, 55, 0.16)';
-  const coreFill = suddenDeath ? 'rgba(143, 29, 32, 0.20)' : 'rgba(212, 175, 55, 0.11)';
+  for (const lv of levels) {
+    const y1 = p1.y - height * lv;
+    const y2 = p2.y - height * lv;
+    const half = plankH / 2;
 
-  // 16 raios triangulares alternados estilo xilogravura de cordel
-  const rays = 16;
-  ctx.fillStyle = rayFill;
-  ctx.strokeStyle = rayStroke;
-  ctx.lineWidth = 1.6;
-  for (let i = 0; i < rays; i += 1) {
-    const a = (i / rays) * Math.PI * 2;
-    const isMajor = i % 2 === 0;
-    const baseR = radius * 0.54;
-    const tipR = isMajor ? radius * 1.16 : radius * 0.90;
-    const halfSpread = isMajor ? 0.11 : 0.07;
-
+    // Régua sólida de madeira 2D
+    ctx.fillStyle = '#7a4b2a';
     ctx.beginPath();
-    ctx.moveTo(Math.cos(a - halfSpread) * baseR, Math.sin(a - halfSpread) * baseR);
-    ctx.lineTo(Math.cos(a) * tipR, Math.sin(a) * tipR);
-    ctx.lineTo(Math.cos(a + halfSpread) * baseR, Math.sin(a + halfSpread) * baseR);
+    ctx.moveTo(p1.x, y1 - half);
+    ctx.lineTo(p2.x, y2 - half);
+    ctx.lineTo(p2.x, y2 + half);
+    ctx.lineTo(p1.x, y1 + half);
     ctx.closePath();
-    if (isMajor) ctx.fill();
+    ctx.fill();
+
+    // Brilho superior quente da madeira
+    ctx.fillStyle = '#9c653c';
+    ctx.beginPath();
+    ctx.moveTo(p1.x, y1 - half);
+    ctx.lineTo(p2.x, y2 - half);
+    ctx.lineTo(p2.x, y2 - half + 2.5);
+    ctx.lineTo(p1.x, y1 - half + 2.5);
+    ctx.closePath();
+    ctx.fill();
+
+    // Contorno escuro estilo ilustração 2D
+    ctx.strokeStyle = '#140b07';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(p1.x, y1 - half);
+    ctx.lineTo(p2.x, y2 - half);
+    ctx.lineTo(p2.x, y2 + half);
+    ctx.lineTo(p1.x, y1 + half);
+    ctx.closePath();
     ctx.stroke();
   }
+  ctx.restore();
+}
 
-  // Medalhão solar duplo no centro
-  ctx.fillStyle = coreFill;
-  ctx.lineWidth = 2.2;
+function drawSideWoodWall(ctx, pTop, pBot, topH, botH, sideDir) {
+  const wallW = 8;
+  const ox = sideDir * (wallW / 2);
+
+  ctx.save();
+  ctx.fillStyle = '#683f22';
   ctx.beginPath();
-  ctx.arc(0, 0, radius * 0.52, 0, Math.PI * 2);
+  ctx.moveTo(pTop.x - ox, pTop.y - topH * 0.85);
+  ctx.lineTo(pBot.x - ox, pBot.y - botH * 0.85);
+  ctx.lineTo(pBot.x + ox, pBot.y);
+  ctx.lineTo(pTop.x + ox, pTop.y);
+  ctx.closePath();
   ctx.fill();
+
+  ctx.strokeStyle = '#140b07';
+  ctx.lineWidth = 2.2;
   ctx.stroke();
 
-  ctx.save();
-  ctx.setLineDash([6, 5]);
-  ctx.lineWidth = 1.4;
+  // Filete superior de madeira acompanhando o caimento do cercado
+  ctx.strokeStyle = '#9c653c';
+  ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.arc(0, 0, radius * 0.40, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.restore();
-
-  ctx.restore();
-}
-
-function drawWoodcutPlanks(ctx, cx, cy, rx, ry) {
-  const kx = rx * (OCTAGON_CORNER_LIMIT - 1);
-  const ky = ry * (OCTAGON_CORNER_LIMIT - 1);
-  const rows = 9;
-  const spans = [];
-  for (let i = 1; i < rows; i += 1) {
-    const y = cy - ry + (i / rows) * (ry * 2);
-    const dy = Math.abs(y - cy);
-    let halfSpan = rx;
-    if (dy > ky) {
-      const t = Math.min(1, (dy - ky) / Math.max(1, ry - ky));
-      halfSpan = rx - t * (rx - kx);
-    }
-    spans.push({ y, inset: halfSpan * 0.94 });
-  }
-
-  ctx.save();
-  // Sulco escuro entalhado
-  ctx.strokeStyle = 'rgba(12, 7, 4, 0.30)';
-  ctx.lineWidth = 1.6;
-  ctx.beginPath();
-  for (const s of spans) {
-    ctx.moveTo(cx - s.inset, s.y);
-    ctx.lineTo(cx + s.inset, s.y);
-  }
-  ctx.stroke();
-
-  // Filete claro de relevo logo abaixo do sulco
-  ctx.strokeStyle = 'rgba(244, 224, 178, 0.095)';
-  ctx.lineWidth = 1.1;
-  ctx.beginPath();
-  for (const s of spans) {
-    ctx.moveTo(cx - s.inset, s.y + 1.6);
-    ctx.lineTo(cx + s.inset, s.y + 1.6);
-  }
+  ctx.moveTo(pTop.x, pTop.y - topH * 0.82);
+  ctx.lineTo(pBot.x, pBot.y - botH * 0.82);
   ctx.stroke();
   ctx.restore();
 }
 
-function projectPostPoint(p, cx, rx, height, lv, flareX) {
-  return {
-    x: p.x + ((p.x - cx) / rx) * flareX * lv,
-    y: p.y - height * lv
-  };
-}
-
-function drawRopeSegment(ctx, p1, p2, height, color, cx, rx, flareX) {
-  const levels = [0.92, 0.60, 0.28];
-
-  // Sombra da corda projetada na borda do tablado
-  ctx.save();
-  ctx.strokeStyle = 'rgba(0, 0, 0, 0.34)';
-  ctx.lineWidth = 5;
-  ctx.beginPath();
-  ctx.moveTo(p1.x, p1.y + 2);
-  ctx.lineTo(p2.x, p2.y + 2);
-  ctx.stroke();
-
-  // Contorno escuro inferior de volume
-  ctx.strokeStyle = '#0c0807';
-  ctx.lineWidth = 6;
-  ctx.beginPath();
-  for (const lv of levels) {
-    const a = projectPostPoint(p1, cx, rx, height, lv, flareX);
-    const b = projectPostPoint(p2, cx, rx, height, lv, flareX);
-    ctx.moveTo(a.x, a.y + 1.5);
-    ctx.lineTo(b.x, b.y + 1.5);
-  }
-  ctx.stroke();
-
-  // Corda principal colorida
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 3.4;
-  ctx.beginPath();
-  for (const lv of levels) {
-    const a = projectPostPoint(p1, cx, rx, height, lv, flareX);
-    const b = projectPostPoint(p2, cx, rx, height, lv, flareX);
-    ctx.moveTo(a.x, a.y);
-    ctx.lineTo(b.x, b.y);
-  }
-  ctx.stroke();
-
-  // Fio de luz superior
-  ctx.strokeStyle = 'rgba(255, 241, 194, 0.48)';
-  ctx.lineWidth = 1.1;
-  ctx.beginPath();
-  for (const lv of levels) {
-    const a = projectPostPoint(p1, cx, rx, height, lv, flareX);
-    const b = projectPostPoint(p2, cx, rx, height, lv, flareX);
-    ctx.moveTo(a.x, a.y - 1);
-    ctx.lineTo(b.x, b.y - 1);
-  }
-  ctx.stroke();
-  ctx.restore();
-}
-
-function drawCornerPost(ctx, p, height, accentColor, cx, rx, flareX) {
-  const half = 7;
-  const top = projectPostPoint(p, cx, rx, height, 1.06, flareX);
-  const bot = { x: p.x, y: p.y + 3 };
+function drawWoodPost(ctx, p, height) {
+  const w = 16;
+  const half = w / 2;
+  const topY = p.y - height - 4;
+  const postH = height + 7;
 
   ctx.save();
-  // Sombra elíptica ancorada no chão
+  // Sombra oval macia na base do mourão
   ctx.save();
   ctx.translate(p.x, p.y + 3);
   ctx.scale(1, 0.42);
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.48)';
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
   ctx.beginPath();
   ctx.arc(0, 0, half + 5, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 
-  // Corpo de madeira escura acompanhando a perspectiva trapezoidal
-  ctx.fillStyle = '#1b120d';
-  ctx.beginPath();
-  ctx.moveTo(bot.x - half, bot.y);
-  ctx.lineTo(top.x - half, top.y);
-  ctx.lineTo(top.x + half, top.y);
-  ctx.lineTo(bot.x + half, bot.y);
-  ctx.closePath();
-  ctx.fill();
+  // Mourão 100% vertical (2.5D estilo Paper Mario / Castle Crashers)
+  ctx.fillStyle = '#5e381e';
+  ctx.fillRect(p.x - half, topY, w, postH);
 
   // Chanfro iluminado à esquerda
-  ctx.fillStyle = '#422b1d';
-  ctx.beginPath();
-  ctx.moveTo(bot.x - half + 1, bot.y - 1);
-  ctx.lineTo(top.x - half + 1, top.y + 1);
-  ctx.lineTo(top.x - half + 5, top.y + 1);
-  ctx.lineTo(bot.x - half + 5, bot.y - 1);
-  ctx.closePath();
-  ctx.fill();
+  ctx.fillStyle = '#7d4d2c';
+  ctx.fillRect(p.x - half + 1, topY + 1, 5, postH - 2);
 
-  // Faixa de destaque no centro do poste
-  const bandTop = projectPostPoint(p, cx, rx, height, 0.68, flareX);
-  const bandBot = projectPostPoint(p, cx, rx, height, 0.50, flareX);
-  ctx.fillStyle = accentColor;
-  ctx.beginPath();
-  ctx.moveTo(bandBot.x - half + 1, bandBot.y);
-  ctx.lineTo(bandTop.x - half + 1, bandTop.y);
-  ctx.lineTo(bandTop.x + half - 1, bandTop.y);
-  ctx.lineTo(bandBot.x + half - 1, bandBot.y);
-  ctx.closePath();
-  ctx.fill();
+  // Topo chanfrado simples de madeira
+  ctx.fillStyle = '#8c5a36';
+  ctx.fillRect(p.x - half - 1, topY - 3, w + 2, 5);
+  ctx.strokeStyle = '#140b07';
+  ctx.lineWidth = 2.2;
+  ctx.strokeRect(p.x - half, topY, w, postH);
+  ctx.strokeRect(p.x - half - 1, topY - 3, w + 2, 5);
 
-  // Moldura dourada
-  ctx.strokeStyle = '#d4af37';
-  ctx.lineWidth = 1.8;
-  ctx.beginPath();
-  ctx.moveTo(bot.x - half, bot.y);
-  ctx.lineTo(top.x - half, top.y);
-  ctx.lineTo(top.x + half, top.y);
-  ctx.lineTo(bot.x + half, bot.y);
-  ctx.closePath();
-  ctx.stroke();
-
-  // Chapéu piramidal dourado no topo do poste
+  // Pregos metálicos onde as 2 réguas prendem
   ctx.fillStyle = '#d4af37';
-  ctx.beginPath();
-  ctx.moveTo(top.x - half - 2, top.y);
-  ctx.lineTo(top.x, top.y - 7);
-  ctx.lineTo(top.x + half + 2, top.y);
-  ctx.closePath();
-  ctx.fill();
-
-  // 3 rebites dourados exatamente nos pontos de fixação das cordas
-  ctx.fillStyle = '#fff1b8';
-  for (const lv of [0.92, 0.60, 0.28]) {
-    const rv = projectPostPoint(p, cx, rx, height, lv, flareX);
+  for (const lv of [0.80, 0.40]) {
     ctx.beginPath();
-    ctx.arc(rv.x, rv.y, 1.9, 0, Math.PI * 2);
+    ctx.arc(p.x, p.y - height * lv, 2.2, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.restore();
 }
 
-function paintArenaBackdrop(ctx, width, height, suddenDeath, pts, cx, cy, rx, ry, railH, flareX) {
-  // Base elevada (saia de madeira entalhada sob a borda frontal do octógono)
-  const skirtH = Math.max(16, Math.round(height * 0.032));
+function paintArenaBackdrop(ctx, width, height, suddenDeath, pts, cx, cy, rx, ry, railH) {
+  // Base sólida elevada do tablado sob a borda frontal
+  const skirtH = Math.max(18, Math.round(height * 0.034));
   ctx.save();
-  ctx.fillStyle = '#140c08';
+  ctx.fillStyle = '#3b2314';
   ctx.beginPath();
   ctx.moveTo(pts[3].x, pts[3].y);
   ctx.lineTo(pts[4].x, pts[4].y);
@@ -452,114 +344,86 @@ function paintArenaBackdrop(ctx, width, height, suddenDeath, pts, cx, cy, rx, ry
   ctx.lineTo(pts[3].x, pts[3].y + skirtH);
   ctx.closePath();
   ctx.fill();
-  ctx.strokeStyle = '#8a6520';
-  ctx.lineWidth = 2;
-  ctx.stroke();
-
-  // Frisos verticais da saia do tablado
-  ctx.strokeStyle = 'rgba(212, 175, 55, 0.26)';
-  ctx.lineWidth = 1.3;
-  ctx.beginPath();
-  for (const [a, b] of [[pts[6], pts[5]], [pts[5], pts[4]], [pts[4], pts[3]]]) {
-    const steps = 4;
-    for (let s = 1; s < steps; s += 1) {
-      const px = a.x + ((b.x - a.x) * s) / steps;
-      const py = a.y + ((b.y - a.y) * s) / steps;
-      ctx.moveTo(px, py + 2);
-      ctx.lineTo(px, py + skirtH - 2);
-    }
-  }
+  ctx.strokeStyle = '#140b07';
+  ctx.lineWidth = 2.5;
   ctx.stroke();
   ctx.restore();
 
-  // Piso quente de barro batido / madeira escura com holofote central
+  // Piso limpo de terreiro de barro batido (sem ruído de sol/anéis/talhos)
   ctx.save();
   tracePoly(ctx, pts);
   const floorGrad = ctx.createRadialGradient(cx, cy, rx * 0.08, cx, cy, rx * 1.02);
   if (suddenDeath) {
-    floorGrad.addColorStop(0, '#6b1d1f');
-    floorGrad.addColorStop(0.54, '#390e11');
-    floorGrad.addColorStop(1, '#160608');
+    floorGrad.addColorStop(0, '#782222');
+    floorGrad.addColorStop(0.55, '#4a1214');
+    floorGrad.addColorStop(1, '#23080a');
   } else {
-    floorGrad.addColorStop(0, '#5a3a22');
-    floorGrad.addColorStop(0.52, '#352013');
-    floorGrad.addColorStop(1, '#150c08');
+    floorGrad.addColorStop(0, '#6a462b');
+    floorGrad.addColorStop(0.55, '#4a2e1b');
+    floorGrad.addColorStop(1, '#2a180e');
   }
   ctx.fillStyle = floorGrad;
   ctx.fill();
 
-  // Moldura dupla chanfrada na borda do tablado
-  ctx.lineWidth = 7;
-  ctx.strokeStyle = '#3d2614';
+  // Borda grossa de madeira limpa ao redor do terreiro
+  ctx.lineWidth = 8;
+  ctx.strokeStyle = '#26160d';
   ctx.stroke();
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = suddenDeath ? '#ef5358' : '#d4af37';
-  ctx.stroke();
-
-  // Veios entalhados de tábuas dentro do octógono
-  drawWoodcutPlanks(ctx, cx, cy, rx, ry);
-
-  // Anéis octogonais concêntricos + talhos marcantes de xilogravura na moldura interna
-  const innerRim = getOctagonPoints(cx, cy, rx * 0.93, ry * 0.91);
-  const midRim = getOctagonPoints(cx, cy, rx * 0.86, ry * 0.84);
-  tracePoly(ctx, innerRim);
-  ctx.lineWidth = 2;
-  ctx.strokeStyle = suddenDeath ? 'rgba(239, 83, 88, 0.44)' : 'rgba(212, 175, 55, 0.42)';
+  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = suddenDeath ? '#d84348' : '#8c5a36';
   ctx.stroke();
 
-  tracePoly(ctx, midRim);
+  // Apenas 1 círculo central bem discreto de marcação de chão
   ctx.save();
-  ctx.setLineDash([9, 7]);
-  ctx.lineWidth = 1.4;
-  ctx.strokeStyle = suddenDeath ? 'rgba(239, 83, 88, 0.30)' : 'rgba(212, 175, 55, 0.28)';
-  ctx.stroke();
-  ctx.restore();
-
-  // 5 talhos radiais de moldura de cordel por face entre midRim e innerRim
-  ctx.strokeStyle = suddenDeath ? 'rgba(239, 83, 88, 0.34)' : 'rgba(212, 175, 55, 0.36)';
-  ctx.lineWidth = 1.7;
+  ctx.translate(cx, cy);
+  ctx.scale(1, 0.56);
+  ctx.strokeStyle = suddenDeath ? 'rgba(255, 180, 180, 0.16)' : 'rgba(244, 236, 216, 0.12)';
+  ctx.lineWidth = 2.5;
   ctx.beginPath();
-  for (let i = 0; i < 8; i += 1) {
-    const a1 = midRim[i];
-    const a2 = midRim[(i + 1) % 8];
-    const b1 = innerRim[i];
-    const b2 = innerRim[(i + 1) % 8];
-    for (let t = 1; t <= 5; t += 1) {
-      const f = t / 6;
-      ctx.moveTo(a1.x + (a2.x - a1.x) * f, a1.y + (a2.y - a1.y) * f);
-      ctx.lineTo(b1.x + (b2.x - b1.x) * f, b1.y + (b2.y - b1.y) * f);
-    }
-  }
+  ctx.arc(0, 0, rx * 0.24, 0, Math.PI * 2);
   ctx.stroke();
-
-  // Sol de cordel gravado no centro
-  drawWoodcutSun(ctx, cx, cy, rx * 0.34, suddenDeath);
+  ctx.restore();
   ctx.restore();
 
-  // Grade traseira e laterais (cordas primeiro, depois postes traseiros sem duplicar vértices)
-  drawRopeSegment(ctx, pts[7], pts[0], railH, '#d4af37', cx, rx, flareX);
-  drawRopeSegment(ctx, pts[0], pts[1], railH, '#d4af37', cx, rx, flareX);
-  drawRopeSegment(ctx, pts[1], pts[2], railH, '#b8292d', cx, rx, flareX);
-  drawRopeSegment(ctx, pts[2], pts[3], railH, '#b8292d', cx, rx, flareX);
-  drawRopeSegment(ctx, pts[6], pts[7], railH, '#d4af37', cx, rx, flareX);
+  // Cercado rústico de madeira 2D atrás e nas laterais (100% reto na vertical)
+  drawWoodPlankRail(ctx, pts[7], pts[0], railH);
+  drawWoodPlankRail(ctx, pts[0], pts[1], railH);
+  drawWoodPlankRail(ctx, pts[1], pts[2], railH);
 
-  drawCornerPost(ctx, pts[0], railH, '#8f1d20', cx, rx, flareX);
-  drawCornerPost(ctx, pts[1], railH, '#8f1d20', cx, rx, flareX);
-  drawCornerPost(ctx, pts[7], railH, '#d4af37', cx, rx, flareX);
-  drawCornerPost(ctx, pts[2], railH, '#8f1d20', cx, rx, flareX);
+  drawSideWoodWall(ctx, pts[7], pts[6], railH, railH * 0.45, -1);
+  drawSideWoodWall(ctx, pts[2], pts[3], railH, railH * 0.45, 1);
+
+  drawWoodPost(ctx, pts[0], railH);
+  drawWoodPost(ctx, pts[1], railH);
+  drawWoodPost(ctx, pts[7], railH);
+  drawWoodPost(ctx, pts[2], railH);
 }
 
-function paintArenaFrontRail(ctx, pts, railH, cx, rx, flareX) {
+function paintArenaFrontRail(ctx, pts, railH) {
+  const lowH = Math.round(railH * 0.45);
   ctx.save();
-  ctx.globalAlpha = 0.78;
-  drawRopeSegment(ctx, pts[3], pts[4], railH, '#b8292d', cx, rx, flareX);
-  drawRopeSegment(ctx, pts[4], pts[5], railH, '#d4af37', cx, rx, flareX);
-  drawRopeSegment(ctx, pts[5], pts[6], railH, '#d4af37', cx, rx, flareX);
+  // Borda frontal bem rente ao piso (frente 100% aberta para nunca tampar galos nem placas)
+  ctx.strokeStyle = '#140b07';
+  ctx.lineWidth = 7;
+  ctx.beginPath();
+  ctx.moveTo(pts[6].x, pts[6].y);
+  ctx.lineTo(pts[5].x, pts[5].y);
+  ctx.lineTo(pts[4].x, pts[4].y);
+  ctx.lineTo(pts[3].x, pts[3].y);
+  ctx.stroke();
 
-  drawCornerPost(ctx, pts[6], railH, '#d4af37', cx, rx, flareX);
-  drawCornerPost(ctx, pts[3], railH, '#8f1d20', cx, rx, flareX);
-  drawCornerPost(ctx, pts[5], railH, '#d4af37', cx, rx, flareX);
-  drawCornerPost(ctx, pts[4], railH, '#8f1d20', cx, rx, flareX);
+  ctx.strokeStyle = '#8c5a36';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(pts[6].x, pts[6].y - 1);
+  ctx.lineTo(pts[5].x, pts[5].y - 1);
+  ctx.lineTo(pts[4].x, pts[4].y - 1);
+  ctx.lineTo(pts[3].x, pts[3].y - 1);
+  ctx.stroke();
+
+  // Apenas 2 mourões baixos nos cantos laterais da frente
+  drawWoodPost(ctx, pts[6], lowH);
+  drawWoodPost(ctx, pts[3], lowH);
   ctx.restore();
 }
 
@@ -578,11 +442,10 @@ export function getArenaBackdropCanvas(width, height, suddenDeath) {
   const cy = height * 0.54;
   const rx = width * 0.42;
   const ry = height * 0.33;
-  const railH = Math.max(24, Math.round(height * 0.062));
-  const flareX = Math.max(14, Math.round(rx * 0.042));
+  const railH = Math.max(26, Math.round(height * 0.068));
   const pts = getOctagonPoints(cx, cy, rx, ry);
 
-  paintArenaBackdrop(offCtx, width, height, suddenDeath, pts, cx, cy, rx, ry, railH, flareX);
+  paintArenaBackdrop(offCtx, width, height, suddenDeath, pts, cx, cy, rx, ry, railH);
   backdropCache.set(key, off);
   return off;
 }
@@ -602,11 +465,10 @@ export function getArenaFrontRailCanvas(width, height) {
   const cy = height * 0.54;
   const rx = width * 0.42;
   const ry = height * 0.33;
-  const railH = Math.max(24, Math.round(height * 0.062));
-  const flareX = Math.max(14, Math.round(rx * 0.042));
+  const railH = Math.max(26, Math.round(height * 0.068));
   const pts = getOctagonPoints(cx, cy, rx, ry);
 
-  paintArenaFrontRail(offCtx, pts, railH, cx, rx, flareX);
+  paintArenaFrontRail(offCtx, pts, railH);
   frontRailCache.set(key, off);
   return off;
 }
@@ -619,8 +481,7 @@ export function drawArena(ctx, width, height, sim) {
   const cy = height * 0.54;
   const rx = width * 0.42;
   const ry = height * 0.33;
-  const railH = Math.max(24, Math.round(height * 0.062));
-  const flareX = Math.max(14, Math.round(rx * 0.042));
+  const railH = Math.max(26, Math.round(height * 0.068));
 
   const pts = getOctagonPoints(cx, cy, rx, ry);
 
@@ -630,7 +491,7 @@ export function drawArena(ctx, width, height, sim) {
   if (cachedBackdrop) {
     ctx.drawImage(cachedBackdrop, 0, 0);
   } else {
-    paintArenaBackdrop(ctx, width, height, sim.suddenDeath, pts, cx, cy, rx, ry, railH, flareX);
+    paintArenaBackdrop(ctx, width, height, sim.suddenDeath, pts, cx, cy, rx, ry, railH);
   }
 
   const toScreen = (nx, ny) => ({
@@ -735,7 +596,7 @@ export function drawArena(ctx, width, height, sim) {
   if (cachedFrontRail) {
     ctx.drawImage(cachedFrontRail, 0, 0);
   } else {
-    paintArenaFrontRail(ctx, pts, railH, cx, rx, flareX);
+    paintArenaFrontRail(ctx, pts, railH);
   }
 
   // Textos cômicos flutuantes
