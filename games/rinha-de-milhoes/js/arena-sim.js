@@ -40,7 +40,12 @@ function createFighterState(player, side, rng) {
     eatTimer: 0,
     flashTimer: 0,
     lungeTimer: 0,
-    shieldHits: 0
+    shieldHits: 0,
+    nextPowerIdx: 0,
+    windupTimer: 0,
+    pendingPower: null,
+    furyHitCooldown: 0,
+    wallSlamTimer: 0
   };
 }
 
@@ -54,6 +59,11 @@ export function createFightSim(fighterA, fighterB, rng = Math.random) {
     hazards: [],
     feathers: [],
     popups: [],
+    impacts: [],
+    dust: [],
+    hitstopTimer: 0,
+    shakeTimer: 0,
+    shakeIntensity: 0,
     timeRemaining: FIGHT_DURATION_SEC,
     elapsed: 0,
     suddenDeath: false,
@@ -73,6 +83,48 @@ function pushNarrator(sim, text) {
 
 const MAX_FEATHERS = 24;
 const MAX_POPUPS = 10;
+const MAX_IMPACTS = 6;
+const MAX_DUST = 12;
+
+function triggerShake(sim, intensity = 5, duration = 0.14) {
+  if (intensity >= sim.shakeIntensity || sim.shakeTimer <= 0) {
+    sim.shakeIntensity = intensity;
+  }
+  sim.shakeTimer = Math.max(sim.shakeTimer, duration);
+}
+
+function triggerHitstop(sim, duration = 0.045) {
+  sim.hitstopTimer = Math.max(sim.hitstopTimer, duration);
+}
+
+function spawnImpact(sim, x, y, color = '#f4c95d', maxRadius = 0.22) {
+  if (sim.impacts.length >= MAX_IMPACTS) sim.impacts.shift();
+  sim.impacts.push({
+    x,
+    y,
+    color,
+    maxRadius,
+    life: 0.24,
+    maxLife: 0.24
+  });
+}
+
+function spawnDust(sim, x, y, count = 3) {
+  for (let i = 0; i < count; i += 1) {
+    if (sim.dust.length >= MAX_DUST) sim.dust.shift();
+    const angle = sim.rng() * Math.PI * 2;
+    const speed = 0.14 + sim.rng() * 0.28;
+    sim.dust.push({
+      x: x + (sim.rng() - 0.5) * 0.06,
+      y: y + (sim.rng() - 0.5) * 0.04,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed * 0.5,
+      size: 4 + sim.rng() * 4,
+      life: 0.32 + sim.rng() * 0.18,
+      maxLife: 0.5
+    });
+  }
+}
 
 function spawnFeathers(sim, x, y, tint, count = 4) {
   for (let i = 0; i < count; i += 1) {
@@ -146,32 +198,70 @@ export function clampToOctagon(f, bounceFactor = 0.75) {
   return bounced;
 }
 
-function applyDamage(sim, target, amount, knockX = 0, knockY = 0, label = null) {
+function applyDamage(sim, target, amount, knockX = 0, knockY = 0, label = null, attacker = null, heavy = false) {
   if (sim.finished || target.hp <= 0) return false;
 
   if (target.shieldHits > 0) {
     target.shieldHits -= 1;
-    spawnPopup(sim, target.x, target.y - 0.14, '🛡️ BLOQUEOU!', '#d4af37');
-    pushNarrator(sim, `${target.name} segurou o tranco no 🛡️!`);
+    spawnImpact(sim, target.x, target.y, '#d4af37', 0.24);
+    triggerShake(sim, 5, 0.12);
+    triggerHitstop(sim, 0.04);
+
+    if (attacker && attacker.hp > 0 && attacker.id !== target.id) {
+      const dx = attacker.x - target.x;
+      const dy = attacker.y - target.y;
+      const d = Math.hypot(dx, dy) || 1;
+      attacker.vx += (dx / d) * 0.72;
+      attacker.vy += (dy / d) * 0.38;
+      if (attacker.shieldHits === 0) {
+        const counterDmg = Math.max(1, Math.round(6 * (sim.suddenDeath ? 1.5 : 1)));
+        attacker.hp = Math.max(0, attacker.hp - counterDmg);
+        attacker.flashTimer = 0.2;
+        spawnFeathers(sim, attacker.x, attacker.y, attacker.color.tint, 3);
+        spawnPopup(sim, attacker.x, attacker.y - 0.2, `🛡️ -${counterDmg}`, '#d4af37');
+      }
+      spawnPopup(sim, target.x, target.y - 0.16, '🛡️ CONTRA-ATAQUE!', '#d4af37');
+      pushNarrator(sim, `${target.name} segurou no 🛡️ e devolveu o golpe!`);
+    } else {
+      spawnPopup(sim, target.x, target.y - 0.16, '🛡️ BLOQUEOU!', '#d4af37');
+      pushNarrator(sim, `${target.name} segurou o tranco no 🛡️!`);
+    }
     return false;
   }
 
-  const mult = sim.suddenDeath ? 1.7 : 1;
+  const mult = sim.suddenDeath ? 1.65 : 1;
   const finalDamage = Math.max(1, Math.round(amount * mult));
   target.hp = Math.max(0, target.hp - finalDamage);
-  target.flashTimer = 0.22;
+  target.flashTimer = 0.24;
   target.vx += knockX;
   target.vy += knockY;
 
-  spawnFeathers(sim, target.x, target.y, target.color.tint, 5);
+  const isHeavy = heavy || finalDamage >= 15 || target.hp <= 0;
+  spawnFeathers(sim, target.x, target.y, target.color.tint, isHeavy ? 8 : 5);
+  spawnImpact(sim, target.x, target.y, isHeavy ? '#ff7849' : '#f4c95d', isHeavy ? 0.30 : 0.20);
+  spawnDust(sim, target.x, target.y, isHeavy ? 4 : 2);
+  triggerShake(sim, isHeavy ? 9 : 4.5, isHeavy ? 0.20 : 0.12);
+  triggerHitstop(sim, target.hp <= 0 ? 0.085 : (isHeavy ? 0.065 : 0.04));
   spawnPopup(sim, target.x, target.y - 0.22, label || `-${finalDamage}`, '#ff6b6b');
   return true;
 }
 
-function triggerPower(sim, actor, target) {
-  const power = actor.powers.length
-    ? actor.powers[Math.floor(sim.rng() * actor.powers.length)]
-    : 'bicada';
+function chooseNextPower(sim, actor) {
+  if (!actor.powers.length) return 'bicada';
+  const count = actor.powers.length;
+  for (let offset = 0; offset < count; offset += 1) {
+    const idx = (actor.nextPowerIdx + offset) % count;
+    const candidate = actor.powers[idx];
+    if (candidate === '🍗' && actor.hp >= actor.maxHp - 8) continue;
+    if (candidate === '🛡️' && actor.shieldHits >= 2) continue;
+    actor.nextPowerIdx = (idx + 1) % count;
+    return candidate;
+  }
+  return 'bicada';
+}
+
+function triggerPower(sim, actor, target, forcedPower = null) {
+  const power = forcedPower || chooseNextPower(sim, actor);
 
   const dx = target.x - actor.x;
   const dy = target.y - actor.y;
@@ -183,15 +273,16 @@ function triggerPower(sim, actor, target) {
 
   switch (power) {
     case '🔪': {
-      actor.vx += ux * 1.15;
-      actor.vy += uy * 0.72;
-      actor.lungeTimer = 0.28;
-      if (dist < 0.42) {
-        applyDamage(sim, target, 16, ux * 0.55, uy * 0.3, '🔪 ZAPT!');
-        pushNarrator(sim, `${actor.name} lançou a sorte no esporão 🔪!`);
+      actor.vx += ux * 1.25;
+      actor.vy += uy * 0.78;
+      actor.lungeTimer = 0.32;
+      spawnDust(sim, actor.x, actor.y, 3);
+      if (dist < 0.50) {
+        applyDamage(sim, target, 14, ux * 0.62, uy * 0.34, '🔪 -14', actor, false);
+        pushNarrator(sim, `${actor.name} cortou rápido com a 🔪!`);
       } else {
-        spawnPopup(sim, actor.x, actor.y - 0.12, '🔪 SHING!', '#f4ecd8');
-        pushNarrator(sim, `${actor.name} riscou o ar com a 🔪!`);
+        spawnPopup(sim, actor.x, actor.y - 0.14, '🔪 ZAPT!', '#f4ecd8');
+        pushNarrator(sim, `${actor.name} partiu pra cima com a 🔪!`);
       }
       break;
     }
@@ -200,17 +291,18 @@ function triggerPower(sim, actor, target) {
         kind: 'bullet',
         emoji: '💥',
         ownerId: actor.id,
-        x: actor.x + ux * 0.12,
-        y: actor.y + uy * 0.08,
-        vx: ux * 1.65,
-        vy: uy * 0.95,
+        x: actor.x + ux * 0.14,
+        y: actor.y + uy * 0.09,
+        vx: ux * 1.85,
+        vy: uy * 1.05,
         damage: 14,
         life: 1.3
       });
-      actor.vx -= ux * 0.75;
-      actor.vy -= uy * 0.35;
-      spawnPopup(sim, actor.x, actor.y - 0.12, '🔫 POW!', '#f4c95d');
-      pushNarrator(sim, `${actor.name} atirou e sentiu o coice 🔫!`);
+      actor.vx -= ux * 0.55;
+      actor.vy -= uy * 0.26;
+      spawnDust(sim, actor.x, actor.y, 2);
+      spawnPopup(sim, actor.x, actor.y - 0.14, '🔫 POW!', '#f4c95d');
+      pushNarrator(sim, `${actor.name} mandou bala com a 🔫!`);
       break;
     }
     case '💣': {
@@ -218,32 +310,39 @@ function triggerPower(sim, actor, target) {
         kind: 'bomb',
         emoji: '💣',
         ownerId: actor.id,
-        x: actor.x + ux * 0.12,
-        y: actor.y + uy * 0.08,
-        vx: ux * 0.82,
-        vy: uy * 0.52,
-        damage: 20,
-        life: 1.5
+        x: actor.x + ux * 0.14,
+        y: actor.y + uy * 0.09,
+        vx: ux * 0.88,
+        vy: uy * 0.55,
+        damage: 17,
+        life: 1.25
       });
-      pushNarrator(sim, `${actor.name} soltou uma 💣 no meio da roda!`);
+      spawnPopup(sim, actor.x, actor.y - 0.14, '💣 FOGO!', '#ff7849');
+      pushNarrator(sim, `${actor.name} jogou uma 💣 no meio da roda!`);
       break;
     }
     case '🥊': {
-      if (dist < 0.46) {
-        applyDamage(sim, target, 18, ux * 1.35, uy * 0.75, '🥊 NOCAUTE!');
-        pushNarrator(sim, `${actor.name} mandou ${target.name} pra grade no 🥊!`);
+      if (dist < 0.50) {
+        target.wallSlamTimer = 0.55;
+        applyDamage(sim, target, 15, ux * 1.45, uy * 0.82, '🥊 -15', actor, true);
+        pushNarrator(sim, `${actor.name} mandou ${target.name} pra cerca no 🥊!`);
       } else {
-        actor.vx += ux * 0.9;
-        actor.vy += uy * 0.5;
-        spawnPopup(sim, actor.x, actor.y - 0.12, '🥊 SOCO!', '#e04f54');
+        actor.vx += ux * 1.15;
+        actor.vy += uy * 0.65;
+        actor.lungeTimer = 0.26;
+        spawnDust(sim, actor.x, actor.y, 3);
+        spawnPopup(sim, actor.x, actor.y - 0.14, '🥊 AVANÇO!', '#e04f54');
       }
       break;
     }
     case '🌶️': {
-      actor.furyTimer = 3.2;
-      actor.vx += ux * 0.95;
-      actor.vy += uy * 0.55;
-      spawnPopup(sim, actor.x, actor.y - 0.14, '🌶️ FÚRIA!', '#ff7849');
+      actor.furyTimer = 2.6;
+      actor.furyHitCooldown = 0;
+      actor.vx += ux * 1.0;
+      actor.vy += uy * 0.58;
+      spawnDust(sim, actor.x, actor.y, 3);
+      spawnImpact(sim, actor.x, actor.y, '#ff7849', 0.22);
+      spawnPopup(sim, actor.x, actor.y - 0.16, '🌶️ FÚRIA!', '#ff7849');
       pushNarrator(sim, `${actor.name} mordeu a 🌶️ e pegou fogo!`);
       break;
     }
@@ -259,29 +358,34 @@ function triggerPower(sim, actor, target) {
           life: 9.0
         });
       }
-      spawnPopup(sim, actor.x, actor.y - 0.12, '🍌 OPA!', '#f4c95d');
-      pushNarrator(sim, `${actor.name} largou uma 🍌 traiçoeira no tablado!`);
+      spawnPopup(sim, actor.x, actor.y - 0.14, '🍌 ARMADILHA!', '#f4c95d');
+      pushNarrator(sim, `${actor.name} largou uma 🍌 traiçoeira no terreiro!`);
       break;
     }
     case '🛡️': {
       actor.shieldHits = Math.min(2, actor.shieldHits + 1);
-      spawnPopup(sim, actor.x, actor.y - 0.14, '🛡️ ESCUDO!', '#d4af37');
+      spawnImpact(sim, actor.x, actor.y, '#d4af37', 0.22);
+      spawnPopup(sim, actor.x, actor.y - 0.16, '🛡️ GUARDA!', '#d4af37');
       pushNarrator(sim, `${actor.name} fechou a guarda com o 🛡️!`);
       break;
     }
     case '🍗': {
-      actor.eatTimer = 0.65;
-      actor.hp = Math.min(actor.maxHp, actor.hp + 14);
-      spawnPopup(sim, actor.x, actor.y - 0.14, '🍗 +14 HP', '#7ed179');
-      pushNarrator(sim, `${actor.name} parou pra lanchar uma 🍗!`);
+      actor.eatTimer = 0.55;
+      const heal = Math.min(15, actor.maxHp - actor.hp);
+      actor.hp = Math.min(actor.maxHp, actor.hp + heal);
+      spawnImpact(sim, actor.x, actor.y, '#7ed179', 0.20);
+      spawnPopup(sim, actor.x, actor.y - 0.16, `🍗 +${heal} HP`, '#7ed179');
+      pushNarrator(sim, `${actor.name} recuperou o fôlego na 🍗!`);
       break;
     }
     default: {
-      actor.vx += ux * 0.85;
-      actor.vy += uy * 0.45;
-      if (dist < 0.36) {
-        applyDamage(sim, target, 10, ux * 0.5, uy * 0.25, '💥 BICADA!');
-        pushNarrator(sim, `${actor.name} deu uma bicada seca em ${target.name}!`);
+      actor.vx += ux * 0.95;
+      actor.vy += uy * 0.5;
+      actor.lungeTimer = 0.24;
+      spawnDust(sim, actor.x, actor.y, 2);
+      if (dist < 0.44) {
+        applyDamage(sim, target, 11, ux * 0.55, uy * 0.28, '💥 -11', actor, false);
+        pushNarrator(sim, `${actor.name} acertou uma bicada seca em ${target.name}!`);
       }
       break;
     }
@@ -307,15 +411,20 @@ function stepProjectiles(sim, dt) {
         p.vy *= -0.8;
       }
       if (p.life <= 0) {
-        spawnPopup(sim, p.x, p.y - 0.1, '💥 KABUM!', '#f4c95d');
+        spawnPopup(sim, p.x, p.y - 0.12, '💥 KABUM!', '#f4c95d');
+        spawnImpact(sim, p.x, p.y, '#ff7849', 0.40);
+        spawnDust(sim, p.x, p.y, 5);
+        triggerShake(sim, 11, 0.24);
+        const owner = sim.fighters.find(f => f.id === p.ownerId) || null;
         for (const f of sim.fighters) {
+          if (f.id === p.ownerId) continue;
           const dx = f.x - p.x;
           const dy = f.y - p.y;
           const d = Math.hypot(dx, dy);
-          if (d < 0.42) {
+          if (d < 0.40) {
             const nx = d > 0.01 ? dx / d : (sim.rng() > 0.5 ? 1 : -1);
             const ny = d > 0.01 ? dy / d : 0;
-            applyDamage(sim, f, p.damage, nx * 0.9, ny * 0.5, '💣 -' + Math.round(p.damage));
+            applyDamage(sim, f, p.damage, nx * 0.95, ny * 0.55, '💣 -' + Math.round(p.damage), owner, true);
           }
         }
         continue;
@@ -330,10 +439,11 @@ function stepProjectiles(sim, dt) {
     }
 
     let hit = false;
+    const owner = sim.fighters.find(f => f.id === p.ownerId) || null;
     for (const f of sim.fighters) {
       if (f.id === p.ownerId) continue;
-      if (Math.hypot(f.x - p.x, (f.y - p.y) * 1.35) < 0.16) {
-        applyDamage(sim, f, p.damage, Math.sign(p.vx) * 0.55, Math.sign(p.vy) * 0.25, '🔫 -' + p.damage);
+      if (Math.hypot(f.x - p.x, (f.y - p.y) * 1.35) < 0.20) {
+        applyDamage(sim, f, p.damage, Math.sign(p.vx) * 0.6, Math.sign(p.vy) * 0.28, '🔫 -' + p.damage, owner, false);
         hit = true;
         break;
       }
@@ -352,14 +462,15 @@ function stepHazards(sim, dt) {
 
     let triggered = false;
     for (const f of sim.fighters) {
-      if (f.id === h.ownerId && h.graceTimer > 0) continue;
+      if (f.id === h.ownerId) continue;
       if (f.stunTimer > 0) continue;
-      if (Math.hypot(f.x - h.x, (f.y - h.y) * 1.4) < 0.14) {
-        f.stunTimer = 1.05;
-        f.vx *= -0.7;
-        f.vy += (sim.rng() - 0.5) * 0.45;
-        spawnPopup(sim, f.x, f.y - 0.14, '🍌 ESCORREGOU!', '#f4c95d');
-        pushNarrator(sim, `${f.name} escorregou bonito na 🍌!`);
+      if (Math.hypot(f.x - h.x, (f.y - h.y) * 1.4) < 0.16) {
+        f.stunTimer = 0.95;
+        f.vx *= -0.65;
+        f.vy += (sim.rng() - 0.5) * 0.4;
+        spawnDust(sim, f.x, f.y, 3);
+        applyDamage(sim, f, 8, -Math.sign(f.vx || 1) * 0.35, 0, '🍌 -8', null, false);
+        pushNarrator(sim, `${f.name} escorregou feio na 🍌!`);
         triggered = true;
         break;
       }
@@ -373,12 +484,23 @@ export function stepFightSim(sim, dt) {
   if (!sim || sim.finished) return sim;
 
   const safeDt = Math.min(0.05, Math.max(0.001, Number(dt) || 0.016));
+  if (sim.shakeTimer > 0) {
+    sim.shakeTimer = Math.max(0, sim.shakeTimer - safeDt);
+    if (sim.shakeTimer <= 0) sim.shakeIntensity = 0;
+  }
+
+  if (sim.hitstopTimer > 0) {
+    sim.hitstopTimer = Math.max(0, sim.hitstopTimer - safeDt);
+    return sim;
+  }
+
   sim.elapsed += safeDt;
   sim.timeRemaining = Math.max(0, sim.timeRemaining - safeDt);
 
   if (!sim.suddenDeath && sim.timeRemaining <= SUDDEN_DEATH_SEC) {
     sim.suddenDeath = true;
-    pushNarrator(sim, '☀️ MORTE SÚBITA! O sol ferveu no tablado!');
+    triggerShake(sim, 7, 0.25);
+    pushNarrator(sim, '☀️ MORTE SÚBITA! Dano aumentado no terreiro!');
   }
 
   const [a, b] = sim.fighters;
@@ -390,6 +512,8 @@ export function stepFightSim(sim, dt) {
     if (f.flashTimer > 0) f.flashTimer = Math.max(0, f.flashTimer - safeDt);
     if (f.lungeTimer > 0) f.lungeTimer = Math.max(0, f.lungeTimer - safeDt);
     if (f.furyTimer > 0) f.furyTimer = Math.max(0, f.furyTimer - safeDt);
+    if (f.furyHitCooldown > 0) f.furyHitCooldown = Math.max(0, f.furyHitCooldown - safeDt);
+    if (f.wallSlamTimer > 0) f.wallSlamTimer = Math.max(0, f.wallSlamTimer - safeDt);
     if (f.stunTimer > 0) f.stunTimer = Math.max(0, f.stunTimer - safeDt);
     if (f.eatTimer > 0) f.eatTimer = Math.max(0, f.eatTimer - safeDt);
 
@@ -398,21 +522,35 @@ export function stepFightSim(sim, dt) {
 
       f.wanderTimer -= safeDt;
       if (f.wanderTimer <= 0) {
-        f.wanderTimer = 0.35 + sim.rng() * 0.55;
+        f.wanderTimer = 0.35 + sim.rng() * 0.5;
         const dx = rival.x - f.x;
         const dy = rival.y - f.y;
         const d = Math.hypot(dx, dy) || 0.001;
-        const speed = f.furyTimer > 0 ? 0.92 : 0.58;
-        const strafe = (sim.rng() - 0.5) * 0.8;
-        f.vx += ((dx / d) * speed * 0.72 + (-dy / d) * strafe * 0.35) * 0.65;
-        f.vy += ((dy / d) * speed * 0.52 + (dx / d) * strafe * 0.25) * 0.65;
+        const speed = f.furyTimer > 0 ? 0.94 : 0.60;
+        const strafe = (sim.rng() - 0.5) * 0.7;
+        f.vx += ((dx / d) * speed * 0.74 + (-dy / d) * strafe * 0.32) * 0.65;
+        f.vy += ((dy / d) * speed * 0.54 + (dx / d) * strafe * 0.24) * 0.65;
       }
 
-      f.actionTimer -= safeDt * (sim.suddenDeath ? 1.4 : 1);
-      if (f.actionTimer <= 0) {
-        f.actionTimer = 1.65 + sim.rng() * 1.1;
-        triggerPower(sim, f, rival);
+      if (f.windupTimer > 0) {
+        f.windupTimer = Math.max(0, f.windupTimer - safeDt);
+        if (f.windupTimer <= 0) {
+          const powerToFire = f.pendingPower;
+          f.pendingPower = null;
+          triggerPower(sim, f, rival, powerToFire);
+        }
+      } else {
+        f.actionTimer -= safeDt * (sim.suddenDeath ? 1.35 : 1);
+        if (f.actionTimer <= 0) {
+          f.actionTimer = 1.55 + sim.rng() * 0.85;
+          f.pendingPower = chooseNextPower(sim, f);
+          f.windupTimer = 0.22;
+          f.facing = rival.x >= f.x ? 1 : -1;
+        }
       }
+    } else if (f.windupTimer > 0) {
+      f.windupTimer = 0;
+      f.pendingPower = null;
     }
 
     const damping = f.stunTimer > 0 ? 0.2 : 0.16;
@@ -426,17 +564,23 @@ export function stepFightSim(sim, dt) {
       f.facing = f.vx >= 0 ? 1 : -1;
     }
 
-    clampToOctagon(f);
+    const bounced = clampToOctagon(f);
+    if (bounced && f.wallSlamTimer > 0) {
+      f.wallSlamTimer = 0;
+      spawnDust(sim, f.x, f.y, 4);
+      applyDamage(sim, f, 3, -Math.sign(f.x || 1) * 0.32, 0, '💥 NA CERCA! -3', null, false);
+      pushNarrator(sim, `${f.name} bateu com tudo na cerca!`);
+    }
   }
 
-  // Colisão direta entre os dois galos
+  // Colisão direta entre os dois galos (sem dano aleatório confuso)
   const cdx = b.x - a.x;
   const cdy = (b.y - a.y) * 1.35;
   const cdist = Math.hypot(cdx, cdy);
-  if (cdist < 0.23 && cdist > 0.0001) {
+  if (cdist < 0.27 && cdist > 0.0001) {
     const nx = cdx / cdist;
     const ny = (b.y - a.y) / (Math.hypot(b.x - a.x, b.y - a.y) || 1);
-    const push = (0.23 - cdist) * 0.55;
+    const push = (0.27 - cdist) * 0.55;
     a.x -= nx * push;
     a.y -= ny * push * 0.65;
     b.x += nx * push;
@@ -446,20 +590,31 @@ export function stepFightSim(sim, dt) {
     b.vx += nx * 0.45;
     a.vy -= ny * 0.25;
     b.vy += ny * 0.25;
+    spawnDust(sim, (a.x + b.x) / 2, (a.y + b.y) / 2, 2);
 
-    if (a.furyTimer > 0 || a.lungeTimer > 0) {
-      applyDamage(sim, b, a.furyTimer > 0 ? 10 : 6, nx * 0.45, ny * 0.25);
-    } else if (b.furyTimer > 0 || b.lungeTimer > 0) {
-      applyDamage(sim, a, b.furyTimer > 0 ? 10 : 6, -nx * 0.45, -ny * 0.25);
-    } else if (sim.rng() < 0.35) {
-      const target = sim.rng() < 0.5 ? a : b;
-      const dir = target === b ? 1 : -1;
-      applyDamage(sim, target, 4, dir * 0.35, 0, '🪶 -4');
+    if (a.furyTimer > 0 && a.furyHitCooldown <= 0) {
+      a.furyHitCooldown = 0.65;
+      applyDamage(sim, b, 8, nx * 0.55, ny * 0.3, '🌶️ -8', a, false);
+    } else if (b.furyTimer > 0 && b.furyHitCooldown <= 0) {
+      b.furyHitCooldown = 0.65;
+      applyDamage(sim, a, 8, -nx * 0.55, -ny * 0.3, '🌶️ -8', b, false);
     }
   }
 
   stepProjectiles(sim, safeDt);
   stepHazards(sim, safeDt);
+
+  sim.impacts = sim.impacts.filter(imp => {
+    imp.life -= safeDt;
+    return imp.life > 0;
+  });
+
+  sim.dust = sim.dust.filter(pt => {
+    pt.life -= safeDt;
+    pt.x += pt.vx * safeDt;
+    pt.y += pt.vy * safeDt;
+    return pt.life > 0;
+  });
 
   sim.feathers = sim.feathers.filter(pt => {
     pt.life -= safeDt;
