@@ -816,19 +816,6 @@ export function drawArena(ctx, width, height, sim) {
     drawRefereeChick(ctx, refPos.x, refPos.y - refBob, sim.referee, Math.min(1.05, height / 680));
   }
 
-  // Mini-Galos auxiliares (carta 3 Mini-Galos)
-  if (Array.isArray(sim.minions) && sim.minions.length) {
-    ctx.save();
-    ctx.font = `${Math.round(height * 0.052)}px sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    for (const m of sim.minions) {
-      const pos = toScreen(m.x, m.y);
-      ctx.fillText('🐣', pos.x, pos.y);
-    }
-    ctx.restore();
-  }
-
   // Ordenação por Y para sensação 2.5D e distinção de cor se ambos tiverem a mesma cor
   const [fA, fB] = sim.fighters;
   const sameColor = Boolean(fA && fB && fA.color.id === fB.color.id);
@@ -922,6 +909,23 @@ export function drawArena(ctx, width, height, sim) {
     ctx.strokeRect(labelX - padW / 2, labelY - padH / 2, padW, padH);
     ctx.fillStyle = '#f4ecd8';
     ctx.fillText(f.name, labelX, labelY);
+    ctx.restore();
+  }
+
+  // Mini-Galos auxiliares (desenhados na frente dos galos para nunca ficarem escondidos atrás)
+  if (Array.isArray(sim.minions) && sim.minions.length) {
+    ctx.save();
+    ctx.font = `${Math.round(height * 0.062)}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (const m of sim.minions) {
+      const pos = toScreen(m.x, m.y);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.32)';
+      ctx.beginPath();
+      ctx.arc(pos.x, pos.y + 14, 12, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillText('🐣', pos.x, pos.y);
+    }
     ctx.restore();
   }
 

@@ -293,10 +293,11 @@ function activateSingleCard(sim, owner, rival, entry) {
       break;
     case 'minions':
       for (let i = 0; i < 3 && sim.minions.length < 6; i += 1) {
+        const offsetAngle = (i - 1) * 0.7;
         sim.minions.push({
           ownerId: target.id,
-          x: target.x + (sim.rng() - 0.5) * 0.2,
-          y: target.y + (sim.rng() - 0.5) * 0.14,
+          x: clamp(target.x + Math.cos(offsetAngle) * 0.22, -OCTAGON_HALF_W * 0.85, OCTAGON_HALF_W * 0.85),
+          y: clamp(target.y + 0.16 + Math.sin(offsetAngle) * 0.12, -OCTAGON_HALF_H * 0.8, OCTAGON_HALF_H * 0.85),
           vx: 0,
           vy: 0,
           hitCooldown: 0.4 + i * 0.35
@@ -1024,6 +1025,16 @@ export function stepFightSim(sim, dt) {
   // 3. Final Secreto Raro
   if (sim.subState === 'secret_ending' && sim.secretEnding) {
     sim.secretEnding.elapsed += rawDt;
+    if (sim.secretEnding.id === 'love') {
+      const [a, b] = sim.fighters;
+      // Pais abrem espaço no centro para o ovo e o Pintinho Filho aparecerem em destaque
+      a.x += (-0.54 - a.x) * Math.min(1, rawDt * 3.5);
+      b.x += (0.54 - b.x) * Math.min(1, rawDt * 3.5);
+      a.y += (-0.06 - a.y) * Math.min(1, rawDt * 3.5);
+      b.y += (-0.06 - b.y) * Math.min(1, rawDt * 3.5);
+      a.facing = 1;
+      b.facing = -1;
+    }
     stepReferee(sim, rawDt);
     stepParticles(sim, rawDt);
     if (sim.secretEnding.elapsed >= sim.secretEnding.duration) {

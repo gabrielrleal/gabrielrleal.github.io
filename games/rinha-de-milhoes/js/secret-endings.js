@@ -65,11 +65,18 @@ export function drawSecretEndingOverlay(ctx, width, height, ending) {
   const cy = height * 0.54;
 
   if (ending.id === 'love') {
-    ctx.font = '36px system-ui, sans-serif';
+    // Halo dourado suave no centro livre para destacar o ovo / Pintinho Filho
+    ctx.fillStyle = 'rgba(244, 201, 93, 0.28)';
+    ctx.beginPath();
+    ctx.arc(cx, cy + 16, 56, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.font = '38px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('❤️', cx - 50, cy - 80);
-    ctx.fillText('❤️', cx + 50, cy - 95);
-    ctx.fillText(ending.elapsed > 1.2 ? '🐣' : '🥚', cx, cy + 20);
+    ctx.textBaseline = 'middle';
+    ctx.fillText('❤️', cx - 64, cy - 72);
+    ctx.fillText('❤️', cx + 64, cy - 84);
+    ctx.font = '68px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+    ctx.fillText(ending.elapsed > 1.0 ? '🐣' : '🥚', cx, cy + 16);
   } else if (ending.id === 'abduction') {
     ctx.fillStyle = 'rgba(74, 222, 128, 0.28)';
     ctx.beginPath();
