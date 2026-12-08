@@ -840,3 +840,64 @@ test('Polimento pós-playtest #1 (#45): foco do lobby, cores da HUD de HP e sepa
     env.teardown();
   }
 });
+
+test('Editor mobile autoexplicativo (#50): rótulos de poderes, pré-seleção, zoeira equipada, sortear nome e badge oculto', async () => {
+  const env = setupRinhaDom();
+  const { Phone } = await importEsm('games/rinha-de-milhoes/js/phone-controller.js');
+  const { clearRenderCaches } = await importEsm('games/rinha-de-milhoes/js/rooster-render.js');
+
+  clearRenderCaches();
+  try {
+    // 1. Ao abrir #phone-join antes de conectar, #phone-room-pill fica oculto
+    Phone.openPhoneMode('ABCD');
+    assert.equal(env.elements.get('phone-room-pill').classList.contains('hidden'), true);
+
+    // 2. Ao abrir o editor com stickers, pré-seleciona o 1º sticker e habilita os 6 controles
+    Phone.selectedStickerId = null;
+    Phone.rooster = {
+      id: 'p1',
+      name: 'Faísca',
+      colorId: 'gold',
+      stickers: [
+        { id: 's1', emoji: '🔪', kind: 'power', x: 0.3, y: 0.1, scale: 1, rotation: 0, flipX: false },
+        { id: 's2', emoji: '🔫', kind: 'power', x: -0.3, y: 0.1, scale: 1, rotation: 0, flipX: false },
+        { id: 's3', emoji: '👑', kind: 'fun', x: 0, y: -0.4, scale: 1, rotation: 0, flipX: false }
+      ]
+    };
+    Phone.setTab('powers');
+    Phone.renderWorkshop();
+
+    assert.equal(Phone.selectedStickerId, 's1');
+    ['btn-st-smaller', 'btn-st-bigger', 'btn-st-rot-l', 'btn-st-rot-r', 'btn-st-flip', 'btn-st-delete'].forEach(id => {
+      assert.equal(env.elements.get(id).disabled, false, `${id} deve estar ativo`);
+    });
+
+    // 3. Cada botão de poder exibe emoji + rótulo curto
+    const grid = env.elements.get('phone-emoji-grid');
+    assert.equal(grid.children.length, 8);
+    assert.equal(grid.children[0].children.length, 2);
+    assert.equal(grid.children[0].children[0].textContent, '🔪');
+    assert.equal(grid.children[0].children[1].textContent, 'Faca');
+
+    // Tocar num 3º poder em 2/2 ainda explica o poder em #phone-power-desc
+    Phone.togglePowerOrAdd('💣');
+    assert.match(env.elements.get('phone-power-desc').textContent, /Bomba/);
+    assert.equal(Phone.rooster.stickers.length, 3);
+
+    // 4. Aba Zoeira destaca emojis já equipados com .is-equipped
+    Phone.setTab('fun');
+    const crownBtn = grid.children.find(b => b.textContent === '👑');
+    const guitarBtn = grid.children.find(b => b.textContent === '🎸');
+    assert.ok(crownBtn.className.includes('is-equipped'));
+    assert.equal(guitarBtn.className.includes('is-equipped'), false);
+
+    // 5. Sortear nome no editor preserva todos os stickers posicionados
+    const stickersBefore = JSON.stringify(Phone.rooster.stickers);
+    Phone.randomizeName();
+    assert.notEqual(Phone.rooster.name, 'Faísca');
+    assert.equal(JSON.stringify(Phone.rooster.stickers), stickersBefore);
+  } finally {
+    clearRenderCaches();
+    env.teardown();
+  }
+});

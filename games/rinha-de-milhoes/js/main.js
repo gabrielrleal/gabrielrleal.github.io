@@ -193,7 +193,7 @@ window.addEventListener('DOMContentLoaded', () => {
 
   document.getElementById('btn-random-rooster')?.addEventListener('click', async () => {
     const Phone = await loadPhone();
-    Phone.randomizeRooster();
+    Phone.randomizeName();
   });
   document.getElementById('tab-powers')?.addEventListener('click', async () => {
     const Phone = await loadPhone();
