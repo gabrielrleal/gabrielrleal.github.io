@@ -890,10 +890,17 @@ input:focus-visible,
   font-variant-numeric: tabular-nums;
 }
 
-.fighter-hud-name span:first-child {
+#hud-left-name,
+#hud-right-name {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  min-width: 0;
+}
+
+#hud-left-hp,
+#hud-right-hp {
+  flex-shrink: 0;
 }
 
 .fighter-hud-powers {

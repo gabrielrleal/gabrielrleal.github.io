@@ -13,6 +13,9 @@ export function createBabyChickFighter(fighterA, fighterB, suffix = '1') {
   const inherited = [];
   if (stA) inherited.push({ ...stA, id: 'baby-st-1', x: -0.22, y: -0.32, scale: 0.9 });
   if (stB) inherited.push({ ...stB, id: 'baby-st-2', x: 0.24, y: 0.08, scale: 0.9 });
+  if (!inherited.some(s => s.kind === 'power')) {
+    inherited.push({ id: 'baby-st-p', emoji: '🥊', kind: 'power', x: 0.32, y: 0.12, scale: 0.9, rotation: 0, flipX: true });
+  }
 
   const id = `pintinho-filho-${suffix}`;
   const name = 'Pintinho Filho';
@@ -52,7 +55,8 @@ export function createRefereeFighter(suffix = '1') {
       species: 'referee',
       colorId: 'gold',
       stickers: [
-        { id: 'ref-st-1', emoji: '👑', kind: 'fun', x: 0, y: -0.55, scale: 1.0, rotation: 0, flipX: false }
+        { id: 'ref-st-1', emoji: '👑', kind: 'fun', x: 0, y: -0.55, scale: 1.0, rotation: 0, flipX: false },
+        { id: 'ref-st-2', emoji: '🥊', kind: 'power', x: 0.34, y: 0.12, scale: 1.0, rotation: 0, flipX: true }
       ]
     }
   };
@@ -78,17 +82,18 @@ export function drawSecretEndingOverlay(ctx, width, height, ending) {
     ctx.font = '68px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
     ctx.fillText(ending.elapsed > 1.0 ? '🐣' : '🥚', cx, cy + 16);
   } else if (ending.id === 'abduction') {
+    const beamX = ending.targetSide === 'left' ? width * 0.32 : width * 0.68;
     ctx.fillStyle = 'rgba(74, 222, 128, 0.28)';
     ctx.beginPath();
-    ctx.moveTo(cx - 28, 40);
-    ctx.lineTo(cx + 28, 40);
-    ctx.lineTo(cx + 120, height * 0.78);
-    ctx.lineTo(cx - 120, height * 0.78);
+    ctx.moveTo(beamX - 28, 40);
+    ctx.lineTo(beamX + 28, 40);
+    ctx.lineTo(beamX + 110, height * 0.78);
+    ctx.lineTo(beamX - 110, height * 0.78);
     ctx.closePath();
     ctx.fill();
-    ctx.font = '48px system-ui, sans-serif';
+    ctx.font = '52px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('🛸', cx, 64);
+    ctx.fillText('🛸', beamX, 64);
   } else if (ending.id === 'strike') {
     ctx.font = '40px system-ui, sans-serif';
     ctx.textAlign = 'center';

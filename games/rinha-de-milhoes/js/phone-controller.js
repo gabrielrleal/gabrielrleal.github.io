@@ -78,6 +78,8 @@ export const Phone = {
 
   role: 'fighter',
   lastCheerAt: 0,
+  promptCountdownInterval: null,
+  activePromptIdRendered: null,
 
   joinRoom(role = 'fighter') {
     const code = (document.getElementById('input-room-code')?.value || '')
@@ -520,20 +522,24 @@ export const Phone = {
   },
 
   renderSpectator(msg) {
-    const rooster = msg.you?.rooster || this.rooster;
-    document.getElementById('phone-spec-rooster-name').textContent = rooster.name || 'Seu Galo';
-    document.getElementById('phone-spec-stickers').textContent =
-      rooster.stickers?.length ? rooster.stickers.map(s => s.emoji).join(' ') : '🐓 Puro';
+    const isAudience = msg.role === 'audience' || msg.you?.role === 'audience';
+    const roosterCard = document.getElementById('phone-spec-rooster-card');
+    roosterCard?.classList.toggle('hidden', isAudience);
 
-    const canvas = document.getElementById('phone-spec-canvas');
-    if (canvas) renderRoosterThumb(canvas, rooster, 1);
+    if (!isAudience) {
+      const rooster = msg.you?.rooster || this.rooster;
+      document.getElementById('phone-spec-rooster-name').textContent = rooster.name || 'Seu Galo';
+      document.getElementById('phone-spec-stickers').textContent =
+        rooster.stickers?.length ? rooster.stickers.map(s => s.emoji).join(' ') : '🐓 Puro';
+      const canvas = document.getElementById('phone-spec-canvas');
+      if (canvas) renderRoosterThumb(canvas, rooster, 1);
+    }
 
     const badge = document.getElementById('phone-spec-badge');
     const title = document.getElementById('phone-spec-title');
     const desc = document.getElementById('phone-spec-desc');
     const editBtn = document.getElementById('btn-edit-again');
 
-    const isAudience = msg.role === 'audience' || msg.you?.role === 'audience';
     const canEdit = !isAudience && (msg.phase === 'lobby' || msg.phase === 'workshop');
     editBtn?.classList.toggle('hidden', !canEdit);
 
@@ -575,11 +581,20 @@ export const Phone = {
     this.renderLeaderControls(msg);
   },
 
+  clearPromptCountdown() {
+    if (this.promptCountdownInterval !== null) {
+      clearInterval(this.promptCountdownInterval);
+      this.promptCountdownInterval = null;
+    }
+  },
+
   renderPromptSlot(msg) {
     const slot = document.getElementById('phone-prompt-slot');
     if (!slot) return;
     const pr = msg.activePrompt;
     if (!pr || !Array.isArray(pr.options) || !pr.options.length) {
+      this.clearPromptCountdown();
+      this.activePromptIdRendered = null;
       slot.classList.add('hidden');
       slot.replaceChildren();
       return;
@@ -588,14 +603,28 @@ export const Phone = {
     slot.classList.remove('hidden');
     slot.replaceChildren();
 
+    const durationSec = Math.max(1, Math.round((pr.durationMs || 8000) / 1000));
     const header = document.createElement('div');
     header.className = 'prompt-header';
     const titleSpan = document.createElement('span');
     titleSpan.textContent = pr.title || 'Escolha Rápida';
-    const subSpan = document.createElement('span');
-    subSpan.textContent = pr.pickedChoiceId ? '✅ Enviado!' : '⏱️ 5s';
-    header.append(titleSpan, subSpan);
+    const timerSpan = document.createElement('span');
+    timerSpan.textContent = pr.pickedChoiceId ? '✅ Enviado!' : `⏱️ ${durationSec}s`;
+    header.append(titleSpan, timerSpan);
     slot.appendChild(header);
+
+    if (!pr.pickedChoiceId && this.activePromptIdRendered !== pr.promptId) {
+      this.clearPromptCountdown();
+      this.activePromptIdRendered = pr.promptId;
+      let rem = durationSec;
+      this.promptCountdownInterval = setInterval(() => {
+        rem = Math.max(0, rem - 1);
+        timerSpan.textContent = `⏱️ ${rem}s`;
+        if (rem <= 0) this.clearPromptCountdown();
+      }, 1000);
+    } else if (pr.pickedChoiceId) {
+      this.clearPromptCountdown();
+    }
 
     for (const opt of pr.options) {
       const btn = document.createElement('button');
@@ -712,15 +741,23 @@ export const Phone = {
       }
       slot.appendChild(grid);
 
-      if (msg.canBribe && msg.currentMatch?.id) {
-        const bribeBtn = document.createElement('button');
-        bribeBtn.type = 'button';
-        bribeBtn.className = 'btn-gold bribe-btn';
-        bribeBtn.textContent = '💸 Subornar o Juiz (1×)';
-        bribeBtn.addEventListener('click', () => {
-          this.send({ type: 'bribe_referee', matchId: msg.currentMatch.id });
-        });
-        slot.appendChild(bribeBtn);
+      if (msg.canBribe && msg.currentMatch?.id && msg.currentMatch.fighterA && msg.currentMatch.fighterB) {
+        const bLabel = document.createElement('div');
+        bLabel.className = 'field-label';
+        bLabel.textContent = '💸 Subornar o Juiz (1× — escolha o alvo):';
+        const bRow = document.createElement('div');
+        bRow.className = 'bet-row';
+        for (const f of [msg.currentMatch.fighterA, msg.currentMatch.fighterB]) {
+          const bribeBtn = document.createElement('button');
+          bribeBtn.type = 'button';
+          bribeBtn.className = 'btn-gold bribe-btn';
+          bribeBtn.textContent = `💸 ${f.name}`;
+          bribeBtn.addEventListener('click', () => {
+            this.send({ type: 'bribe_referee', matchId: msg.currentMatch.id, targetId: f.id });
+          });
+          bRow.appendChild(bribeBtn);
+        }
+        slot.append(bLabel, bRow);
       }
       return;
     }
@@ -732,6 +769,14 @@ export const Phone = {
       if (!inFight) {
         slot.classList.remove('hidden');
         slot.replaceChildren();
+        if (msg.lastBetResult) {
+          const resPill = document.createElement('div');
+          resPill.className = 'landing-pill font-mono-code';
+          resPill.textContent = msg.lastBetResult === 'won'
+            ? '🎯 VOCÊ ACERTOU A ÚLTIMA APOSTA!'
+            : '🥶 PÉ FRIO! Você errou a última aposta!';
+          slot.appendChild(resPill);
+        }
         const label = document.createElement('div');
         label.className = 'field-label';
         label.textContent = msg.betFighterId ? '🎯 Aposta registrada!' : '🎯 Quem vence a próxima?';

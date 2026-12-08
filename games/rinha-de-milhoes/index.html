@@ -328,21 +328,22 @@
       </div>
     </div>
 
-    <!-- CELULAR: ESPECTADOR (v1) -->
-    <div id="phone-spectator" class="hidden phone-panel xilo-frame" style="padding: 18px; text-align: center; justify-content: space-between;">
+    <!-- CELULAR: ESPECTADOR / PLATEIA / PROMPTS -->
+    <div id="phone-spectator" class="hidden phone-panel xilo-frame" style="padding: 16px; text-align: center; justify-content: flex-start; gap: 12px;">
       <div>
-        <div id="phone-spec-badge" class="landing-pill font-mono-code" style="margin-bottom: 10px;">Aguardando TV</div>
-        <h2 id="phone-spec-title" class="font-ritual" style="margin: 0 0 8px; color: var(--gold-bright);">Olho na TV!</h2>
-        <p id="phone-spec-desc" class="tv-muted" style="font-size: 0.92rem;">Seu galo está pronto pro sorteio.</p>
+        <div id="phone-spec-badge" class="landing-pill font-mono-code" style="margin-bottom: 6px;">Aguardando TV</div>
+        <h2 id="phone-spec-title" class="font-ritual" style="margin: 0 0 4px; color: var(--gold-bright);">Olho na TV!</h2>
+        <p id="phone-spec-desc" class="tv-muted" style="font-size: 0.88rem; margin: 0;">Seu galo está pronto pro sorteio.</p>
       </div>
 
-      <div class="xilo-card-tarot" style="padding: 14px; display: flex; align-items: center; gap: 12px; text-align: left;">
-        <canvas id="phone-spec-canvas" width="92" height="92" style="width: 72px; height: 72px; flex-shrink: 0;"></canvas>
-        <div>
-          <div id="phone-spec-rooster-name" class="font-serif-drama" style="font-weight: 700; font-size: 1.1rem; color: var(--gold-bright);">Galo</div>
-          <div id="phone-spec-stickers" style="font-size: 1.2rem; margin-top: 4px;">🐓</div>
-        </div>
-      </div>
+      <!-- Prompt de escolha simultânea (8s) — Cartas, Jo-Ken-Pô, Caranguejos, Rima -->
+      <div id="phone-prompt-slot" class="hidden phone-prompt-slot"></div>
+
+      <!-- Resumo de Campeão + colocação + prêmios no celular -->
+      <div id="phone-champion-slot" class="hidden phone-champion-slot"></div>
+
+      <!-- Espaço de torcida interativa, aposta e suborno -->
+      <div id="phone-cheer-slot" class="hidden phone-cheer-slot"></div>
 
       <!-- Controles do Líder pelo celular -->
       <div id="phone-leader-controls" class="hidden" style="display: flex; flex-direction: column; gap: 8px;">
@@ -357,14 +358,13 @@
         </div>
       </div>
 
-      <!-- Prompt de escolha simultânea (5s) — Cartas, Jo-Ken-Pô, Caranguejos, Rima -->
-      <div id="phone-prompt-slot" class="hidden phone-prompt-slot"></div>
-
-      <!-- Resumo de Campeão + colocação + prêmios no celular -->
-      <div id="phone-champion-slot" class="hidden phone-champion-slot"></div>
-
-      <!-- Espaço de torcida interativa, aposta e suborno -->
-      <div id="phone-cheer-slot" class="hidden phone-cheer-slot"></div>
+      <div id="phone-spec-rooster-card" class="xilo-card-tarot" style="padding: 10px 14px; display: flex; align-items: center; gap: 12px; text-align: left;">
+        <canvas id="phone-spec-canvas" width="92" height="92" style="width: 58px; height: 58px; flex-shrink: 0;"></canvas>
+        <div>
+          <div id="phone-spec-rooster-name" class="font-serif-drama" style="font-weight: 700; font-size: 1.02rem; color: var(--gold-bright);">Galo</div>
+          <div id="phone-spec-stickers" style="font-size: 1.1rem; margin-top: 2px;">🐓</div>
+        </div>
+      </div>
 
       <button id="btn-edit-again" type="button" class="btn-ghost" style="width: 100%;">✏️ Editar Meu Galo</button>
     </div>

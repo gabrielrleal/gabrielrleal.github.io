@@ -125,16 +125,13 @@ export function getRapVerseText(verseId) {
   return RAP_VERSES.find(v => v.id === verseId)?.text || 'Meu galo rima no gogó!';
 }
 
-/**
- * Cenário próprio e ultra-leve da Rinha de Caranguejos (visão de cima, sem desenhar o octógono por baixo).
- */
+const EMOJI_F = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+
 export function drawCrabArenaScene(ctx, width, height, sim) {
-  const hijack = sim?.hijack;
-  const crabSim = hijack?.crabSim;
+  const crabSim = sim?.hijack?.crabSim;
   if (!ctx || !crabSim) return;
 
   ctx.save();
-  // Fundo oceano escuro leve
   ctx.fillStyle = '#0e334d';
   ctx.fillRect(0, 0, width, height);
 
@@ -142,7 +139,6 @@ export function drawCrabArenaScene(ctx, width, height, sim) {
   const cy = height * 0.56;
   const rPx = Math.min(width, height) * 0.34;
 
-  // Anel de espuma + tatame de areia visto de cima
   ctx.fillStyle = '#1e5b7a';
   ctx.beginPath();
   ctx.arc(cx, cy, rPx + 14, 0, Math.PI * 2);
@@ -156,14 +152,12 @@ export function drawCrabArenaScene(ctx, width, height, sim) {
   ctx.fill();
   ctx.stroke();
 
-  // Linha central discreta
   ctx.strokeStyle = 'rgba(107, 71, 38, 0.35)';
   ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.arc(cx, cy, rPx * 0.38, 0, Math.PI * 2);
   ctx.stroke();
 
-  // Faixa de título + plateia (galos e Juiz 🐥 assistindo de cima)
   ctx.fillStyle = 'rgba(9, 11, 20, 0.85)';
   ctx.fillRect(width * 0.24, 14, width * 0.52, 42);
   ctx.strokeStyle = '#f4c95d';
@@ -175,12 +169,11 @@ export function drawCrabArenaScene(ctx, width, height, sim) {
   ctx.textBaseline = 'middle';
   ctx.fillText('🦀 RINHA DE CARANGUEJOS COM FACA 🔪', width / 2, 35);
 
-  ctx.font = '32px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+  ctx.font = `32px ${EMOJI_F}`;
   ctx.fillText('🐓', width * 0.14, 48);
   ctx.fillText('🐥', width * 0.5, 86);
   ctx.fillText('🐓', width * 0.86, 48);
 
-  // Caranguejos grandes com anel no chão (padrão visual dos galos) e faca voltada ao rival
   for (const c of crabSim.crabs) {
     const px = cx + (c.x / crabSim.radius) * rPx;
     const py = cy + (c.y / crabSim.radius) * rPx;
@@ -197,13 +190,13 @@ export function drawCrabArenaScene(ctx, width, height, sim) {
     ctx.arc(px, py + 12, 32, 0, Math.PI * 2);
     ctx.stroke();
 
-    ctx.font = '48px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+    ctx.font = `48px ${EMOJI_F}`;
     ctx.fillText('🦀', px, py);
 
     ctx.save();
     ctx.translate(px + (isRed ? 32 : -32), py - 10);
     if (isRed) ctx.scale(-1, 1);
-    ctx.font = '26px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+    ctx.font = `26px ${EMOJI_F}`;
     ctx.fillText('🔪', 0, 0);
     ctx.restore();
 
@@ -212,11 +205,10 @@ export function drawCrabArenaScene(ctx, width, height, sim) {
     ctx.fillText(c.label || (isRed ? 'RUBRO' : 'AZUL'), px, py + 40);
   }
 
-  // Faísca de choque entre facas
   if (crabSim.clashTimer > 0) {
     const ix = cx + (crabSim.clashX / crabSim.radius) * rPx;
     const iy = cy + (crabSim.clashY / crabSim.radius) * rPx;
-    ctx.font = '36px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+    ctx.font = `36px ${EMOJI_F}`;
     ctx.fillText('⚔️', ix, iy - 12);
   }
 
@@ -252,7 +244,10 @@ export function drawMinigameOverlay(ctx, width, height, hijack) {
   ctx.font = '700 22px Georgia, serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(`${hijack.emoji} ${hijack.title.toUpperCase()}`, width / 2, 37);
+  const timerLabel = hijack.phase === 'choice' || hijack.phase === 'vote'
+    ? ` • ⏱️ ${Math.max(1, Math.ceil(hijack.timer || 0))}s`
+    : '';
+  ctx.fillText(`${hijack.emoji} ${hijack.title.toUpperCase()}${timerLabel}`, width / 2, 37);
 
   if (hijack.id === 'rps' && hijack.phase === 'resolve') {
     const vA = ELEMENT_VISUALS[hijack.choiceA] || ELEMENT_VISUALS.fire;
@@ -260,18 +255,16 @@ export function drawMinigameOverlay(ctx, width, height, hijack) {
     const cy = height * 0.52;
     const progress = Math.min(1, Math.max(0, (hijack.resolveElapsed || 0) / 2.2));
 
-    // Grandes emojis de Pedra/Papel/Tesoura Elemental acima de cada galo
-    ctx.font = '56px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+    ctx.font = `56px ${EMOJI_F}`;
     ctx.fillText(`${vA.rps}${vA.main}`, width * 0.22, cy - 96);
     ctx.fillText(`${vB.main}${vB.rps}`, width * 0.78, cy - 96);
 
-    // Magia 100% feita de emojis voando de um galo ao outro
     const leftX = width * 0.26;
     const rightX = width * 0.74;
     const clashX = width * 0.5;
     if (progress > 0.22) {
       const wave = Math.min(1, (progress - 0.22) / 0.38);
-      ctx.font = '34px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+      ctx.font = `34px ${EMOJI_F}`;
       for (let i = 0; i < 3; i += 1) {
         const t = Math.max(0, wave - i * 0.15);
         ctx.fillText(vA.trail, leftX + (clashX - leftX) * t, cy + Math.sin(i * 2.1) * 14);
@@ -279,10 +272,9 @@ export function drawMinigameOverlay(ctx, width, height, hijack) {
       }
     }
 
-    // Impacto vencedor com explosão de emojis no perdedor
     if (progress > 0.58) {
       const push = Math.min(1, (progress - 0.58) / 0.35);
-      ctx.font = '52px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+      ctx.font = `52px ${EMOJI_F}`;
       if (hijack.winner === 'a') {
         const fx = clashX + (rightX - clashX) * push;
         ctx.fillText(push > 0.8 ? vA.burst : vA.main, fx, cy);

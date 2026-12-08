@@ -135,7 +135,8 @@ export function parseClientMessage(raw) {
     }
     case 'bribe_referee': {
       const matchId = typeof raw.matchId === 'string' ? raw.matchId.trim().slice(0, 24) : '';
-      return { type: 'bribe_referee', matchId };
+      const targetId = typeof raw.targetId === 'string' ? raw.targetId.trim().slice(0, 32) : '';
+      return targetId ? { type: 'bribe_referee', matchId, targetId } : { type: 'bribe_referee', matchId };
     }
     default:
       return null;
@@ -170,6 +171,7 @@ export function buildStateSyncPayload({
   activePrompt = null,
   canBribe = false,
   betFighterId = null,
+  lastBetResult = null,
   placement = null,
   awards = null
 }) {
@@ -204,6 +206,7 @@ export function buildStateSyncPayload({
   if (activePrompt) payload.activePrompt = activePrompt;
   if (canBribe) payload.canBribe = true;
   if (betFighterId) payload.betFighterId = betFighterId;
+  if (lastBetResult) payload.lastBetResult = lastBetResult;
   if (placement) payload.placement = placement;
   if (phase === 'champion' && Array.isArray(awards) && awards.length) {
     payload.awards = awards;

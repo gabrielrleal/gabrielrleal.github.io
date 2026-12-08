@@ -119,8 +119,11 @@ export function createFightSim(fighterA, fighterB, rng = Math.random, options = 
     pinballMode: false,
     turboMode: false,
     bombRainTimer: 0,
+    bombRainWaves: 0,
+    cardsApplied: false,
     delayedCards: [],
     hijackEnabled: Boolean(options.enableHijack),
+    externalPromptManaged: Boolean(options.externalPromptManaged),
     hijackTriggered: false,
     hijackAtSec: 12,
     hijack: null,
@@ -142,9 +145,10 @@ export function createFightSim(fighterA, fighterB, rng = Math.random, options = 
     emitSound(sim, 'countdown_3');
     pushBalloon(sim, left.id, dialogue.pickOpeningBanter(right.rooster), 1.85);
     pushBalloon(sim, right.id, dialogue.pickOpeningBanter(left.rooster), 1.85);
+  } else {
+    applyAccumulatedCards(sim);
   }
 
-  applyAccumulatedCards(sim);
   return sim;
 }
 
@@ -188,7 +192,6 @@ export function pushBalloon(sim, ownerId, text, duration = 1.6) {
 }
 
 const MAX_FEATHERS = 24;
-const MAX_POPUPS = 10;
 const MAX_IMPACTS = 6;
 const MAX_DUST = 12;
 const MAX_FLYING_ACC = 4;
@@ -247,10 +250,6 @@ function spawnFeathers(sim, x, y, tint, count = 4) {
   }
 }
 
-function spawnPopup() {
-  // Arena limpa: sem números de dano ou onomatopeias flutuantes (feedback via impacto, penas, HP e balões 💬/🗯️)
-}
-
 function popFlyingAccessory(sim, target) {
   const stickers = target?.rooster?.stickers || [];
   const remaining = stickers.filter(s => !target.lostStickerIds.includes(s.id));
@@ -275,38 +274,51 @@ function popFlyingAccessory(sim, target) {
 function activateSingleCard(sim, owner, rival, entry) {
   let target = owner;
   let foe = rival;
-  if (entry.modId === 'unlucky' && sim.rng() < 0.32) {
-    target = rival;
-    foe = owner;
-    spawnPopup(sim, owner.x, owner.y - 0.22, '🎲 AZAR!', '#ef4444');
+  const isGlobal = entry.cardId === 'pinball' || entry.cardId === 'bomb_rain';
+  if (entry.modId === 'unlucky' && sim.rng() < 0.35) {
+    emitSound(sim, 'slip');
+    pushBalloon(sim, owner.id, 'AZAR!', 1.3);
+    if (isGlobal) {
+      owner.hp = Math.max(1, owner.hp - 5);
+      owner.flashTimer = 0.2;
+    } else {
+      target = rival;
+      foe = owner;
+    }
   }
   if (entry.modId === 'turbo') {
     sim.turboMode = true;
   }
   if (entry.modId === 'hat_bet') {
-    popFlyingAccessory(sim, owner);
+    if (sim.rng() < 0.5) {
+      popFlyingAccessory(sim, owner);
+    } else {
+      owner.damageBonus += 2;
+    }
   }
 
   switch (entry.cardId) {
     case 'giant':
-      target.scale = Math.min(1.42, target.scale + 0.28);
+      target.scale = Math.min(1.38, target.scale + 0.26);
       target.damageBonus += 3;
       break;
-    case 'minions':
-      for (let i = 0; i < 3 && sim.minions.length < 6; i += 1) {
+    case 'minions': {
+      const ownCount = sim.minions.filter(m => m.ownerId === target.id).length;
+      for (let i = 0; i < 3 && ownCount + i < 3; i += 1) {
         const offsetAngle = (i - 1) * 0.7;
         sim.minions.push({
           ownerId: target.id,
           x: clamp(target.x + Math.cos(offsetAngle) * 0.22, -OCTAGON_HALF_W * 0.85, OCTAGON_HALF_W * 0.85),
           y: clamp(target.y + 0.16 + Math.sin(offsetAngle) * 0.12, -OCTAGON_HALF_H * 0.8, OCTAGON_HALF_H * 0.85),
-          vx: 0,
-          vy: 0,
-          hitCooldown: 0.4 + i * 0.35
+          life: 9.0,
+          hitCooldown: 0.5 + i * 0.4
         });
       }
       break;
+    }
     case 'bomb_rain':
-      sim.bombRainTimer = Math.max(sim.bombRainTimer, 2.8);
+      sim.bombRainWaves += 3;
+      if (sim.bombRainTimer <= 0) sim.bombRainTimer = 2.6;
       break;
     case 'pinball':
       sim.pinballMode = true;
@@ -329,12 +341,10 @@ function activateSingleCard(sim, owner, rival, entry) {
 }
 
 function applyAccumulatedCards(sim) {
+  if (sim.cardsApplied) return;
+  sim.cardsApplied = true;
   const [a, b] = sim.fighters;
-  const pairs = [
-    [a, b],
-    [b, a]
-  ];
-  for (const [owner, rival] of pairs) {
+  for (const [owner, rival] of [[a, b], [b, a]]) {
     for (const entry of owner.cards) {
       if (entry.modId === 'sneaky') {
         sim.delayedCards.push({ ownerId: owner.id, rivalId: rival.id, entry, delay: 3.0 });
@@ -371,7 +381,6 @@ export function applyRefereeBribe(sim, briberName = 'Plateia', targetId = null) 
     });
   } else {
     target.stunTimer = Math.max(target.stunTimer, 0.85);
-    spawnPopup(sim, target.x, target.y - 0.18, '💸 ROUBO!', '#f4c95d');
   }
   return true;
 }
@@ -389,9 +398,9 @@ export function startGenreHijack(sim, hijackSpec) {
     f.pendingPower = null;
   }
   const instructions = {
-    rps: '📱 OLHE NO CELULAR! Escolha Fogo, Água ou Planta em 5s!',
-    crabs: '📱 OLHE NO CELULAR! Aposte no Caranguejo Rubro ou Azul em 5s!',
-    rap: '📱 LUTADORES escolhem a rima e a PLATEIA vota em 5s!'
+    rps: '📱 LUTADORES: escolham Fogo, Água ou Planta no celular (8s)!',
+    crabs: '📱 LUTADORES: apostem no Caranguejo Rubro ou Azul no celular (8s)!',
+    rap: '📱 LUTADORES rimam • PLATEIA vota na melhor rima (8s)!'
   };
   sim.hijack = {
     id: hijackSpec.id,
@@ -400,6 +409,7 @@ export function startGenreHijack(sim, hijackSpec) {
     phase: 'whistle',
     timer: 2.3,
     resolveElapsed: 0,
+    pendingRpsHit: false,
     choiceA: null,
     choiceB: null,
     votes: {},
@@ -422,6 +432,7 @@ export function startGenreHijack(sim, hijackSpec) {
 export function resolveHijackChoices(sim, choices = {}) {
   if (!sim || !sim.hijack) return;
   const h = sim.hijack;
+  if (h.phase === 'resolve') return;
   const [a, b] = sim.fighters;
 
   if (h.id === 'rps') {
@@ -431,19 +442,11 @@ export function resolveHijackChoices(sim, choices = {}) {
     h.winner = resolveRps(h.choiceA, h.choiceB);
     h.phase = 'resolve';
     h.resolveElapsed = 0;
+    h.pendingRpsHit = true;
     h.timer = 2.6;
     sim.subState = 'hijack_resolve';
     emitSound(sim, 'laser');
-    if (h.winner === 'a') {
-      applyDamage(sim, b, 16, 0.6, 0, null, a, true);
-      pushNarrator(sim, `🔮 ${a.name} venceu o Jo-Ken-Pô Elemental!`, 'high');
-    } else if (h.winner === 'b') {
-      applyDamage(sim, a, 16, -0.6, 0, null, b, true);
-      pushNarrator(sim, `🔮 ${b.name} venceu o Jo-Ken-Pô Elemental!`, 'high');
-    } else {
-      triggerShake(sim, 7, 0.2);
-      pushNarrator(sim, '🔮 EMPATE ELEMENTAL! As magias explodiram no meio!', 'high');
-    }
+    pushNarrator(sim, `🔮 ${a.name} e ${b.name} dispararam suas magias!`, 'high');
   } else if (h.id === 'crabs') {
     h.choiceA = choices[a.id] || (sim.rng() < 0.5 ? 'red' : 'blue');
     h.choiceB = choices[b.id] || (sim.rng() < 0.5 ? 'red' : 'blue');
@@ -457,10 +460,10 @@ export function resolveHijackChoices(sim, choices = {}) {
     if (h.phase === 'choice') {
       h.choiceA = choices[a.id] || 'r1';
       h.choiceB = choices[b.id] || 'r2';
-      pushBalloon(sim, a.id, getRapVerseText(h.choiceA), 2.8);
-      pushBalloon(sim, b.id, getRapVerseText(h.choiceB), 2.8);
+      pushBalloon(sim, a.id, getRapVerseText(h.choiceA), 8.2);
+      pushBalloon(sim, b.id, getRapVerseText(h.choiceB), 8.2);
       h.phase = 'vote';
-      h.timer = 5.0;
+      h.timer = 8.0;
       pushNarrator(sim, '🎤 Plateia votando na melhor rima!', 'high');
     } else {
       let votesA = 0;
@@ -474,10 +477,10 @@ export function resolveHijackChoices(sim, choices = {}) {
       h.timer = 1.6;
       sim.subState = 'hijack_resolve';
       if (h.winner === 'a') {
-        applyDamage(sim, b, 15, 0.65, 0, '🎤 HUMILHOU!', a, true);
+        applyDamage(sim, b, 15, 0.65, 0, null, a, true, { bypassShield: true, bypassDodge: true });
         pushNarrator(sim, `🎤 ${a.name} destruiu na Batalha de Rima!`, 'high');
       } else {
-        applyDamage(sim, a, 15, -0.65, 0, '🎤 HUMILHOU!', b, true);
+        applyDamage(sim, a, 15, -0.65, 0, null, b, true, { bypassShield: true, bypassDodge: true });
         pushNarrator(sim, `🎤 ${b.name} destruiu na Batalha de Rima!`, 'high');
       }
     }
@@ -490,10 +493,16 @@ export function triggerSecretEnding(sim, endingId, suffix = '1') {
   const lines = SECRET_ENDING_LINES[endingId] || SECRET_ENDING_LINES.love;
   sim.subState = 'secret_ending';
   sim.secretEndingId = endingId;
-  sim.secretEnding = { id: endingId, elapsed: 0, duration: 2.4 };
+  const abductedIdx = sim.rng() < 0.5 ? 0 : 1;
+  sim.secretEnding = {
+    id: endingId,
+    elapsed: 0,
+    duration: 2.4,
+    targetSide: abductedIdx === 0 ? 'left' : 'right',
+    abductedIdx
+  };
   pushBalloon(sim, a.id, lines[0], 2.2);
   pushBalloon(sim, b.id, lines[1], 2.2);
-  pushBalloon(sim, 'referee', lines[2], 2.2);
 
   if (endingId === 'love') {
     emitSound(sim, 'love');
@@ -510,7 +519,7 @@ export function triggerSecretEnding(sim, endingId, suffix = '1') {
     pushNarrator(sim, '🟥 GOLPE DO JUIZ! O Juiz expulsou os dois e assumiu a vaga!', 'high');
   } else if (endingId === 'abduction') {
     emitSound(sim, 'laser');
-    const survivor = sim.rng() < 0.5 ? a : b;
+    const survivor = sim.fighters[1 - abductedIdx];
     sim.winnerId = survivor.id;
     pushNarrator(sim, `🛸 ABDUÇÃO NO TERREIRO! ${survivor.name} avançou sem entender nada!`, 'high');
   } else {
@@ -562,38 +571,37 @@ export function clampToOctagon(f, bounceFactor = 0.75) {
   return bounced;
 }
 
-function applyDamage(sim, target, amount, knockX = 0, knockY = 0, label = null, attacker = null, heavy = false) {
+function applyDamage(sim, target, amount, knockX = 0, knockY = 0, label = null, attacker = null, heavy = false, opts = {}) {
   if (sim.finished || target.hp <= 0) return false;
 
-  if (target.balloon && sim.rng() < 0.24) {
-    spawnPopup(sim, target.x, target.y - 0.18, '🎈 VOOU!', '#93c5fd');
+  if (!opts.bypassDodge && target.balloon && sim.rng() < 0.18) {
+    emitSound(sim, 'dodge');
+    target.hopPhase += 1.6;
+    pushBalloon(sim, target.id, 'VOOU!', 0.9);
     return false;
   }
 
-  if (target.shieldHits > 0) {
+  if (!opts.bypassShield && target.shieldHits > 0) {
     target.shieldHits -= 1;
     spawnImpact(sim, target.x, target.y, '#d4af37', 0.24);
     triggerShake(sim, 5, 0.12);
     triggerHitstop(sim, 0.04);
-    emitSound(sim, 'hit');
+    emitSound(sim, 'shield');
 
     if (attacker && attacker.hp > 0 && attacker.id !== target.id) {
       const dx = attacker.x - target.x;
       const dy = attacker.y - target.y;
       const d = Math.hypot(dx, dy) || 1;
-      attacker.vx += (dx / d) * 0.72;
-      attacker.vy += (dy / d) * 0.38;
+      attacker.vx += (dx / d) * 0.65;
+      attacker.vy += (dy / d) * 0.32;
       if (attacker.shieldHits === 0) {
-        const counterDmg = Math.max(1, Math.round(6 * (sim.suddenDeath ? 1.5 : 1)));
+        const counterDmg = Math.max(1, Math.round(3 * (sim.suddenDeath ? 1.5 : 1)));
         attacker.hp = Math.max(0, attacker.hp - counterDmg);
         attacker.flashTimer = 0.2;
         spawnFeathers(sim, attacker.x, attacker.y, attacker.color.tint, 3);
-        spawnPopup(sim, attacker.x, attacker.y - 0.2, `🛡️ -${counterDmg}`, '#d4af37');
       }
-      spawnPopup(sim, target.x, target.y - 0.16, '🛡️ CONTRA-ATAQUE!', '#d4af37');
       pushNarrator(sim, `${target.name} segurou no 🛡️ e devolveu o golpe!`);
     } else {
-      spawnPopup(sim, target.x, target.y - 0.16, '🛡️ BLOQUEOU!', '#d4af37');
       pushNarrator(sim, `${target.name} segurou o tranco no 🛡️!`);
     }
     return false;
@@ -614,7 +622,6 @@ function applyDamage(sim, target, amount, knockX = 0, knockY = 0, label = null, 
   spawnDust(sim, target.x, target.y, isHeavy ? 4 : 2);
   triggerShake(sim, isHeavy ? 9 : 4.5, isHeavy ? 0.20 : 0.12);
   triggerHitstop(sim, target.hp <= 0 ? 0.085 : (isHeavy ? 0.065 : 0.04));
-  spawnPopup(sim, target.x, target.y - 0.22, label || `-${finalDamage}`, '#ff6b6b');
 
   // Humor físico: provocação interrompida ou acessório voando em crítico
   if (target.tauntTimer > 0) {
@@ -636,7 +643,7 @@ function chooseNextPower(sim, actor) {
     const idx = (actor.nextPowerIdx + offset) % count;
     const candidate = actor.powers[idx];
     if (candidate === '🍗' && actor.hp >= actor.maxHp - 8) continue;
-    if (candidate === '🛡️' && actor.shieldHits >= 2) continue;
+    if (candidate === '🛡️' && actor.shieldHits >= 1) continue;
     actor.nextPowerIdx = (idx + 1) % count;
     return candidate;
   }
@@ -658,11 +665,10 @@ function triggerPower(sim, actor, target, forcedPower = null) {
       actor.vy += uy * 0.78;
       actor.lungeTimer = 0.32;
       spawnDust(sim, actor.x, actor.y, 3);
-      if (dist < 0.50) {
-        applyDamage(sim, target, 14, ux * 0.62, uy * 0.34, '🔪 -14', actor, false);
+      if (dist < 0.58) {
+        applyDamage(sim, target, 14, ux * 0.62, uy * 0.34, null, actor, false);
         pushNarrator(sim, `${actor.name} cortou rápido com a 🔪!`);
       } else {
-        spawnPopup(sim, actor.x, actor.y - 0.14, '🔪 ZAPT!', '#f4ecd8');
         pushNarrator(sim, `${actor.name} partiu pra cima com a 🔪!`);
       }
       break;
@@ -683,7 +689,6 @@ function triggerPower(sim, actor, target, forcedPower = null) {
       actor.vy -= uy * 0.26;
       emitSound(sim, 'hit');
       spawnDust(sim, actor.x, actor.y, 2);
-      spawnPopup(sim, actor.x, actor.y - 0.14, '🔫 POW!', '#f4c95d');
       pushNarrator(sim, `${actor.name} mandou bala com a 🔫!`);
       break;
     }
@@ -699,21 +704,19 @@ function triggerPower(sim, actor, target, forcedPower = null) {
         damage: 17,
         life: 1.25
       });
-      spawnPopup(sim, actor.x, actor.y - 0.14, '💣 FOGO!', '#ff7849');
       pushNarrator(sim, `${actor.name} jogou uma 💣 no meio da roda!`);
       break;
     }
     case '🥊': {
-      if (dist < 0.50) {
+      if (dist < 0.58) {
         target.wallSlamTimer = 0.55;
-        applyDamage(sim, target, 15, ux * 1.45, uy * 0.82, '🥊 -15', actor, true);
+        applyDamage(sim, target, 15, ux * 1.45, uy * 0.82, null, actor, true);
         pushNarrator(sim, `${actor.name} mandou ${target.name} pra cerca no 🥊!`);
       } else {
         actor.vx += ux * 1.15;
         actor.vy += uy * 0.65;
         actor.lungeTimer = 0.26;
         spawnDust(sim, actor.x, actor.y, 3);
-        spawnPopup(sim, actor.x, actor.y - 0.14, '🥊 AVANÇO!', '#e04f54');
       }
       break;
     }
@@ -722,9 +725,9 @@ function triggerPower(sim, actor, target, forcedPower = null) {
       actor.furyHitCooldown = 0;
       actor.vx += ux * 1.0;
       actor.vy += uy * 0.58;
+      emitSound(sim, 'fury');
       spawnDust(sim, actor.x, actor.y, 3);
       spawnImpact(sim, actor.x, actor.y, '#ff7849', 0.22);
-      spawnPopup(sim, actor.x, actor.y - 0.16, '🌶️ FÚRIA!', '#ff7849');
       pushNarrator(sim, `${actor.name} mordeu a 🌶️ e pegou fogo!`);
       break;
     }
@@ -734,20 +737,20 @@ function triggerPower(sim, actor, target, forcedPower = null) {
           kind: 'banana',
           emoji: '🍌',
           ownerId: actor.id,
-          graceTimer: 0.85,
+          graceTimer: 0.75,
           x: actor.x - ux * 0.08,
           y: actor.y - uy * 0.05,
           life: 9.0
         });
       }
-      spawnPopup(sim, actor.x, actor.y - 0.14, '🍌 ARMADILHA!', '#f4c95d');
+      emitSound(sim, 'slip');
       pushNarrator(sim, `${actor.name} largou uma 🍌 traiçoeira no terreiro!`);
       break;
     }
     case '🛡️': {
-      actor.shieldHits = Math.min(2, actor.shieldHits + 1);
+      actor.shieldHits = 1;
+      emitSound(sim, 'shield');
       spawnImpact(sim, actor.x, actor.y, '#d4af37', 0.22);
-      spawnPopup(sim, actor.x, actor.y - 0.16, '🛡️ GUARDA!', '#d4af37');
       pushNarrator(sim, `${actor.name} fechou a guarda com o 🛡️!`);
       break;
     }
@@ -757,7 +760,6 @@ function triggerPower(sim, actor, target, forcedPower = null) {
       actor.hp = Math.min(actor.maxHp, actor.hp + heal);
       emitSound(sim, 'heal');
       spawnImpact(sim, actor.x, actor.y, '#7ed179', 0.20);
-      spawnPopup(sim, actor.x, actor.y - 0.16, `🍗 +${heal} HP`, '#7ed179');
       pushNarrator(sim, `${actor.name} recuperou o fôlego na 🍗!`);
       break;
     }
@@ -797,7 +799,6 @@ function stepProjectiles(sim, dt) {
       }
       if (p.life <= 0) {
         emitSound(sim, 'explosion');
-        spawnPopup(sim, p.x, p.y - 0.12, '💥 KABUM!', '#f4c95d');
         spawnImpact(sim, p.x, p.y, '#ff7849', 0.40);
         spawnDust(sim, p.x, p.y, 5);
         triggerShake(sim, 11, 0.24);
@@ -842,7 +843,11 @@ function stepHazards(sim, dt) {
   const next = [];
   for (const h of sim.hazards) {
     h.life -= dt;
-    if (h.graceTimer > 0) h.graceTimer = Math.max(0, h.graceTimer - dt);
+    if (h.graceTimer > 0) {
+      h.graceTimer = Math.max(0, h.graceTimer - dt);
+      next.push(h);
+      continue;
+    }
     if (h.life <= 0) continue;
 
     let triggered = false;
@@ -850,16 +855,18 @@ function stepHazards(sim, dt) {
       if (f.id === h.ownerId) continue;
       if (f.stunTimer > 0) continue;
       if (Math.hypot(f.x - h.x, (f.y - h.y) * 1.4) < 0.16) {
-        f.stunTimer = 0.95;
-        f.spinTimer = 0.72; // Giro 360° na banana!
-        f.vx *= -0.65;
-        f.vy += (sim.rng() - 0.5) * 0.4;
-        emitSound(sim, 'slip');
-        emitStat(sim, 'slip', { playerId: f.id, name: f.name });
-        spawnDust(sim, f.x, f.y, 3);
-        applyDamage(sim, f, 8, -Math.sign(f.vx || 1) * 0.35, 0, '🍌 -8', null, false);
-        pushBalloon(sim, f.id, sim.dialogue.pickCombatBark('slip'), 1.2);
-        pushNarrator(sim, `${f.name} escorregou feio na 🍌!`);
+        const landed = applyDamage(sim, f, 8, -Math.sign(f.vx || 1) * 0.35, 0, null, null, false);
+        if (landed) {
+          f.stunTimer = 0.95;
+          f.spinTimer = 0.72;
+          f.vx *= -0.65;
+          f.vy += (sim.rng() - 0.5) * 0.4;
+          emitSound(sim, 'slip');
+          emitStat(sim, 'slip', { playerId: f.id, name: f.name });
+          spawnDust(sim, f.x, f.y, 3);
+          pushBalloon(sim, f.id, sim.dialogue.pickCombatBark('slip'), 1.2);
+          pushNarrator(sim, `${f.name} escorregou feio na 🍌!`);
+        }
         triggered = true;
         break;
       }
@@ -913,20 +920,26 @@ function stepReferee(sim, dt) {
 }
 
 function stepMinions(sim, dt) {
+  const alive = [];
   for (const m of sim.minions) {
+    m.life = (m.life ?? 9.0) - dt;
+    if (m.life <= 0) continue;
     const rival = sim.fighters.find(f => f.id !== m.ownerId);
-    if (!rival || rival.hp <= 0) continue;
-    const dx = rival.x - m.x;
-    const dy = rival.y - m.y;
-    const d = Math.hypot(dx, dy) || 0.001;
-    m.x += (dx / d) * 0.42 * dt;
-    m.y += (dy / d) * 0.28 * dt;
-    m.hitCooldown -= dt;
-    if (d < 0.15 && m.hitCooldown <= 0) {
-      m.hitCooldown = 1.6;
-      applyDamage(sim, rival, 3, (dx / d) * 0.22, 0, '🐣 -3', null, false);
+    if (rival && rival.hp > 0) {
+      const dx = rival.x - m.x;
+      const dy = rival.y - m.y;
+      const d = Math.hypot(dx, dy) || 0.001;
+      m.x += (dx / d) * 0.38 * dt;
+      m.y += (dy / d) * 0.25 * dt;
+      m.hitCooldown -= dt;
+      if (d < 0.15 && m.hitCooldown <= 0) {
+        m.hitCooldown = 1.8;
+        applyDamage(sim, rival, 3, (dx / d) * 0.2, 0, null, null, false);
+      }
     }
+    alive.push(m);
   }
+  sim.minions = alive;
 }
 
 function stepParticles(sim, dt) {
@@ -950,12 +963,6 @@ function stepParticles(sim, dt) {
     pt.vz -= 1.35 * dt;
     pt.rot += pt.vrot * dt;
     return pt.life > 0;
-  });
-
-  sim.popups = sim.popups.filter(pop => {
-    pop.life -= dt;
-    pop.y -= 0.14 * dt;
-    return pop.life > 0;
   });
 
   sim.balloons = sim.balloons.filter(b => {
@@ -996,7 +1003,7 @@ export function stepFightSim(sim, dt) {
       if (sim.hijack.timer <= 0) {
         sim.subState = 'hijack_choice';
         sim.hijack.phase = 'choice';
-        sim.hijack.timer = 5.0;
+        sim.hijack.timer = 8.0;
       }
     }
     if (sim.refSpotlight.timer <= 0) {
@@ -1019,6 +1026,7 @@ export function stepFightSim(sim, dt) {
     if (sim.introTimer <= 0) {
       sim.subState = 'combat';
       sim.countdownLabel = '';
+      applyAccumulatedCards(sim);
     }
     return sim;
   }
@@ -1039,30 +1047,55 @@ export function stepFightSim(sim, dt) {
       sim.subState = 'combat';
       return sim;
     }
-    h.timer -= rawDt;
+    h.timer = Math.max(0, h.timer - rawDt);
     if (sim.subState === 'hijack_resolve') {
       h.resolveElapsed = (h.resolveElapsed || 0) + rawDt;
+      // Dano do Jo-Ken-Pô sincronizado no instante em que a magia de emojis acerta o perdedor!
+      if (h.id === 'rps' && h.pendingRpsHit && h.resolveElapsed >= 1.75) {
+        h.pendingRpsHit = false;
+        if (h.winner === 'a') {
+          applyDamage(sim, b, 16, 0.65, 0, null, a, true, { bypassShield: true, bypassDodge: true });
+          pushNarrator(sim, `🔮 ${a.name} venceu o Jo-Ken-Pô Elemental!`, 'high');
+        } else if (h.winner === 'b') {
+          applyDamage(sim, a, 16, -0.65, 0, null, b, true, { bypassShield: true, bypassDodge: true });
+          pushNarrator(sim, `🔮 ${b.name} venceu o Jo-Ken-Pô Elemental!`, 'high');
+        } else {
+          emitSound(sim, 'explosion');
+          triggerShake(sim, 7, 0.2);
+          pushNarrator(sim, '🔮 EMPATE ELEMENTAL! As magias explodiram no meio!', 'high');
+        }
+      }
     }
     if (sim.subState === 'hijack_whistle' && h.timer <= 0) {
       sim.subState = 'hijack_choice';
       h.phase = 'choice';
-      h.timer = 5.0;
-    } else if (sim.subState === 'hijack_choice' && h.timer <= 0) {
+      h.timer = 8.0;
+    } else if (sim.subState === 'hijack_choice' && h.timer <= 0 && !sim.externalPromptManaged) {
       resolveHijackChoices(sim, {});
     } else if (sim.subState === 'hijack_resolve') {
       if (h.id === 'crabs' && h.crabSim && !h.crabSim.winner) {
+        const hadClash = h.crabSim.clashTimer > 0;
         stepCrabSim(h.crabSim, rawDt, sim.rng);
+        if (!hadClash && h.crabSim.clashTimer > 0) emitSound(sim, 'clash');
         if (h.crabSim.winner) {
+          emitSound(sim, 'heavy');
           const aWon = h.choiceA === h.crabSim.winner;
           const bWon = h.choiceB === h.crabSim.winner;
           if (aWon && !bWon) {
-            applyDamage(sim, b, 14, 0.7, 0, null, a, true);
+            applyDamage(sim, b, 14, 0.7, 0, null, a, true, { bypassShield: true, bypassDodge: true });
             pushNarrator(sim, `🦀 ${a.name} acertou o caranguejo vencedor!`, 'high');
           } else if (bWon && !aWon) {
-            applyDamage(sim, a, 14, -0.7, 0, null, b, true);
+            applyDamage(sim, a, 14, -0.7, 0, null, b, true, { bypassShield: true, bypassDodge: true });
             pushNarrator(sim, `🦀 ${b.name} acertou o caranguejo vencedor!`, 'high');
+          } else if (aWon && bWon) {
+            a.hp = Math.min(a.maxHp, a.hp + 8);
+            b.hp = Math.min(b.maxHp, b.hp + 8);
+            emitSound(sim, 'heal');
+            pushNarrator(sim, '🦀 Os dois acertaram o caranguejo — fôlego extra pros dois!', 'high');
           } else {
-            pushNarrator(sim, '🦀 Caranguejada empatou as apostas!', 'high');
+            applyDamage(sim, a, 6, -0.3, 0, null, null, false, { bypassShield: true, bypassDodge: true });
+            applyDamage(sim, b, 6, 0.3, 0, null, null, false, { bypassShield: true, bypassDodge: true });
+            pushNarrator(sim, '🦀 Os dois erraram a aposta — pancada nos dois!', 'high');
           }
           h.timer = Math.min(h.timer, 1.2);
         }
@@ -1078,15 +1111,21 @@ export function stepFightSim(sim, dt) {
   // 3. Final Secreto Raro
   if (sim.subState === 'secret_ending' && sim.secretEnding) {
     sim.secretEnding.elapsed += rawDt;
+    const [a, b] = sim.fighters;
     if (sim.secretEnding.id === 'love') {
-      const [a, b] = sim.fighters;
-      // Pais abrem espaço no centro para o ovo e o Pintinho Filho aparecerem em destaque
       a.x += (-0.54 - a.x) * Math.min(1, rawDt * 3.5);
       b.x += (0.54 - b.x) * Math.min(1, rawDt * 3.5);
       a.y += (-0.06 - a.y) * Math.min(1, rawDt * 3.5);
       b.y += (-0.06 - b.y) * Math.min(1, rawDt * 3.5);
       a.facing = 1;
       b.facing = -1;
+    } else if (sim.secretEnding.id === 'abduction') {
+      const target = sim.fighters[sim.secretEnding.abductedIdx || 0];
+      if (target) {
+        target.x += ((sim.secretEnding.targetSide === 'left' ? -0.42 : 0.42) - target.x) * Math.min(1, rawDt * 4);
+        target.y -= rawDt * 0.28;
+        target.spinTimer = 0.5;
+      }
     }
     stepReferee(sim, rawDt);
     stepParticles(sim, rawDt);
@@ -1139,11 +1178,12 @@ export function stepFightSim(sim, dt) {
     sim.delayedCards = stillWaiting;
   }
 
-  // Chuva de bombas (carta)
-  if (sim.bombRainTimer > 0) {
+  // Chuva de bombas (finita: 3 ondas por carta)
+  if (sim.bombRainWaves > 0 && sim.bombRainTimer > 0) {
     sim.bombRainTimer -= rawDt;
     if (sim.bombRainTimer <= 0 && sim.projectiles.length < 4) {
-      sim.bombRainTimer = 3.2;
+      sim.bombRainWaves -= 1;
+      sim.bombRainTimer = sim.bombRainWaves > 0 ? 3.2 : 0;
       sim.projectiles.push({
         kind: 'bomb',
         emoji: '💣',
@@ -1265,10 +1305,11 @@ export function stepFightSim(sim, dt) {
 
     if (a.furyTimer > 0 && a.furyHitCooldown <= 0) {
       a.furyHitCooldown = 0.65;
-      applyDamage(sim, b, 8, nx * 0.55, ny * 0.3, '🌶️ -8', a, false);
-    } else if (b.furyTimer > 0 && b.furyHitCooldown <= 0) {
+      applyDamage(sim, b, 8, nx * 0.55, ny * 0.3, null, a, false);
+    }
+    if (b.furyTimer > 0 && b.furyHitCooldown <= 0) {
       b.furyHitCooldown = 0.65;
-      applyDamage(sim, a, 8, -nx * 0.55, -ny * 0.3, '🌶️ -8', b, false);
+      applyDamage(sim, a, 8, -nx * 0.55, -ny * 0.3, null, b, false);
     }
   }
 

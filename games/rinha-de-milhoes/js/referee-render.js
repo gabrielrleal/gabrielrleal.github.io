@@ -82,23 +82,33 @@ export function drawRefereeChick(ctx, x, y, refState, scale = 1) {
 export function drawSpeechBalloon(ctx, x, y, text, opts = {}) {
   if (!text) return;
   const fontSize = opts.fontSize || 18;
-  const isShout = Boolean(opts.shout || /[!—]/.test(text) && text === text.toUpperCase());
-  const icon = isShout ? '🗯️' : '💬';
-  const displayText = `${icon} ${text}`;
+  const isShout = Boolean(opts.shout || (/!|—/.test(text) && text === text.toUpperCase()));
+  const displayText = `${isShout ? '🗯️' : '💬'} ${text}`;
+
+  // Quebra em até 2 linhas para rimas/falas mais longas ficarem 100% legíveis do sofá
+  let lines = [displayText];
+  if (displayText.length > 34) {
+    const mid = Math.floor(displayText.length / 2);
+    const splitIdx = displayText.indexOf(' ', mid - 4);
+    if (splitIdx > 8 && splitIdx < displayText.length - 4) {
+      lines = [displayText.slice(0, splitIdx), displayText.slice(splitIdx + 1)];
+    }
+  }
 
   ctx.save();
   ctx.font = `${isShout ? 800 : 700} ${fontSize}px system-ui, -apple-system, sans-serif`;
-  const textW = typeof ctx.measureText === 'function'
-    ? ctx.measureText(displayText).width
-    : String(displayText).length * (fontSize * 0.56);
+  const measure = s => (typeof ctx.measureText === 'function' ? ctx.measureText(s).width : s.length * fontSize * 0.56);
+  const longestW = Math.max(...lines.map(measure));
   const padX = 14;
-  const boxW = Math.min(opts.maxWidth || 300, Math.ceil(textW) + padX * 2);
-  const boxH = fontSize + 14;
+  const maxW = opts.maxWidth || (lines.length > 1 ? 390 : 310);
+  const boxW = Math.min(maxW, Math.ceil(longestW) + padX * 2);
+  const lineH = fontSize + 6;
+  const boxH = lines.length * lineH + 10;
   const maxX = opts.canvasWidth ? opts.canvasWidth - boxW / 2 - 12 : x;
   const minX = boxW / 2 + 12;
   const clampedX = opts.canvasWidth ? Math.max(minX, Math.min(maxX, x)) : x;
   const bx = Math.round(clampedX - boxW / 2);
-  const by = Math.round(Math.max(12, y - boxH));
+  const by = Math.round(Math.max(10, y - boxH));
 
   ctx.fillStyle = isShout ? '#fff1b8' : (opts.bg || '#fdf6e3');
   ctx.strokeStyle = isShout ? '#b5262a' : (opts.border || '#140b07');
@@ -106,7 +116,6 @@ export function drawSpeechBalloon(ctx, x, y, text, opts = {}) {
   ctx.fillRect(bx, by, boxW, boxH);
   ctx.strokeRect(bx, by, boxW, boxH);
 
-  // Pontinha do balão apontando para o personagem
   ctx.beginPath();
   ctx.moveTo(clampedX - 7, by + boxH);
   ctx.lineTo(clampedX, by + boxH + 8);
@@ -118,7 +127,9 @@ export function drawSpeechBalloon(ctx, x, y, text, opts = {}) {
   ctx.fillStyle = isShout ? '#7f1d1d' : (opts.color || '#140b07');
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(displayText, bx + boxW / 2, by + boxH / 2 + 1, boxW - 12);
+  lines.forEach((ln, idx) => {
+    ctx.fillText(ln, bx + boxW / 2, by + 12 + idx * lineH + fontSize * 0.35, boxW - 14);
+  });
   ctx.restore();
 }
 

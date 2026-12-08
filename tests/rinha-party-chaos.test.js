@@ -177,10 +177,12 @@ test('Fase 2 (cards.js + arena-sim.js): Cartas na Manga acumuláveis e Modificad
   assert.ok(sim.fighters[0].scale > 1.2);
   assert.equal(sim.delayedCards.length, 1);
 
-  // Após 3.2s a carta "na Sacanagem" dispara e gera 3 Mini-Galos
+  // Após 3.2s a carta "na Sacanagem" dispara e gera 3 Mini-Galos com vida finita (9s)
   for (let i = 0; i < 70; i += 1) simMod.stepFightSim(sim, 0.05);
   assert.equal(sim.delayedCards.length, 0);
-  assert.ok(sim.minions.length >= 1);
+  assert.ok(sim.minions.length >= 1 && sim.minions.length <= 3);
+  for (let i = 0; i < 200 && sim.minions.length > 0; i += 1) simMod.stepFightSim(sim, 0.05);
+  assert.equal(sim.minions.length, 0);
 });
 
 test('Fase 2 e 3 (minigames.js): Jo-Ken-Pô, Rinha de Caranguejos e regra condicional da Batalha de Rima', async () => {
@@ -228,6 +230,8 @@ test('Fase 2 e 3 (minigames.js): Jo-Ken-Pô, Rinha de Caranguejos e regra condic
   assert.equal(sim.refSpotlight, null);
   simMod.resolveHijackChoices(sim, { a: 'fire', b: 'plant' });
   assert.equal(sim.subState, 'hijack_resolve');
+  assert.equal(sim.fighters[1].hp, 100); // dano só entra quando a magia de emojis acerta!
+  for (let i = 0; i < 38; i += 1) simMod.stepFightSim(sim, 0.05);
   assert.ok(sim.fighters[1].hp < 100);
 });
 
@@ -246,7 +250,7 @@ test('Fase 3 (game-state.js + secret-endings.js): Final do Amor (Pintinho Filho)
   assert.equal(sim.subState, 'secret_ending');
   assert.ok(sim.replacementFighter);
   assert.equal(sim.replacementFighter.name, 'Pintinho Filho');
-  assert.deepEqual(sim.replacementFighter.rooster.stickers.map(s => s.emoji), ['👑', '🕶️']);
+  assert.deepEqual(sim.replacementFighter.rooster.stickers.map(s => s.emoji), ['👑', '🕶️', '🥊']);
 
   for (let i = 0; i < 60 && !sim.finished; i += 1) simMod.stepFightSim(sim, 0.05);
   assert.equal(sim.finished, true);

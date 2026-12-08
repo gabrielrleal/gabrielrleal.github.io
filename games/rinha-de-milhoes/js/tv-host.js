@@ -21,6 +21,7 @@ import {
   HIJACK_TYPES,
   RPS_OPTIONS,
   buildRapVerseOptions,
+  getRapVerseText,
   isHijackEligible
 } from './minigames.js';
 import {
@@ -93,6 +94,7 @@ export const TV = {
   cheerSideToggle: false,
   tournamentStats: null,
   matchBets: {},
+  lastBetResults: {},
   bribesUsed: new Set(),
   lastAwards: [],
 
@@ -119,6 +121,7 @@ export const TV = {
       mostWallSplats: null
     };
     this.matchBets = {};
+    this.lastBetResults = {};
     this.bribesUsed = new Set();
     this.lastAwards = [];
     this.matchCounter = 0;
@@ -325,7 +328,7 @@ export const TV = {
     }
 
     if (msg.type === 'bribe_referee') {
-      this.handleBribeReferee(participant, msg.matchId);
+      this.handleBribeReferee(participant, msg.matchId, msg.targetId || null);
       return;
     }
 
@@ -473,6 +476,7 @@ export const TV = {
     bubble.className = `tv-cheer-bubble ${this.cheerSideToggle ? 'is-left' : 'is-right'}`;
     bubble.textContent = `${emoji} ${sender.name}`;
     layer.appendChild(bubble);
+    RinhaSound.playEvent('cheer');
     setTimeout(() => {
       if (bubble.parentNode === layer) layer.removeChild(bubble);
     }, 2150);
@@ -482,15 +486,27 @@ export const TV = {
     if (this.phase !== 'bracket' || !this.activeMatch || this.activeMatch.id !== matchId) return;
     if (fighterId !== this.activeMatch.fighterA?.id && fighterId !== this.activeMatch.fighterB?.id) return;
     this.matchBets[sender.id] = fighterId;
+    this.updateBracketBetSummary();
     this.sendToPlayer(sender);
   },
 
-  handleBribeReferee(sender, matchId) {
+  updateBracketBetSummary() {
+    if (this.phase !== 'bracket' || !this.activeMatch) return;
+    const sub = document.getElementById('tv-bracket-subtitle');
+    if (!sub) return;
+    const entries = Object.values(this.matchBets);
+    if (!entries.length) return;
+    const cA = entries.filter(id => id === this.activeMatch.fighterA?.id).length;
+    const cB = entries.filter(id => id === this.activeMatch.fighterB?.id).length;
+    sub.textContent = `🎯 Apostas: ${cA}× ${this.activeMatch.fighterA?.name} | ${cB}× ${this.activeMatch.fighterB?.name}`;
+  },
+
+  handleBribeReferee(sender, matchId, targetId = null) {
     if (this.phase !== 'fight' || !this.sim || !this.activeMatch) return;
     if (matchId && matchId !== this.activeMatch.id) return;
     const key = `${this.activeMatch.id}:${sender.id}`;
     if (this.bribesUsed.has(key)) return;
-    if (applyRefereeBribe(this.sim, sender.name)) {
+    if (applyRefereeBribe(this.sim, sender.name, targetId)) {
       this.bribesUsed.add(key);
       this.sendToPlayer(sender);
     }
@@ -766,10 +782,18 @@ export const TV = {
 
     const shuffled = [...this.players].sort(() => Math.random() - 0.5);
     this.bracket = window.RinhaState.buildTournamentBracket(shuffled);
+    const decks = this.ensureDecks();
+    for (const m of this.bracket.rounds[0] || []) {
+      if (m.fighterA && !m.fighterB && m.winnerId === m.fighterA.id) {
+        const autoOffer = drawCardOffers(decks.cards, decks.mods, 1)[0];
+        const parsed = parseCardChoiceId(autoOffer?.choiceId);
+        if (parsed) m.fighterA.cards = [...(m.fighterA.cards || []), parsed];
+      }
+    }
     this.activeMatch = window.RinhaState.getNextMatch(this.bracket);
     this.setPhase('bracket');
-    this.renderBracket();
     this.offerRoundCardsForMatch(this.activeMatch);
+    this.renderBracket();
   },
 
   clearBracketAutoShow() {
@@ -813,23 +837,24 @@ export const TV = {
     const nextMatch = window.RinhaState.getNextMatch(this.bracket);
     if (!nextMatch) return;
 
-    this.autoShowRemaining = BRACKET_AUTO_SEC;
+    const waitSec = this.activePrompt ? Math.ceil((this.activePrompt.durationMs || 8000) / 1000) + 2 : BRACKET_AUTO_SEC;
+    this.autoShowRemaining = waitSec;
     const sub = document.getElementById('tv-bracket-subtitle');
-    if (sub) sub.textContent = `Próxima luta em ${this.autoShowRemaining}s...`;
+    const txt = () => (this.activePrompt ? `🃏 Escolha sua Carta (${this.autoShowRemaining}s)...` : `Próxima luta em ${this.autoShowRemaining}s...`);
+    if (sub) sub.textContent = txt();
 
     this.autoShowInterval = setInterval(() => {
       this.autoShowRemaining = Math.max(0, this.autoShowRemaining - 1);
-      if (sub && this.autoShowRemaining > 0) {
-        sub.textContent = `Próxima luta em ${this.autoShowRemaining}s...`;
-      }
+      if (sub && this.autoShowRemaining > 0) sub.textContent = txt();
     }, 1000);
 
     this.autoShowTimer = setTimeout(() => {
       this.clearBracketAutoShow();
       if (this.phase === 'bracket' && this.autoShow && !this.paused) {
+        if (this.activePrompt) this.finishPrompt();
         this.startNextMatch();
       }
-    }, BRACKET_AUTO_SEC * 1000);
+    }, waitSec * 1000);
   },
 
   renderBracket() {
@@ -957,11 +982,14 @@ export const TV = {
     }
 
     if (eligibleIds.length === 0) return;
+    this.clearBracketAutoShow();
+    const sub = document.getElementById('tv-bracket-subtitle');
+    if (sub) sub.textContent = '🃏 Lutadores escolhendo Carta na Manga no celular...';
     this.openPrompt({
       kind: 'round_card',
       title: '🃏 Carta na Manga!',
       subtitle: 'Escolha 1 efeito acumulável para a luta:',
-      durationMs: 5000,
+      durationMs: 8000,
       eligibleIds,
       optionsByPlayer,
       onResolve: choices => {
@@ -971,6 +999,9 @@ export const TV = {
           const rawChoice = choices[id] || optionsByPlayer[id]?.[0]?.choiceId;
           const parsed = parseCardChoiceId(rawChoice);
           if (parsed) fighter.cards = [...(fighter.cards || []), parsed];
+        }
+        if (this.phase === 'bracket' && this.autoShow && !this.paused) {
+          this.scheduleBracketAutoShow();
         }
       }
     });
@@ -987,6 +1018,7 @@ export const TV = {
     const decks = this.ensureDecks();
     this.sim = createFightSim(match.fighterA, match.fighterB, Math.random, {
       enableHijack: true,
+      externalPromptManaged: true,
       dialogueDirector: decks.dialogue
     });
     this.lastHud = null;
@@ -1108,8 +1140,8 @@ export const TV = {
         this.openPrompt({
           kind: 'hijack_rps',
           title: '🔮 Jo-Ken-Pô Elemental!',
-          subtitle: 'Escolha em segredo (5s):',
-          durationMs: 5000,
+          subtitle: 'Escolha em segredo (8s):',
+          durationMs: 8000,
           eligibleIds: [a.id, b.id],
           options: RPS_OPTIONS,
           onResolve: choices => resolveHijackChoices(this.sim, choices)
@@ -1118,8 +1150,8 @@ export const TV = {
         this.openPrompt({
           kind: 'hijack_crabs',
           title: '🦀 Rinha de Caranguejos!',
-          subtitle: 'Aposte em quem vence no ringue (5s):',
-          durationMs: 5000,
+          subtitle: 'Aposte em quem vence no ringue (8s):',
+          durationMs: 8000,
           eligibleIds: [a.id, b.id],
           options: CRAB_BET_OPTIONS,
           onResolve: choices => resolveHijackChoices(this.sim, choices)
@@ -1130,25 +1162,24 @@ export const TV = {
         this.openPrompt({
           kind: 'hijack_rap_verse',
           title: '🎤 Batalha de Rima!',
-          subtitle: 'Mande seu melhor verso (5s):',
-          durationMs: 5000,
+          subtitle: 'Mande seu melhor verso (8s):',
+          durationMs: 8000,
           eligibleIds: [a.id, b.id],
           optionsByPlayer: { [a.id]: optsA, [b.id]: optsB },
           onResolve: choices => {
             resolveHijackChoices(this.sim, choices);
-            // Abre votação para humanos fora da luta
             const voters = this.getAllConnectedParticipants()
               .filter(p => !p.isBot && p.connected && p.id !== a.id && p.id !== b.id)
               .map(p => p.id);
             this.openPrompt({
               kind: 'hijack_rap_vote',
               title: '🎤 Quem rimou melhor?',
-              subtitle: 'Vote no vencedor da rima (5s):',
-              durationMs: 5000,
+              subtitle: 'Vote no melhor verso (8s):',
+              durationMs: 8000,
               eligibleIds: voters,
               options: [
-                { choiceId: a.id, emoji: '🎤', title: a.name, subtitle: 'Votar no galo da esquerda' },
-                { choiceId: b.id, emoji: '🎤', title: b.name, subtitle: 'Votar no galo da direita' }
+                { choiceId: a.id, emoji: '🎤', title: a.name, subtitle: getRapVerseText(this.sim.hijack?.choiceA) },
+                { choiceId: b.id, emoji: '🎤', title: b.name, subtitle: getRapVerseText(this.sim.hijack?.choiceB) }
               ],
               onResolve: votes => resolveHijackChoices(this.sim, votes)
             });
@@ -1305,12 +1336,21 @@ export const TV = {
     this.drainSimEvents();
     this.closePrompt();
 
-    // Avalia apostas da plateia/espectadores na luta
+    // Avalia apostas da plateia/espectadores na luta com feedback imediato!
     if (!this.tournamentStats) this.resetTournamentStats();
+    this.lastBetResults = {};
+    let betWinners = 0;
     for (const [bettorId, pickedId] of Object.entries(this.matchBets)) {
-      if (pickedId !== this.sim.winnerId) {
+      if (pickedId === this.sim.winnerId) {
+        this.lastBetResults[bettorId] = 'won';
+        betWinners += 1;
+      } else {
+        this.lastBetResults[bettorId] = 'lost';
         this.tournamentStats.wrongBetsByPlayer[bettorId] = (this.tournamentStats.wrongBetsByPlayer[bettorId] || 0) + 1;
       }
+    }
+    if (betWinners > 0) {
+      showToast(`🎯 ${betWinners} pessoa(s) acertaram a aposta da luta!`);
     }
     this.matchBets = {};
 
@@ -1345,10 +1385,12 @@ export const TV = {
         }
         const stickers = Array.isArray(champion.rooster?.stickers) ? champion.rooster.stickers : [];
         const powers = stickers.filter(s => s.kind === 'power').map(s => s.emoji);
+        const cardIcons = (champion.cards || []).map(c => getCardById(c.cardId)?.emoji).filter(Boolean);
         const winsLabel = wins === 1 ? '1 vitória no octógono' : `${Math.max(1, wins)} vitórias no octógono`;
-        subEl.textContent = powers.length
-          ? `${winsLabel} • Poderes: ${powers.join(' ')}`
-          : `${winsLabel} • Puro no esporão!`;
+        const parts = [winsLabel];
+        if (powers.length) parts.push(`Poderes: ${powers.join(' ')}`);
+        if (cardIcons.length) parts.push(`Cartas: ${cardIcons.join(' ')}`);
+        subEl.textContent = parts.join(' • ');
       }
       const awardsEl = document.getElementById('champion-awards');
       if (awardsEl) {
@@ -1367,8 +1409,8 @@ export const TV = {
 
     this.activeMatch = window.RinhaState.getNextMatch(this.bracket);
     this.setPhase('bracket');
-    this.renderBracket();
     this.offerRoundCardsForMatch(this.activeMatch);
+    this.renderBracket();
   },
 
   backToLobby() {
@@ -1418,6 +1460,7 @@ export const TV = {
         activePrompt: this.buildPromptForPlayer(player),
         canBribe,
         betFighterId: this.matchBets[player.id] || null,
+        lastBetResult: this.lastBetResults[player.id] || null,
         placement: this.phase === 'champion' ? this.computePlacementLabel(player) : null,
         awards: this.phase === 'champion' ? this.lastAwards : null
       }));
