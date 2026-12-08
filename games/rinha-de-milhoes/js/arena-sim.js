@@ -374,12 +374,21 @@ export function startGenreHijack(sim, hijackSpec) {
   if (!sim || sim.finished || !hijackSpec) return null;
   sim.hijackTriggered = true;
   sim.subState = 'hijack_whistle';
+  // Pausa tudo do combate (projéteis/armadilhas) para o evento brilhar limpo
+  sim.projectiles = [];
+  for (const f of sim.fighters) {
+    f.vx = 0;
+    f.vy = 0;
+    f.windupTimer = 0;
+    f.pendingPower = null;
+  }
   sim.hijack = {
     id: hijackSpec.id,
     emoji: hijackSpec.emoji,
     title: hijackSpec.title,
     phase: 'whistle',
-    timer: 0.7,
+    timer: 0.85,
+    resolveElapsed: 0,
     choiceA: null,
     choiceB: null,
     votes: {},
@@ -404,25 +413,27 @@ export function resolveHijackChoices(sim, choices = {}) {
     h.choiceB = choices[b.id] || opts[Math.floor(sim.rng() * 3)];
     h.winner = resolveRps(h.choiceA, h.choiceB);
     h.phase = 'resolve';
-    h.timer = 1.9;
+    h.resolveElapsed = 0;
+    h.timer = 2.6;
     sim.subState = 'hijack_resolve';
     emitSound(sim, 'laser');
     if (h.winner === 'a') {
-      applyDamage(sim, b, 16, 0.8, 0, '🔮 -16', a, true);
+      applyDamage(sim, b, 16, 0.6, 0, null, a, true);
       pushNarrator(sim, `🔮 ${a.name} venceu o Jo-Ken-Pô Elemental!`, 'high');
     } else if (h.winner === 'b') {
-      applyDamage(sim, a, 16, -0.8, 0, '🔮 -16', b, true);
+      applyDamage(sim, a, 16, -0.6, 0, null, b, true);
       pushNarrator(sim, `🔮 ${b.name} venceu o Jo-Ken-Pô Elemental!`, 'high');
     } else {
       triggerShake(sim, 7, 0.2);
-      pushNarrator(sim, '🔮 EMPATE ELEMENTAL! Raios explodiram no meio!', 'high');
+      pushNarrator(sim, '🔮 EMPATE ELEMENTAL! As magias explodiram no meio!', 'high');
     }
   } else if (h.id === 'crabs') {
     h.choiceA = choices[a.id] || (sim.rng() < 0.5 ? 'red' : 'blue');
     h.choiceB = choices[b.id] || (sim.rng() < 0.5 ? 'red' : 'blue');
     h.crabSim = createCrabSim(sim.rng);
     h.phase = 'resolve';
-    h.timer = 3.4;
+    h.resolveElapsed = 0;
+    h.timer = 6.2;
     sim.subState = 'hijack_resolve';
     pushNarrator(sim, '🦀 Caranguejos com faca no tatame!', 'high');
   } else if (h.id === 'rap') {
@@ -979,9 +990,16 @@ export function stepFightSim(sim, dt) {
     return sim;
   }
 
-  // 2. Sequestro de Gênero (apito -> escolha 5s -> resolução)
+  // 2. Sequestro de Gênero (tudo da luta para; galos se afastam para os lados em pose de duelo)
   if (sim.subState === 'hijack_whistle' || sim.subState === 'hijack_choice' || sim.subState === 'hijack_resolve') {
     const h = sim.hijack;
+    const [a, b] = sim.fighters;
+    a.x += (-0.62 - a.x) * Math.min(1, rawDt * 4.5);
+    b.x += (0.62 - b.x) * Math.min(1, rawDt * 4.5);
+    a.y += (0.02 - a.y) * Math.min(1, rawDt * 4.5);
+    b.y += (0.02 - b.y) * Math.min(1, rawDt * 4.5);
+    a.facing = 1;
+    b.facing = -1;
     stepReferee(sim, rawDt);
     stepParticles(sim, rawDt);
     if (!h) {
@@ -989,6 +1007,9 @@ export function stepFightSim(sim, dt) {
       return sim;
     }
     h.timer -= rawDt;
+    if (sim.subState === 'hijack_resolve') {
+      h.resolveElapsed = (h.resolveElapsed || 0) + rawDt;
+    }
     if (sim.subState === 'hijack_whistle' && h.timer <= 0) {
       sim.subState = 'hijack_choice';
       h.phase = 'choice';
@@ -999,19 +1020,18 @@ export function stepFightSim(sim, dt) {
       if (h.id === 'crabs' && h.crabSim && !h.crabSim.winner) {
         stepCrabSim(h.crabSim, rawDt, sim.rng);
         if (h.crabSim.winner) {
-          const [a, b] = sim.fighters;
           const aWon = h.choiceA === h.crabSim.winner;
           const bWon = h.choiceB === h.crabSim.winner;
           if (aWon && !bWon) {
-            applyDamage(sim, b, 14, 0.7, 0, '🦀 -14', a, true);
+            applyDamage(sim, b, 14, 0.7, 0, null, a, true);
             pushNarrator(sim, `🦀 ${a.name} acertou o caranguejo vencedor!`, 'high');
           } else if (bWon && !aWon) {
-            applyDamage(sim, a, 14, -0.7, 0, '🦀 -14', b, true);
+            applyDamage(sim, a, 14, -0.7, 0, null, b, true);
             pushNarrator(sim, `🦀 ${b.name} acertou o caranguejo vencedor!`, 'high');
           } else {
             pushNarrator(sim, '🦀 Caranguejada empatou as apostas!', 'high');
           }
-          h.timer = Math.min(h.timer, 0.7);
+          h.timer = Math.min(h.timer, 1.2);
         }
       }
       if (h.timer <= 0) {

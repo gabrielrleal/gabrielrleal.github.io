@@ -202,7 +202,7 @@ test('Fase 2 e 3 (minigames.js): Jo-Ken-Pô, Rinha de Caranguejos e regra condic
   // Rinha de Caranguejos com Faca resolve em física top-down leve
   const rng = makeDetRng(55);
   const crab = mini.createCrabSim(rng);
-  for (let i = 0; i < 100 && !crab.winner; i += 1) {
+  for (let i = 0; i < 140 && !crab.winner; i += 1) {
     mini.stepCrabSim(crab, 0.05, rng);
   }
   assert.ok(crab.winner === 'red' || crab.winner === 'blue');

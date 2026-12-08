@@ -41,10 +41,13 @@ export function createCrabSim(rng = Math.random) {
   return {
     radius: 0.42,
     elapsed: 0,
+    clashTimer: 0,
+    clashX: 0,
+    clashY: 0,
     winner: null,
     crabs: [
-      { id: 'red', color: '#ef4444', x: -0.18, y: -0.04, vx: 0.12, vy: 0.08, strafeDir: 1, strafeTimer: 0.45 },
-      { id: 'blue', color: '#3b82f6', x: 0.18, y: 0.04, vx: -0.12, vy: -0.08, strafeDir: -1, strafeTimer: 0.55 }
+      { id: 'red', label: 'RUBRO', color: '#ef4444', x: -0.20, y: 0.02, vx: 0.06, vy: 0.03, strafeDir: 1, strafeTimer: 0.7 },
+      { id: 'blue', label: 'AZUL', color: '#3b82f6', x: 0.20, y: -0.02, vx: -0.06, vy: -0.03, strafeDir: -1, strafeTimer: 0.8 }
     ]
   };
 }
@@ -52,6 +55,7 @@ export function createCrabSim(rng = Math.random) {
 export function stepCrabSim(crabSim, dt, rng = Math.random) {
   if (!crabSim || crabSim.winner) return crabSim;
   crabSim.elapsed += dt;
+  if (crabSim.clashTimer > 0) crabSim.clashTimer = Math.max(0, crabSim.clashTimer - dt);
   const [c1, c2] = crabSim.crabs;
 
   const dx = c2.x - c1.x;
@@ -59,7 +63,6 @@ export function stepCrabSim(crabSim, dt, rng = Math.random) {
   const d = Math.hypot(dx, dy) || 0.001;
   const nx = dx / d;
   const ny = dy / d;
-  // Vetor perpendicular para caminhada lateral e investidas diagonais de caranguejo
   const px = -ny;
   const py = nx;
 
@@ -68,27 +71,28 @@ export function stepCrabSim(crabSim, dt, rng = Math.random) {
     const dir = i === 0 ? 1 : -1;
     c.strafeTimer -= dt;
     if (c.strafeTimer <= 0) {
-      c.strafeTimer = 0.35 + rng() * 0.45;
+      c.strafeTimer = 0.65 + rng() * 0.55;
       c.strafeDir = rng() < 0.5 ? 1 : -1;
     }
-    const diagForward = 0.46;
-    const crabSide = 0.58 * c.strafeDir;
-    c.vx += (nx * dir * diagForward + px * crabSide) * dt;
-    c.vy += (ny * dir * diagForward + py * crabSide) * dt;
+    c.vx += (nx * dir * 0.24 + px * 0.22 * c.strafeDir) * dt;
+    c.vy += (ny * dir * 0.24 + py * 0.22 * c.strafeDir) * dt;
   }
 
-  if (d < 0.15) {
-    const shoveA = 0.28 + rng() * 0.36;
-    const shoveB = 0.28 + rng() * 0.36;
-    c1.vx -= nx * shoveA - px * 0.12 * c1.strafeDir;
-    c1.vy -= ny * shoveA - py * 0.12 * c1.strafeDir;
-    c2.vx += nx * shoveB + px * 0.12 * c2.strafeDir;
-    c2.vy += ny * shoveB + py * 0.12 * c2.strafeDir;
+  if (d < 0.16) {
+    const shoveA = 0.14 + rng() * 0.18;
+    const shoveB = 0.14 + rng() * 0.18;
+    c1.vx -= nx * shoveA - px * 0.06 * c1.strafeDir;
+    c1.vy -= ny * shoveA - py * 0.06 * c1.strafeDir;
+    c2.vx += nx * shoveB + px * 0.06 * c2.strafeDir;
+    c2.vy += ny * shoveB + py * 0.06 * c2.strafeDir;
+    crabSim.clashTimer = 0.28;
+    crabSim.clashX = (c1.x + c2.x) * 0.5;
+    crabSim.clashY = (c1.y + c2.y) * 0.5;
   }
 
   for (const c of crabSim.crabs) {
-    c.vx *= Math.pow(0.45, dt);
-    c.vy *= Math.pow(0.45, dt);
+    c.vx *= Math.pow(0.32, dt);
+    c.vy *= Math.pow(0.32, dt);
     c.x += c.vx * dt;
     c.y += c.vy * dt;
   }
@@ -101,7 +105,7 @@ export function stepCrabSim(crabSim, dt, rng = Math.random) {
     crabSim.winner = 'blue';
   } else if (d2 > crabSim.radius) {
     crabSim.winner = 'red';
-  } else if (crabSim.elapsed >= 3.2) {
+  } else if (crabSim.elapsed >= 5.5) {
     crabSim.winner = d1 <= d2 ? 'red' : 'blue';
   }
   return crabSim;
@@ -176,33 +180,70 @@ export function drawCrabArenaScene(ctx, width, height, sim) {
   ctx.fillText('🐥', width * 0.5, 86);
   ctx.fillText('🐓', width * 0.86, 48);
 
-  // Caranguejos com faca andando de lado/diagonal
+  // Caranguejos grandes com anel no chão (padrão visual dos galos) e faca voltada ao rival
   for (const c of crabSim.crabs) {
     const px = cx + (c.x / crabSim.radius) * rPx;
     const py = cy + (c.y / crabSim.radius) * rPx;
-    ctx.fillStyle = c.color;
-    ctx.strokeStyle = '#140b07';
-    ctx.lineWidth = 3;
+    const isRed = c.id === 'red';
+
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.26)';
     ctx.beginPath();
-    ctx.arc(px, py, 24, 0, Math.PI * 2);
+    ctx.arc(px, py + 18, 28, 0, Math.PI * 2);
     ctx.fill();
+
+    ctx.strokeStyle = c.color;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(px, py + 12, 32, 0, Math.PI * 2);
     ctx.stroke();
 
-    ctx.font = '28px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
-    ctx.fillText('🦀', px, py + 2);
-    ctx.font = '20px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
-    ctx.fillText('🔪', px + (c.id === 'red' ? 24 : -24), py - 10);
+    ctx.font = '48px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+    ctx.fillText('🦀', px, py);
+
+    ctx.save();
+    ctx.translate(px + (isRed ? 32 : -32), py - 10);
+    if (isRed) ctx.scale(-1, 1);
+    ctx.font = '26px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+    ctx.fillText('🔪', 0, 0);
+    ctx.restore();
+
+    ctx.font = '700 13px Georgia, serif';
+    ctx.fillStyle = '#140b07';
+    ctx.fillText(c.label || (isRed ? 'RUBRO' : 'AZUL'), px, py + 40);
+  }
+
+  // Faísca de choque entre facas
+  if (crabSim.clashTimer > 0) {
+    const ix = cx + (crabSim.clashX / crabSim.radius) * rPx;
+    const iy = cy + (crabSim.clashY / crabSim.radius) * rPx;
+    ctx.font = '36px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+    ctx.fillText('⚔️', ix, iy - 12);
+  }
+
+  if (crabSim.winner) {
+    ctx.font = '800 28px Georgia, serif';
+    ctx.fillStyle = '#fff7d6';
+    ctx.strokeStyle = '#140b07';
+    ctx.lineWidth = 5;
+    const winMsg = crabSim.winner === 'red' ? '🦀 RUBRO EMPURROU PRA ÁGUA!' : '🦀 AZUL EMPURROU PRA ÁGUA!';
+    ctx.strokeText(winMsg, cx, height - 34);
+    ctx.fillText(winMsg, cx, height - 34);
   }
 
   ctx.restore();
 }
 
+const ELEMENT_VISUALS = Object.freeze({
+  fire: { main: '🔥', trail: '🔥', burst: '💥', rps: '✊' },
+  water: { main: '💧', trail: '🌊', burst: '💦', rps: '🖐️' },
+  plant: { main: '🌿', trail: '🍃', burst: '✨', rps: '✌️' }
+});
+
 export function drawMinigameOverlay(ctx, width, height, hijack) {
   if (!hijack) return;
   ctx.save();
 
-  // Faixa discreta no topo indicando o Sequestro de Gênero
-  ctx.fillStyle = 'rgba(20, 11, 7, 0.85)';
+  ctx.fillStyle = 'rgba(20, 11, 7, 0.86)';
   ctx.fillRect(width * 0.25, 16, width * 0.5, 42);
   ctx.strokeStyle = '#f4c95d';
   ctx.lineWidth = 2;
@@ -214,54 +255,43 @@ export function drawMinigameOverlay(ctx, width, height, hijack) {
   ctx.fillText(`${hijack.emoji} ${hijack.title.toUpperCase()}`, width / 2, 37);
 
   if (hijack.id === 'rps' && hijack.phase === 'resolve') {
-    const colorMap = { fire: '#ef4444', water: '#38bdf8', plant: '#22c55e' };
-    const cA = colorMap[hijack.choiceA] || '#f4c95d';
-    const cB = colorMap[hijack.choiceB] || '#f4c95d';
-    const midX = hijack.winner === 'a' ? width * 0.62 : hijack.winner === 'b' ? width * 0.38 : width * 0.5;
-    const cy = height * 0.54;
+    const vA = ELEMENT_VISUALS[hijack.choiceA] || ELEMENT_VISUALS.fire;
+    const vB = ELEMENT_VISUALS[hijack.choiceB] || ELEMENT_VISUALS.water;
+    const cy = height * 0.52;
+    const progress = Math.min(1, Math.max(0, (hijack.resolveElapsed || 0) / 2.2));
 
-    ctx.lineWidth = 18;
-    ctx.strokeStyle = cA;
-    ctx.beginPath();
-    ctx.moveTo(width * 0.26, cy);
-    ctx.lineTo(midX, cy);
-    ctx.stroke();
+    // Grandes emojis de Pedra/Papel/Tesoura Elemental acima de cada galo
+    ctx.font = '56px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+    ctx.fillText(`${vA.rps}${vA.main}`, width * 0.22, cy - 96);
+    ctx.fillText(`${vB.main}${vB.rps}`, width * 0.78, cy - 96);
 
-    ctx.strokeStyle = cB;
-    ctx.beginPath();
-    ctx.moveTo(width * 0.74, cy);
-    ctx.lineTo(midX, cy);
-    ctx.stroke();
+    // Magia 100% feita de emojis voando de um galo ao outro
+    const leftX = width * 0.26;
+    const rightX = width * 0.74;
+    const clashX = width * 0.5;
+    if (progress > 0.22) {
+      const wave = Math.min(1, (progress - 0.22) / 0.38);
+      ctx.font = '34px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+      for (let i = 0; i < 3; i += 1) {
+        const t = Math.max(0, wave - i * 0.15);
+        ctx.fillText(vA.trail, leftX + (clashX - leftX) * t, cy + Math.sin(i * 2.1) * 14);
+        ctx.fillText(vB.trail, rightX - (rightX - clashX) * t, cy - Math.sin(i * 2.1) * 14);
+      }
+    }
 
-    ctx.fillStyle = '#fff7d6';
-    ctx.beginPath();
-    ctx.arc(midX, cy, 26, 0, Math.PI * 2);
-    ctx.fill();
-  } else if (hijack.id === 'crabs' && hijack.crabSim) {
-    const cx = width * 0.5;
-    const cy = height * 0.56;
-    const rPx = Math.min(width, height) * 0.24;
-
-    ctx.fillStyle = '#d9b98b';
-    ctx.strokeStyle = '#140b07';
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.arc(cx, cy, rPx, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    for (const c of hijack.crabSim.crabs) {
-      const px = cx + (c.x / hijack.crabSim.radius) * rPx;
-      const py = cy + (c.y / hijack.crabSim.radius) * rPx;
-      ctx.fillStyle = c.color;
-      ctx.beginPath();
-      ctx.arc(px, py, 20, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.font = '24px system-ui, sans-serif';
-      ctx.fillText('🦀', px, py + 2);
-      ctx.font = '18px system-ui, sans-serif';
-      ctx.fillText('🔪', px + (c.id === 'red' ? 20 : -20), py - 10);
+    // Impacto vencedor com explosão de emojis no perdedor
+    if (progress > 0.58) {
+      const push = Math.min(1, (progress - 0.58) / 0.35);
+      ctx.font = '52px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+      if (hijack.winner === 'a') {
+        const fx = clashX + (rightX - clashX) * push;
+        ctx.fillText(push > 0.8 ? vA.burst : vA.main, fx, cy);
+      } else if (hijack.winner === 'b') {
+        const fx = clashX - (clashX - leftX) * push;
+        ctx.fillText(push > 0.8 ? vB.burst : vB.main, fx, cy);
+      } else {
+        ctx.fillText('💥', clashX, cy);
+      }
     }
   } else if (hijack.id === 'rap') {
     ctx.fillStyle = 'rgba(244, 201, 93, 0.14)';
