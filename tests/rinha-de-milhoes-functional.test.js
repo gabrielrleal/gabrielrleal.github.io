@@ -485,7 +485,7 @@ test('Funcional: torneio completo de 8 jogadores (TV + 4 celulares + 4 bots) e e
 
       // Avança simulação frame a frame (60fps) até nocaute ou tempo
       let guard = 0;
-      while (!TV.sim.finished && guard < 2600) {
+      while (!TV.sim.finished && guard < 3200) {
         stepFightSim(TV.sim, 1 / 60);
         guard += 1;
       }

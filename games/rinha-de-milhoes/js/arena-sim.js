@@ -903,7 +903,7 @@ function stepReferee(sim, dt) {
     for (const f of sim.fighters) {
       const speed = Math.hypot(f.vx, f.vy);
       if (speed > 0.55 && Math.hypot(f.x - ref.x, (f.y - ref.y) * 1.4) < 0.16) {
-        ref.hitCooldown = 3.2;
+        ref.hitCooldown = 9.0;
         ref.angryTimer = 2.6;
         ref.redCardTimer = 2.2;
         ref.vx = Math.sign(f.vx || 1) * 1.15;
