@@ -80,9 +80,6 @@
     return 8;
   }
 
-  /**
-   * Monta chaveamento eliminatório 1v1 para 2, 4 ou 8 lutadores.
-   */
   function buildTournamentBracket(fighters) {
     const list = Array.isArray(fighters) ? fighters.filter(Boolean).slice(0, 8) : [];
     if (list.length < 2) {
@@ -93,10 +90,12 @@
     const totalRounds = Math.log2(size);
     const rounds = [];
 
+    const half = size / 2;
+    const spreadByes = list.length > half && list.length < size - 1;
     const firstRound = [];
-    for (let i = 0; i < size / 2; i += 1) {
-      const fighterA = list[i * 2] || null;
-      const fighterB = list[i * 2 + 1] || null;
+    for (let i = 0; i < half; i += 1) {
+      const fighterA = (spreadByes ? list[i] : list[i * 2]) || null;
+      const fighterB = (spreadByes ? list[i + half] : list[i * 2 + 1]) || null;
       firstRound.push({
         id: `r1-m${i + 1}`,
         round: 1,
@@ -160,7 +159,7 @@
     return null;
   }
 
-  function recordMatchWinner(bracket, matchId, winnerId) {
+  function recordMatchWinner(bracket, matchId, winnerId, replacementFighter = null) {
     if (!bracket || !Array.isArray(bracket.rounds)) {
       throw new TypeError('Chaveamento inválido');
     }
@@ -183,12 +182,15 @@
       throw new RangeError('Luta não encontrada na chave: ' + matchId);
     }
 
-    const winner = findFighterInMatch(targetMatch, winnerId);
+    const winner = replacementFighter && typeof replacementFighter === 'object' && replacementFighter.id
+      ? replacementFighter
+      : findFighterInMatch(targetMatch, winnerId);
     if (!winner) {
       throw new RangeError('Vencedor inválido para a luta: ' + winnerId);
     }
 
     targetMatch.winnerId = winner.id;
+    targetMatch.winnerFighter = winner;
 
     if (roundIdx + 1 < bracket.rounds.length) {
       const nextRound = bracket.rounds[roundIdx + 1];
@@ -200,6 +202,7 @@
       }
     } else {
       bracket.championId = winner.id;
+      bracket.championFighter = winner;
     }
 
     return bracket;
@@ -207,7 +210,13 @@
 
   function getChampion(bracket) {
     if (!bracket || !bracket.championId || !bracket.rounds.length) return null;
+    if (bracket.championFighter && bracket.championFighter.id === bracket.championId) {
+      return bracket.championFighter;
+    }
     const finalMatch = bracket.rounds[bracket.rounds.length - 1][0];
+    if (finalMatch?.winnerFighter && finalMatch.winnerFighter.id === bracket.championId) {
+      return finalMatch.winnerFighter;
+    }
     return findFighterInMatch(finalMatch, bracket.championId);
   }
 

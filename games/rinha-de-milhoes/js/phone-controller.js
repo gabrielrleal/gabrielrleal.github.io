@@ -17,7 +17,7 @@ import {
   drawRooster,
   renderRoosterThumb
 } from './rooster-render.js';
-import { showToast } from './utils.js';
+import { loadScriptOnce, showToast } from './utils.js';
 
 const PEER_PREFIX = 'rinha-milhoes-';
 const STAGE_PX = 220;
@@ -53,6 +53,13 @@ export const Phone = {
       nameInput.value = ROOSTER_NAMES[Math.floor(Math.random() * ROOSTER_NAMES.length)];
     }
 
+    this.roomCode = '';
+    const pill = document.getElementById('phone-room-pill');
+    if (pill) {
+      pill.textContent = '----';
+      pill.classList.add('hidden');
+    }
+
     this.resetLeaveButton();
     this.showView('phone-join');
     this.initWorkshopUi();
@@ -69,7 +76,12 @@ export const Phone = {
     });
   },
 
-  joinRoom() {
+  role: 'fighter',
+  lastCheerAt: 0,
+  promptCountdownInterval: null,
+  activePromptIdRendered: null,
+
+  joinRoom(role = 'fighter') {
     const code = (document.getElementById('input-room-code')?.value || '')
       .toUpperCase()
       .replace(/[^A-Z0-9]/g, '')
@@ -82,18 +94,30 @@ export const Phone = {
       return;
     }
     if (!name) {
-      showToast('Dê um nome para o seu galo!');
+      showToast(role === 'audience' ? 'Digite seu nome para a plateia!' : 'Dê um nome para o seu galo!');
       return;
     }
 
+    this.role = role === 'audience' ? 'audience' : 'fighter';
     this.rooster.name = name;
-    document.getElementById('input-rooster-name').value = name;
-    this.connectToHost(code, name);
+    const workshopInput = document.getElementById('input-rooster-name');
+    if (workshopInput) workshopInput.value = name;
+    this.connectToHost(code, name, this.role);
   },
 
-  connectToHost(code, name) {
+  async connectToHost(code, name, role = 'fighter') {
     this.cleanupPeer();
     if (typeof window.Peer !== 'function') {
+      showToast('Carregando conexão P2P...');
+      try {
+        await loadScriptOnce('./vendor/peerjs.min.js');
+      } catch (e) {
+        showToast('Não foi possível carregar a conexão P2P. Recarregue a página.');
+        return;
+      }
+    }
+
+    if (typeof window === 'undefined' || typeof window.Peer !== 'function') {
       showToast('PeerJS não carregou. Recarregue a página.');
       return;
     }
@@ -109,10 +133,19 @@ export const Phone = {
         conn.on('open', () => {
           this.roomCode = code;
           const pill = document.getElementById('phone-room-pill');
-          if (pill) pill.textContent = code;
-          conn.send({ type: 'join', name });
-          this.showView('phone-workshop');
-          this.renderWorkshop();
+          if (pill) {
+            pill.textContent = code;
+            pill.classList.remove('hidden');
+          }
+          conn.send(role === 'audience'
+            ? { type: 'join', name, role: 'audience' }
+            : { type: 'join', name });
+          if (role === 'audience') {
+            this.showView('phone-spectator');
+          } else {
+            this.showView('phone-workshop');
+            this.renderWorkshop();
+          }
         });
 
         conn.on('data', data => this.handleServerMessage(data));
@@ -137,6 +170,7 @@ export const Phone = {
 
     if (msg.type === 'join_error') {
       showToast(msg.message || 'Não foi possível entrar na sala.');
+      document.getElementById('phone-room-pill')?.classList.add('hidden');
       this.showView('phone-join');
       return;
     }
@@ -205,6 +239,15 @@ export const Phone = {
     });
   },
 
+  randomizeName() {
+    const others = ROOSTER_NAMES.filter(n => n !== this.rooster.name);
+    const pool = others.length ? others : ROOSTER_NAMES;
+    const pickedName = pool[Math.floor(Math.random() * pool.length)];
+    this.rooster.name = pickedName;
+    const nameEl = document.getElementById('input-rooster-name');
+    if (nameEl) nameEl.value = pickedName;
+  },
+
   randomizeRooster() {
     const pickedName = ROOSTER_NAMES[Math.floor(Math.random() * ROOSTER_NAMES.length)];
     this.rooster = createRandomRooster(pickedName, this.playerId || 'local');
@@ -247,6 +290,11 @@ export const Phone = {
     const funCount = this.rooster.stickers.filter(s => s.kind === 'fun').length;
 
     if (kind === 'power' && powerCount >= MAX_POWER_STICKERS) {
+      const power = getPowerByEmoji(emoji);
+      const descEl = document.getElementById('phone-power-desc');
+      if (power && descEl) {
+        descEl.textContent = `${power.emoji} ${power.name}: ${power.shortDesc}`;
+      }
       showToast(`Limite de ${MAX_POWER_STICKERS} poderes! Toque num equipado para tirar.`);
       return;
     }
@@ -298,7 +346,11 @@ export const Phone = {
     const descEl = document.getElementById('phone-power-desc');
     if (!descEl) return;
     const selected = this.rooster.stickers.find(s => s.id === this.selectedStickerId);
-    if (selected) {
+    const matchesTab = selected && (
+      (this.activeTab === 'powers' && selected.kind === 'power') ||
+      (this.activeTab === 'fun' && selected.kind === 'fun')
+    );
+    if (matchesTab) {
       const power = getPowerByEmoji(selected.emoji);
       descEl.textContent = power
         ? `${power.emoji} ${power.name}: ${power.shortDesc}`
@@ -311,6 +363,9 @@ export const Phone = {
   },
 
   renderWorkshop() {
+    if (!this.selectedStickerId && this.rooster.stickers.length > 0) {
+      this.selectedStickerId = this.rooster.stickers[0].id;
+    }
     this.renderBaseRooster();
     this.renderStickersLayer();
     this.renderColors();
@@ -411,18 +466,29 @@ export const Phone = {
       for (const p of POWER_EMOJIS) {
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = `emoji-pick-btn ${equipped.has(p.emoji) ? 'is-equipped' : ''}`;
+        btn.className = `emoji-pick-btn is-power ${equipped.has(p.emoji) ? 'is-equipped' : ''}`;
         btn.title = `${p.name}: ${p.shortDesc}`;
         btn.setAttribute('aria-label', `${p.name} - ${p.shortDesc}`);
-        btn.textContent = p.emoji;
+        const iconSpan = document.createElement('span');
+        iconSpan.className = 'emoji-pick-icon';
+        iconSpan.setAttribute('aria-hidden', 'true');
+        iconSpan.textContent = p.emoji;
+        const labelSpan = document.createElement('span');
+        labelSpan.className = 'emoji-pick-label';
+        labelSpan.textContent = p.name;
+        btn.append(iconSpan, labelSpan);
         btn.addEventListener('click', () => this.togglePowerOrAdd(p.emoji));
         grid.appendChild(btn);
       }
     } else {
+      const equippedFun = new Set(
+        this.rooster.stickers.filter(s => s.kind === 'fun').map(s => s.emoji)
+      );
       for (const emoji of FUN_EMOJIS) {
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = 'emoji-pick-btn';
+        btn.className = `emoji-pick-btn ${equippedFun.has(emoji) ? 'is-equipped' : ''}`;
+        btn.setAttribute('aria-label', `Zoeira ${emoji}`);
         btn.textContent = emoji;
         btn.addEventListener('click', () => this.addSticker(emoji, 'fun'));
         grid.appendChild(btn);
@@ -456,20 +522,25 @@ export const Phone = {
   },
 
   renderSpectator(msg) {
-    const rooster = msg.you?.rooster || this.rooster;
-    document.getElementById('phone-spec-rooster-name').textContent = rooster.name || 'Seu Galo';
-    document.getElementById('phone-spec-stickers').textContent =
-      rooster.stickers?.length ? rooster.stickers.map(s => s.emoji).join(' ') : '🐓 Puro';
+    const isAudience = msg.role === 'audience' || msg.you?.role === 'audience';
+    const roosterCard = document.getElementById('phone-spec-rooster-card');
+    roosterCard?.classList.toggle('hidden', isAudience);
 
-    const canvas = document.getElementById('phone-spec-canvas');
-    if (canvas) renderRoosterThumb(canvas, rooster, 1);
+    if (!isAudience) {
+      const rooster = msg.you?.rooster || this.rooster;
+      document.getElementById('phone-spec-rooster-name').textContent = rooster.name || 'Seu Galo';
+      document.getElementById('phone-spec-stickers').textContent =
+        rooster.stickers?.length ? rooster.stickers.map(s => s.emoji).join(' ') : '🐓 Puro';
+      const canvas = document.getElementById('phone-spec-canvas');
+      if (canvas) renderRoosterThumb(canvas, rooster, 1);
+    }
 
     const badge = document.getElementById('phone-spec-badge');
     const title = document.getElementById('phone-spec-title');
     const desc = document.getElementById('phone-spec-desc');
     const editBtn = document.getElementById('btn-edit-again');
 
-    const canEdit = msg.phase === 'lobby' || msg.phase === 'workshop';
+    const canEdit = !isAudience && (msg.phase === 'lobby' || msg.phase === 'workshop');
     editBtn?.classList.toggle('hidden', !canEdit);
 
     const inCurrentFight = msg.currentMatch && (
@@ -496,6 +567,10 @@ export const Phone = {
       desc.textContent = msg.autoShowPaused
         ? 'Show automático pausado na TV.'
         : 'A próxima luta vai começar sozinha na TV!';
+    } else if (isAudience) {
+      badge.textContent = '👀 Plateia VIP';
+      title.textContent = 'Na Arquibancada!';
+      desc.textContent = 'Aguardando o torneio começar na TV para apostar e subornar o Juiz.';
     } else {
       badge.textContent = 'Galo Pronto!';
       title.textContent = 'Galo na Roda!';
@@ -504,7 +579,244 @@ export const Phone = {
         : 'Aguardando os outros galos terminarem no celular.';
     }
 
+    this.renderPromptSlot(msg);
+    this.renderChampionSlot(msg);
+    this.renderCheerSlot(msg);
     this.renderLeaderControls(msg);
+  },
+
+  clearPromptCountdown() {
+    if (this.promptCountdownInterval !== null) {
+      clearInterval(this.promptCountdownInterval);
+      this.promptCountdownInterval = null;
+    }
+  },
+
+  renderPromptSlot(msg) {
+    const slot = document.getElementById('phone-prompt-slot');
+    if (!slot) return;
+    const pr = msg.activePrompt;
+    if (!pr || !Array.isArray(pr.options) || !pr.options.length) {
+      this.clearPromptCountdown();
+      this.activePromptIdRendered = null;
+      slot.classList.add('hidden');
+      slot.replaceChildren();
+      return;
+    }
+
+    slot.classList.remove('hidden');
+    slot.replaceChildren();
+
+    const durationSec = Math.max(1, Math.round((pr.durationMs || 8000) / 1000));
+    if (this.activePromptIdRendered !== pr.promptId) {
+      this.clearPromptCountdown();
+      this.activePromptIdRendered = pr.promptId;
+      this.promptRemainingSec = durationSec;
+    }
+
+    const header = document.createElement('div');
+    header.className = 'prompt-header';
+    const titleSpan = document.createElement('span');
+    titleSpan.textContent = pr.title || 'Escolha Rápida';
+    const timerSpan = document.createElement('span');
+    timerSpan.id = 'phone-prompt-timer';
+    timerSpan.textContent = pr.pickedChoiceId ? '✅ Enviado!' : `⏱️ ${this.promptRemainingSec}s`;
+    header.append(titleSpan, timerSpan);
+    slot.appendChild(header);
+
+    if (!pr.pickedChoiceId && this.promptCountdownInterval === null) {
+      this.promptCountdownInterval = setInterval(() => {
+        this.promptRemainingSec = Math.max(0, (this.promptRemainingSec || 1) - 1);
+        const liveEl = document.getElementById('phone-prompt-timer');
+        if (liveEl) liveEl.textContent = `⏱️ ${this.promptRemainingSec}s`;
+        if (this.promptRemainingSec <= 0) this.clearPromptCountdown();
+      }, 1000);
+    } else if (pr.pickedChoiceId) {
+      this.clearPromptCountdown();
+    }
+
+    for (const opt of pr.options) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      const picked = pr.pickedChoiceId === opt.choiceId;
+      btn.className = `prompt-option-btn ${picked ? 'is-picked' : ''}`;
+      btn.disabled = Boolean(pr.pickedChoiceId);
+
+      const em = document.createElement('span');
+      em.className = 'prompt-opt-emoji';
+      em.textContent = opt.emoji || '✨';
+
+      const wrap = document.createElement('span');
+      wrap.className = 'prompt-opt-text';
+      const t = document.createElement('span');
+      t.className = 'prompt-opt-title';
+      t.textContent = opt.title || '';
+      const s = document.createElement('span');
+      s.className = 'prompt-opt-sub';
+      s.textContent = opt.subtitle || '';
+      wrap.append(t, s);
+
+      btn.append(em, wrap);
+      btn.addEventListener('click', () => {
+        this.send({ type: 'prompt_choice', promptId: pr.promptId, choiceId: opt.choiceId });
+      });
+      slot.appendChild(btn);
+    }
+  },
+
+  renderChampionSlot(msg) {
+    const slot = document.getElementById('phone-champion-slot');
+    if (!slot) return;
+    if (msg.phase !== 'champion' || !msg.champion) {
+      slot.classList.add('hidden');
+      slot.replaceChildren();
+      return;
+    }
+
+    slot.classList.remove('hidden');
+    slot.replaceChildren();
+
+    const card = document.createElement('div');
+    card.className = 'xilo-card-tarot phone-champion-card';
+
+    const champCanvas = document.createElement('canvas');
+    champCanvas.width = 112;
+    champCanvas.height = 112;
+    champCanvas.style.width = '92px';
+    champCanvas.style.height = '92px';
+    if (msg.champion.rooster) {
+      renderRoosterThumb(champCanvas, msg.champion.rooster, 1);
+    }
+
+    const nameEl = document.createElement('div');
+    nameEl.className = 'font-ritual';
+    nameEl.style.color = 'var(--gold-bright)';
+    nameEl.textContent = `🏆 ${msg.champion.name}`;
+    card.append(champCanvas, nameEl);
+
+    if (msg.lastBetResult) {
+      const betEl = document.createElement('div');
+      betEl.className = 'landing-pill font-mono-code';
+      betEl.textContent = msg.lastBetResult === 'won'
+        ? '🎯 ACERTOU A APOSTA DA FINAL!'
+        : '🥶 PÉ FRIO NA FINAL!';
+      card.appendChild(betEl);
+    }
+
+    if (msg.placement) {
+      const placeEl = document.createElement('div');
+      placeEl.className = 'landing-pill font-mono-code';
+      placeEl.textContent = msg.placement;
+      card.appendChild(placeEl);
+    }
+
+    if (Array.isArray(msg.awards) && msg.awards.length) {
+      for (const aw of msg.awards) {
+        const row = document.createElement('div');
+        row.className = 'tv-muted';
+        row.style.fontSize = '0.82rem';
+        row.textContent = `${aw.emoji} ${aw.title}: ${aw.winner}`;
+        card.appendChild(row);
+      }
+    }
+
+    slot.appendChild(card);
+  },
+
+  renderCheerSlot(msg) {
+    const slot = document.getElementById('phone-cheer-slot');
+    if (!slot) return;
+    if (msg.activePrompt) {
+      slot.classList.add('hidden');
+      slot.replaceChildren();
+      return;
+    }
+
+    if (msg.phase === 'fight') {
+      slot.classList.remove('hidden');
+      slot.replaceChildren();
+
+      const grid = document.createElement('div');
+      grid.className = 'cheer-grid';
+      const cheers = [
+        { emoji: '🔥', label: '🔥 VAI!' },
+        { emoji: '🥊', label: '🥊 BATE!' },
+        { emoji: '😂', label: '😂 KKKKK' },
+        { emoji: '😱', label: '😱 EITA!' }
+      ];
+      for (const c of cheers) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'cheer-btn';
+        btn.textContent = c.label;
+        btn.addEventListener('click', () => {
+          const now = Date.now();
+          if (now - this.lastCheerAt < 1100) return;
+          this.lastCheerAt = now;
+          this.send({ type: 'cheer', emoji: c.emoji });
+        });
+        grid.appendChild(btn);
+      }
+      slot.appendChild(grid);
+
+      if (msg.canBribe && msg.currentMatch?.id && msg.currentMatch.fighterA && msg.currentMatch.fighterB) {
+        const bLabel = document.createElement('div');
+        bLabel.className = 'field-label';
+        bLabel.textContent = '💸 Subornar o Juiz (1× — escolha o alvo):';
+        const bRow = document.createElement('div');
+        bRow.className = 'bet-row';
+        for (const f of [msg.currentMatch.fighterA, msg.currentMatch.fighterB]) {
+          const bribeBtn = document.createElement('button');
+          bribeBtn.type = 'button';
+          bribeBtn.className = 'btn-gold bribe-btn';
+          bribeBtn.textContent = `💸 ${f.name}`;
+          bribeBtn.addEventListener('click', () => {
+            this.send({ type: 'bribe_referee', matchId: msg.currentMatch.id, targetId: f.id });
+          });
+          bRow.appendChild(bribeBtn);
+        }
+        slot.append(bLabel, bRow);
+      }
+      return;
+    }
+
+    if (msg.phase === 'bracket' && msg.currentMatch?.fighterA && msg.currentMatch?.fighterB) {
+      const inFight =
+        msg.currentMatch.fighterA.id === this.playerId ||
+        msg.currentMatch.fighterB.id === this.playerId;
+      if (!inFight) {
+        slot.classList.remove('hidden');
+        slot.replaceChildren();
+        if (msg.lastBetResult) {
+          const resPill = document.createElement('div');
+          resPill.className = 'landing-pill font-mono-code';
+          resPill.textContent = msg.lastBetResult === 'won'
+            ? '🎯 VOCÊ ACERTOU A ÚLTIMA APOSTA!'
+            : '🥶 PÉ FRIO! Você errou a última aposta!';
+          slot.appendChild(resPill);
+        }
+        const label = document.createElement('div');
+        label.className = 'field-label';
+        label.textContent = msg.betFighterId ? '🎯 Aposta registrada!' : '🎯 Quem vence a próxima?';
+        const row = document.createElement('div');
+        row.className = 'bet-row';
+        for (const f of [msg.currentMatch.fighterA, msg.currentMatch.fighterB]) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `cheer-btn ${msg.betFighterId === f.id ? 'is-picked' : ''}`;
+          btn.textContent = `🐓 ${f.name}`;
+          btn.addEventListener('click', () => {
+            this.send({ type: 'bracket_bet', matchId: msg.currentMatch.id, fighterId: f.id });
+          });
+          row.appendChild(btn);
+        }
+        slot.append(label, row);
+        return;
+      }
+    }
+
+    slot.classList.add('hidden');
+    slot.replaceChildren();
   },
 
   renderLeaderControls(msg) {
@@ -561,6 +873,12 @@ export const Phone = {
     this.resetLeaveButton();
     this.send({ type: 'leave' });
     this.cleanupPeer();
+    this.roomCode = '';
+    const pill = document.getElementById('phone-room-pill');
+    if (pill) {
+      pill.textContent = '----';
+      pill.classList.add('hidden');
+    }
     document.getElementById('screen-phone')?.classList.add('hidden');
     document.getElementById('screen-landing')?.classList.remove('hidden');
   },

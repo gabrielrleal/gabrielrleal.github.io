@@ -7,7 +7,6 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23090b14'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-size='38'%3E%F0%9F%90%93%3C/text%3E%3C/svg%3E">
 
   <link rel="stylesheet" href="./rinha-de-milhoes.css">
-  <script src="./vendor/peerjs.min.js" defer></script>
   <script src="./game-state.js" defer></script>
   <script type="module" src="./js/main.js"></script>
 </head>
@@ -59,13 +58,13 @@
        TELA 0: LANDING
   ========================================================== -->
   <main id="screen-landing" class="landing-shell">
-    <div class="landing-inner">
-      <div class="landing-top-row">
-        <button id="btn-landing-back" type="button" class="hidden btn-ghost" title="Voltar à central">
-          <span aria-hidden="true">←</span> Central
-        </button>
-      </div>
+    <div class="landing-top-row">
+      <button id="btn-landing-back" type="button" class="hidden btn-ghost" title="Voltar à central">
+        <span aria-hidden="true">←</span> Central
+      </button>
+    </div>
 
+    <div class="landing-inner">
       <div class="landing-pill font-mono-code">
         <span>☀️</span> Torneio 1v1 • 2 a 8 Galos
       </div>
@@ -107,6 +106,7 @@
         <span class="font-ritual tv-brand">🐓 Rinha de Milhões</span>
       </div>
       <div class="tv-topbar-right">
+        <button id="btn-tv-mute" type="button" class="btn-ghost tv-mute-btn" aria-label="Silenciar som" title="Som">🔊</button>
         <span class="tv-badge font-mono-code">SALA: <strong id="tv-room-code">----</strong></span>
         <span class="tv-badge">👥 <span><span id="tv-player-count">0</span>/8</span></span>
       </div>
@@ -133,8 +133,8 @@
           <div class="tv-actions-row" style="align-items: center; justify-content: space-between;">
             <span id="tv-lobby-hint" class="tv-muted" style="font-size: 0.88rem; min-height: 1.4em;">Conecte pelo menos 2 galos ou complete com Bots.</span>
             <div style="display: flex; gap: 12px; flex-wrap: wrap;">
-              <button id="btn-fill-bots" type="button" class="btn-ghost">🤖 Completar com Bots</button>
-              <button id="btn-lobby-start" type="button" class="btn-gold" disabled>⚔️ Iniciar Torneio</button>
+              <button id="btn-fill-bots" type="button" class="btn-ghost"><span aria-hidden="true">🤖</span><span>Completar com Bots</span></button>
+              <button id="btn-lobby-start" type="button" class="btn-gold" disabled><span aria-hidden="true">⚔️</span><span>Iniciar Torneio</span></button>
             </div>
           </div>
         </div>
@@ -148,8 +148,8 @@
             <p class="tv-muted">No celular, pinte seu 🐓, cole emojis e toque em <strong>PRONTO PRA RINHA!</strong> Quando todos estiverem prontos, monte o chaveamento.</p>
           </div>
           <div style="display: flex; gap: 10px; flex-wrap: wrap;">
-            <button id="btn-workshop-back" type="button" class="btn-ghost">← Voltar ao Lobby</button>
-            <button id="btn-start-tournament" type="button" class="btn-gold">⚔️ Montar Chaveamento</button>
+            <button id="btn-workshop-back" type="button" class="btn-ghost"><span aria-hidden="true">←</span><span>Voltar ao Lobby</span></button>
+            <button id="btn-start-tournament" type="button" class="btn-gold"><span aria-hidden="true">⚔️</span><span>Montar Chaveamento</span></button>
           </div>
         </div>
         <div id="tv-workshop-list" class="tv-workshop-grid"></div>
@@ -163,8 +163,8 @@
         </div>
         <div id="tv-bracket-rounds" class="tv-bracket-rounds"></div>
         <div style="display: flex; gap: 12px; justify-content: center; flex-wrap: wrap;">
-          <button id="btn-bracket-auto" type="button" class="btn-ghost">⏸️ Pausar Show</button>
-          <button id="btn-start-match" type="button" class="btn-gold" style="font-size: 1.1rem; padding: 12px 28px;">▶ Iniciar Agora</button>
+          <button id="btn-bracket-auto" type="button" class="btn-ghost"><span aria-hidden="true">⏸️</span><span>Pausar Show</span></button>
+          <button id="btn-start-match" type="button" class="btn-gold" style="font-size: 1.1rem; padding: 12px 28px;"><span aria-hidden="true">▶</span><span>Iniciar Agora</span></button>
         </div>
       </div>
 
@@ -172,21 +172,39 @@
       <div id="tv-fight" class="hidden">
         <div class="fight-hud">
           <div class="xilo-frame fighter-hud-card">
-            <div class="fighter-hud-name font-serif-drama">
-              <span id="hud-left-name">Galo A</span>
-              <span id="hud-left-hp" class="font-mono-code">100</span>
+            <div class="fighter-hud-row">
+              <canvas id="hud-left-avatar" class="fighter-hud-avatar" width="56" height="56" aria-hidden="true"></canvas>
+              <div class="fighter-hud-info">
+                <div class="fighter-hud-name font-serif-drama">
+                  <span id="hud-left-name">Galo A</span>
+                  <span id="hud-left-powers" class="fighter-hud-powers" aria-label="Poderes equipados"></span>
+                  <span id="hud-left-hp" class="font-mono-code">100</span>
+                </div>
+                <div class="hp-track">
+                  <div id="hud-left-trail" class="hp-damage-trail"></div>
+                  <div id="hud-left-bar" class="hp-fill hp-fill-left"></div>
+                </div>
+              </div>
             </div>
-            <div class="hp-track"><div id="hud-left-bar" class="hp-fill hp-fill-left"></div></div>
           </div>
 
           <div id="hud-timer" class="xilo-frame fight-timer-box font-mono-code">0:35</div>
 
           <div class="xilo-frame fighter-hud-card">
-            <div class="fighter-hud-name font-serif-drama">
-              <span id="hud-right-hp" class="font-mono-code">100</span>
-              <span id="hud-right-name">Galo B</span>
+            <div class="fighter-hud-row">
+              <div class="fighter-hud-info">
+                <div class="fighter-hud-name font-serif-drama">
+                  <span id="hud-right-hp" class="font-mono-code">100</span>
+                  <span id="hud-right-powers" class="fighter-hud-powers" aria-label="Poderes equipados"></span>
+                  <span id="hud-right-name">Galo B</span>
+                </div>
+                <div class="hp-track">
+                  <div id="hud-right-trail" class="hp-damage-trail"></div>
+                  <div id="hud-right-bar" class="hp-fill hp-fill-right"></div>
+                </div>
+              </div>
+              <canvas id="hud-right-avatar" class="fighter-hud-avatar" width="56" height="56" aria-hidden="true"></canvas>
             </div>
-            <div class="hp-track"><div id="hud-right-bar" class="hp-fill hp-fill-right"></div></div>
           </div>
         </div>
 
@@ -196,6 +214,7 @@
 
         <div class="arena-canvas-wrap">
           <canvas id="arena-canvas" width="1280" height="720"></canvas>
+          <div id="tv-cheer-layer" class="tv-cheer-layer" aria-hidden="true"></div>
           <div id="fight-ko-banner" class="hidden fight-ko-overlay" aria-live="assertive">
             <div class="xilo-card-crimson fight-ko-card">
               <h3 id="fight-ko-title" class="font-ritual fight-ko-title">🏆 NOCAUTE!</h3>
@@ -208,14 +227,27 @@
       <!-- FASE: CAMPEÃO -->
       <div id="tv-champion" class="hidden">
         <div class="xilo-card-bone champion-card">
-          <div style="font-size: 2.5rem;">🏆</div>
+          <span class="cordel-corner is-tl" aria-hidden="true"></span>
+          <span class="cordel-corner is-tr" aria-hidden="true"></span>
+          <span class="cordel-corner is-bl" aria-hidden="true"></span>
+          <span class="cordel-corner is-br" aria-hidden="true"></span>
+          <div class="champion-trophy" aria-hidden="true">🏆</div>
           <div class="field-label" style="color: #6b1215;">Grande Campeão da Rinha</div>
-          <canvas id="champion-canvas" class="champion-canvas" width="220" height="220"></canvas>
-          <h2 id="champion-name" class="font-ritual" style="margin: 0; font-size: 2rem; color: #161210;">Faísca</h2>
-          <p id="champion-sub" style="margin: 0; color: #4a3a2c; font-weight: 600;">Levou a glória no brilho do esporão!</p>
-          <div class="modal-actions" style="width: 100%;">
-            <button id="btn-rematch-workshop" type="button" class="btn-crimson">🛠️ Remontar Galos</button>
-            <button id="btn-back-lobby" type="button" class="btn-gold">🔁 Novo Torneio</button>
+          <div class="champion-portrait-stage">
+            <svg class="champion-sunburst" viewBox="0 0 240 240" fill="none" aria-hidden="true">
+              <circle cx="120" cy="120" r="96" fill="#d4af37" fill-opacity="0.12" stroke="#8f1d20" stroke-width="1.2" stroke-dasharray="5 5"/>
+              <circle cx="120" cy="120" r="76" fill="#d4af37" fill-opacity="0.16" stroke="#b88b1e" stroke-width="1.4"/>
+              <path d="M120 8 L128 42 L112 42 Z M120 232 L128 198 L112 198 Z M8 120 L42 112 L42 128 Z M232 120 L198 112 L198 128 Z M41 41 L68 58 L58 68 Z M199 199 L172 182 L182 172 Z M199 41 L182 68 L172 58 Z M41 199 L58 172 L68 182 Z" fill="#b88b1e" fill-opacity="0.45"/>
+              <path d="M78 18 L88 46 M162 222 L152 194 M162 18 L152 46 M78 222 L88 194 M18 78 L46 88 M222 162 L194 152 M222 78 L194 88 M18 162 L46 152" stroke="#8f1d20" stroke-width="1.6" stroke-linecap="round" stroke-opacity="0.5"/>
+            </svg>
+            <canvas id="champion-canvas" class="champion-canvas" width="260" height="260"></canvas>
+          </div>
+          <h2 id="champion-name" class="font-ritual champion-title">Faísca</h2>
+          <p id="champion-sub" class="champion-sub">Levou a glória no brilho do esporão!</p>
+          <div id="champion-awards" class="champion-awards" aria-label="Prêmios do torneio"></div>
+          <div class="modal-actions" style="width: 100%; margin-top: 8px;">
+            <button id="btn-rematch-workshop" type="button" class="btn-crimson"><span aria-hidden="true">🛠️</span><span>Remontar Galos</span></button>
+            <button id="btn-back-lobby" type="button" class="btn-gold"><span aria-hidden="true">🔁</span><span>Novo Torneio</span></button>
           </div>
         </div>
       </div>
@@ -231,7 +263,7 @@
         <span aria-hidden="true">←</span> Sair
       </button>
       <span class="font-ritual" style="color: var(--gold-bright); font-weight: 700;">🐓 Rinha</span>
-      <span id="phone-room-pill" class="tv-badge font-mono-code" style="font-size: 0.78rem; padding: 5px 9px;">----</span>
+      <span id="phone-room-pill" class="hidden tv-badge font-mono-code" style="font-size: 0.78rem; padding: 5px 9px;">----</span>
     </header>
 
     <!-- CELULAR: ENTRAR NA SALA -->
@@ -252,8 +284,9 @@
         </div>
       </div>
 
-      <div class="sticky-cta-bar">
+      <div class="sticky-cta-bar" style="display: flex; flex-direction: column; gap: 8px;">
         <button id="btn-join-room" type="button" class="btn-gold">Entrar na Rinha →</button>
+        <button id="btn-join-audience" type="button" class="btn-ghost">👀 Entrar na Plateia</button>
       </div>
     </div>
 
@@ -261,7 +294,7 @@
     <div id="phone-workshop" class="hidden phone-panel">
       <div class="name-row">
         <input id="input-rooster-name" type="text" maxlength="18" aria-label="Nome do galo" class="text-input" placeholder="Nome do seu galo">
-        <button id="btn-random-rooster" type="button" class="btn-ghost btn-icon-sq" title="Sortear galo" aria-label="Sortear galo">🎲</button>
+        <button id="btn-random-rooster" type="button" class="btn-ghost btn-icon-sq" title="Sortear nome" aria-label="Sortear nome">🎲</button>
       </div>
 
       <div class="xilo-frame sticker-stage-wrap">
@@ -270,12 +303,12 @@
         </div>
 
         <div class="sticker-tools" aria-label="Controles do emoji selecionado">
-          <button id="btn-st-smaller" type="button" class="tool-mini-btn" aria-label="Diminuir emoji">➖</button>
-          <button id="btn-st-bigger" type="button" class="tool-mini-btn" aria-label="Aumentar emoji">➕</button>
+          <button id="btn-st-smaller" type="button" class="tool-mini-btn" aria-label="Diminuir emoji">−</button>
+          <button id="btn-st-bigger" type="button" class="tool-mini-btn" aria-label="Aumentar emoji">+</button>
           <button id="btn-st-rot-l" type="button" class="tool-mini-btn" aria-label="Girar à esquerda">↺</button>
           <button id="btn-st-rot-r" type="button" class="tool-mini-btn" aria-label="Girar à direita">↻</button>
-          <button id="btn-st-flip" type="button" class="tool-mini-btn" aria-label="Espelhar emoji">↔️</button>
-          <button id="btn-st-delete" type="button" class="tool-mini-btn" aria-label="Remover emoji">🗑️</button>
+          <button id="btn-st-flip" type="button" class="tool-mini-btn" aria-label="Espelhar emoji">⇄</button>
+          <button id="btn-st-delete" type="button" class="tool-mini-btn" aria-label="Remover emoji">✕</button>
         </div>
       </div>
 
@@ -295,21 +328,22 @@
       </div>
     </div>
 
-    <!-- CELULAR: ESPECTADOR (v1) -->
-    <div id="phone-spectator" class="hidden phone-panel xilo-frame" style="padding: 18px; text-align: center; justify-content: space-between;">
+    <!-- CELULAR: ESPECTADOR / PLATEIA / PROMPTS -->
+    <div id="phone-spectator" class="hidden phone-panel xilo-frame" style="padding: 16px; text-align: center; justify-content: flex-start; gap: 12px;">
       <div>
-        <div id="phone-spec-badge" class="landing-pill font-mono-code" style="margin-bottom: 10px;">Aguardando TV</div>
-        <h2 id="phone-spec-title" class="font-ritual" style="margin: 0 0 8px; color: var(--gold-bright);">Olho na TV!</h2>
-        <p id="phone-spec-desc" class="tv-muted" style="font-size: 0.92rem;">Seu galo está pronto pro sorteio.</p>
+        <div id="phone-spec-badge" class="landing-pill font-mono-code" style="margin-bottom: 6px;">Aguardando TV</div>
+        <h2 id="phone-spec-title" class="font-ritual" style="margin: 0 0 4px; color: var(--gold-bright);">Olho na TV!</h2>
+        <p id="phone-spec-desc" class="tv-muted" style="font-size: 0.88rem; margin: 0;">Seu galo está pronto pro sorteio.</p>
       </div>
 
-      <div class="xilo-card-tarot" style="padding: 14px; display: flex; align-items: center; gap: 12px; text-align: left;">
-        <canvas id="phone-spec-canvas" width="92" height="92" style="width: 72px; height: 72px; flex-shrink: 0;"></canvas>
-        <div>
-          <div id="phone-spec-rooster-name" class="font-serif-drama" style="font-weight: 700; font-size: 1.1rem; color: var(--gold-bright);">Galo</div>
-          <div id="phone-spec-stickers" style="font-size: 1.2rem; margin-top: 4px;">🐓</div>
-        </div>
-      </div>
+      <!-- Prompt de escolha simultânea (8s) — Cartas, Jo-Ken-Pô, Caranguejos, Rima -->
+      <div id="phone-prompt-slot" class="hidden phone-prompt-slot"></div>
+
+      <!-- Resumo de Campeão + colocação + prêmios no celular -->
+      <div id="phone-champion-slot" class="hidden phone-champion-slot"></div>
+
+      <!-- Espaço de torcida interativa, aposta e suborno -->
+      <div id="phone-cheer-slot" class="hidden phone-cheer-slot"></div>
 
       <!-- Controles do Líder pelo celular -->
       <div id="phone-leader-controls" class="hidden" style="display: flex; flex-direction: column; gap: 8px;">
@@ -324,8 +358,13 @@
         </div>
       </div>
 
-      <!-- Espaço reservado para torcida interativa na v2 -->
-      <div id="phone-cheer-slot" class="hidden"></div>
+      <div id="phone-spec-rooster-card" class="xilo-card-tarot" style="padding: 10px 14px; display: flex; align-items: center; gap: 12px; text-align: left;">
+        <canvas id="phone-spec-canvas" width="92" height="92" style="width: 58px; height: 58px; flex-shrink: 0;"></canvas>
+        <div>
+          <div id="phone-spec-rooster-name" class="font-serif-drama" style="font-weight: 700; font-size: 1.02rem; color: var(--gold-bright);">Galo</div>
+          <div id="phone-spec-stickers" style="font-size: 1.1rem; margin-top: 2px;">🐓</div>
+        </div>
+      </div>
 
       <button id="btn-edit-again" type="button" class="btn-ghost" style="width: 100%;">✏️ Editar Meu Galo</button>
     </div>
