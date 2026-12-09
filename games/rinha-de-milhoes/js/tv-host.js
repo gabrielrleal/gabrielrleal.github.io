@@ -201,6 +201,7 @@ export const TV = {
   },
 
   startHost() {
+    RinhaSound.unlockAudio();
     this.cleanup();
     document.getElementById('screen-landing')?.classList.add('hidden');
     document.getElementById('screen-phone')?.classList.add('hidden');
@@ -1012,6 +1013,7 @@ export const TV = {
     if (!match || !match.fighterA || !match.fighterB) return;
 
     this.clearBracketAutoShow();
+    if (this.activePrompt) this.finishPrompt();
     this.closePrompt();
     this.matchCounter += 1;
     this.activeMatch = match;

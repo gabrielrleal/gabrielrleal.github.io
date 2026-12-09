@@ -326,3 +326,23 @@ test('Fase 3 (protocol.js): valida cheer, prompt_choice, bracket_bet, bribe_refe
     matchId: 'r1-m1'
   });
 });
+
+
+test('game-state.js: chaves de 5 e 6 galos avançam sem softlock até o Campeão', () => {
+  for (const count of [5, 6]) {
+    const fighters = Array.from({ length: count }, (_, i) => ({
+      id: `f-${i + 1}`,
+      name: `Galo ${i + 1}`,
+      rooster: { id: `f-${i + 1}`, name: `Galo ${i + 1}`, colorId: 'gold', stickers: [] }
+    }));
+    const bracket = RinhaState.buildTournamentBracket(fighters);
+    let safety = 0;
+    while (!RinhaState.getChampion(bracket) && safety < 12) {
+      safety += 1;
+      const next = RinhaState.getNextMatch(bracket);
+      assert.ok(next, `Softlock detectado em chave de ${count} galos na iteração ${safety}`);
+      RinhaState.recordMatchWinner(bracket, next.id, next.fighterA.id);
+    }
+    assert.ok(RinhaState.getChampion(bracket), `Chave de ${count} galos deve gerar campeão`);
+  }
+});

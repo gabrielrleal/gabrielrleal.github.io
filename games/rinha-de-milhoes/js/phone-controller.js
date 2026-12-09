@@ -567,6 +567,10 @@ export const Phone = {
       desc.textContent = msg.autoShowPaused
         ? 'Show automático pausado na TV.'
         : 'A próxima luta vai começar sozinha na TV!';
+    } else if (isAudience) {
+      badge.textContent = '👀 Plateia VIP';
+      title.textContent = 'Na Arquibancada!';
+      desc.textContent = 'Aguardando o torneio começar na TV para apostar e subornar o Juiz.';
     } else {
       badge.textContent = 'Galo Pronto!';
       title.textContent = 'Galo na Roda!';
@@ -604,23 +608,28 @@ export const Phone = {
     slot.replaceChildren();
 
     const durationSec = Math.max(1, Math.round((pr.durationMs || 8000) / 1000));
+    if (this.activePromptIdRendered !== pr.promptId) {
+      this.clearPromptCountdown();
+      this.activePromptIdRendered = pr.promptId;
+      this.promptRemainingSec = durationSec;
+    }
+
     const header = document.createElement('div');
     header.className = 'prompt-header';
     const titleSpan = document.createElement('span');
     titleSpan.textContent = pr.title || 'Escolha Rápida';
     const timerSpan = document.createElement('span');
-    timerSpan.textContent = pr.pickedChoiceId ? '✅ Enviado!' : `⏱️ ${durationSec}s`;
+    timerSpan.id = 'phone-prompt-timer';
+    timerSpan.textContent = pr.pickedChoiceId ? '✅ Enviado!' : `⏱️ ${this.promptRemainingSec}s`;
     header.append(titleSpan, timerSpan);
     slot.appendChild(header);
 
-    if (!pr.pickedChoiceId && this.activePromptIdRendered !== pr.promptId) {
-      this.clearPromptCountdown();
-      this.activePromptIdRendered = pr.promptId;
-      let rem = durationSec;
+    if (!pr.pickedChoiceId && this.promptCountdownInterval === null) {
       this.promptCountdownInterval = setInterval(() => {
-        rem = Math.max(0, rem - 1);
-        timerSpan.textContent = `⏱️ ${rem}s`;
-        if (rem <= 0) this.clearPromptCountdown();
+        this.promptRemainingSec = Math.max(0, (this.promptRemainingSec || 1) - 1);
+        const liveEl = document.getElementById('phone-prompt-timer');
+        if (liveEl) liveEl.textContent = `⏱️ ${this.promptRemainingSec}s`;
+        if (this.promptRemainingSec <= 0) this.clearPromptCountdown();
       }, 1000);
     } else if (pr.pickedChoiceId) {
       this.clearPromptCountdown();
@@ -684,6 +693,15 @@ export const Phone = {
     nameEl.style.color = 'var(--gold-bright)';
     nameEl.textContent = `🏆 ${msg.champion.name}`;
     card.append(champCanvas, nameEl);
+
+    if (msg.lastBetResult) {
+      const betEl = document.createElement('div');
+      betEl.className = 'landing-pill font-mono-code';
+      betEl.textContent = msg.lastBetResult === 'won'
+        ? '🎯 ACERTOU A APOSTA DA FINAL!'
+        : '🥶 PÉ FRIO NA FINAL!';
+      card.appendChild(betEl);
+    }
 
     if (msg.placement) {
       const placeEl = document.createElement('div');

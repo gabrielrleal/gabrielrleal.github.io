@@ -1178,9 +1178,8 @@ export function stepFightSim(sim, dt) {
     sim.delayedCards = stillWaiting;
   }
 
-  // Chuva de bombas (finita: 3 ondas por carta)
-  if (sim.bombRainWaves > 0 && sim.bombRainTimer > 0) {
-    sim.bombRainTimer -= rawDt;
+  if (sim.bombRainWaves > 0) {
+    if (sim.bombRainTimer > 0) sim.bombRainTimer -= rawDt;
     if (sim.bombRainTimer <= 0 && sim.projectiles.length < 4) {
       sim.bombRainWaves -= 1;
       sim.bombRainTimer = sim.bombRainWaves > 0 ? 3.2 : 0;

@@ -80,9 +80,6 @@
     return 8;
   }
 
-  /**
-   * Monta chaveamento eliminatório 1v1 para 2, 4 ou 8 lutadores.
-   */
   function buildTournamentBracket(fighters) {
     const list = Array.isArray(fighters) ? fighters.filter(Boolean).slice(0, 8) : [];
     if (list.length < 2) {
@@ -93,10 +90,12 @@
     const totalRounds = Math.log2(size);
     const rounds = [];
 
+    const half = size / 2;
+    const spreadByes = list.length > half && list.length < size - 1;
     const firstRound = [];
-    for (let i = 0; i < size / 2; i += 1) {
-      const fighterA = list[i * 2] || null;
-      const fighterB = list[i * 2 + 1] || null;
+    for (let i = 0; i < half; i += 1) {
+      const fighterA = (spreadByes ? list[i] : list[i * 2]) || null;
+      const fighterB = (spreadByes ? list[i + half] : list[i * 2 + 1]) || null;
       firstRound.push({
         id: `r1-m${i + 1}`,
         round: 1,
