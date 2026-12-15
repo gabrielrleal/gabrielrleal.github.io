@@ -189,9 +189,16 @@ test('Fase 2 e 3 (minigames.js): Jo-Ken-Pô, Rinha de Caranguejos e regra condic
   const mini = await importEsm('games/rinha-de-milhoes/js/minigames.js');
   const simMod = await importEsm('games/rinha-de-milhoes/js/arena-sim.js');
 
-  assert.equal(mini.resolveRps('fire', 'plant'), 'a');
+  assert.equal(mini.resolveRps('fire', 'metal'), 'a');
+  assert.equal(mini.resolveRps('fire', 'wood'), 'a');
   assert.equal(mini.resolveRps('water', 'fire'), 'a');
-  assert.equal(mini.resolveRps('plant', 'water'), 'a');
+  assert.equal(mini.resolveRps('water', 'metal'), 'a');
+  assert.equal(mini.resolveRps('earth', 'water'), 'a');
+  assert.equal(mini.resolveRps('earth', 'fire'), 'a');
+  assert.equal(mini.resolveRps('wood', 'earth'), 'a');
+  assert.equal(mini.resolveRps('wood', 'water'), 'a');
+  assert.equal(mini.resolveRps('metal', 'wood'), 'a');
+  assert.equal(mini.resolveRps('metal', 'earth'), 'a');
   assert.equal(mini.resolveRps('fire', 'water'), 'b');
   assert.equal(mini.resolveRps('fire', 'fire'), 'draw');
 
@@ -200,19 +207,35 @@ test('Fase 2 e 3 (minigames.js): Jo-Ken-Pô, Rinha de Caranguejos e regra condic
   assert.equal(mini.isHijackEligible(rapSpec, { nonFightingHumans: 0 }), false);
   assert.equal(mini.isHijackEligible(rapSpec, { nonFightingHumans: 1 }), false);
   assert.equal(mini.isHijackEligible(rapSpec, { nonFightingHumans: 2 }), true);
+  const [pA, pB] = mini.pickRapRhymePairs(2, makeDetRng(7));
+  assert.ok(pA && pB && pA.id !== pB.id && pA.end1 && pA.end2);
+  const botRap = mini.buildBotRapText(pA);
+  assert.ok(botRap.includes(pA.end1) && botRap.includes(pA.end2) && botRap.includes('\n'));
+  const proto = await import('../games/rinha-de-milhoes/js/protocol.js');
+  const parsedRap = proto.parseClientMessage({ type: 'prompt_choice', promptId: 'pr1', choiceId: pA.id, text: `Cheguei com minha ${pA.end1}\nPisando na ${pA.end2}` });
+  assert.ok(parsedRap && parsedRap.text.includes(pA.end1));
 
   // Rinha de Caranguejos com Faca resolve em física top-down leve
   const rng = makeDetRng(55);
-  const crab = mini.createCrabSim(rng);
+  const crab = mini.createCrabSim(() => 0.9);
   for (let i = 0; i < 140 && !crab.winner; i += 1) {
     mini.stepCrabSim(crab, 0.05, rng);
   }
   assert.ok(crab.winner === 'red' || crab.winner === 'blue');
+  const loserCrab = crab.crabs.find(c => c.id !== crab.winner);
+  assert.ok(Math.hypot(loserCrab.x, loserCrab.y) > crab.radius, 'Perdedor deve realmente sair da arena para a água');
+
+  // Revolta rara dos caranguejos: param de brigar e fogem pro octógono
+  const revoltCrab = mini.createCrabSim(() => 0.05);
+  for (let i = 0; i < 120 && !revoltCrab.winner; i += 1) {
+    mini.stepCrabSim(revoltCrab, 0.05, rng);
+  }
+  assert.equal(revoltCrab.winner, 'revolt');
 
   // Cenário próprio top-down dos Caranguejos e overlay de RPS executam sem erros
   const ctx = makeFakeCtx();
   mini.drawCrabArenaScene(ctx, 1280, 720, { hijack: { id: 'crabs', emoji: '🦀', title: 'Caranguejos', crabSim: crab } });
-  mini.drawMinigameOverlay(ctx, 1280, 720, { id: 'rps', emoji: '🔮', title: 'RPS', phase: 'resolve', choiceA: 'fire', choiceB: 'plant', winner: 'a' });
+  mini.drawMinigameOverlay(ctx, 1280, 720, { id: 'rps', emoji: '🔮', title: 'RPS', phase: 'resolve', choiceA: 'fire', choiceB: 'wood', winner: 'a' });
   assert.ok(ctx.calls.length > 10);
 
   // Sequestro de Gênero no arena-sim pausa e retorna para combat
@@ -224,14 +247,13 @@ test('Fase 2 e 3 (minigames.js): Jo-Ken-Pô, Rinha de Caranguejos e regra condic
   );
   simMod.startGenreHijack(sim, mini.HIJACK_TYPES[0]);
   assert.equal(sim.subState, 'hijack_whistle');
-  assert.ok(sim.refSpotlight && sim.refSpotlight.instruction);
-  for (let i = 0; i < 50; i += 1) simMod.stepFightSim(sim, 0.05);
+  assert.ok(sim.balloons.some(b => b.ownerId === 'referee'));
+  for (let i = 0; i < 72; i += 1) simMod.stepFightSim(sim, 0.05);
   assert.equal(sim.subState, 'hijack_choice');
-  assert.equal(sim.refSpotlight, null);
-  simMod.resolveHijackChoices(sim, { a: 'fire', b: 'plant' });
+  simMod.resolveHijackChoices(sim, { a: 'fire', b: 'wood' });
   assert.equal(sim.subState, 'hijack_resolve');
   assert.equal(sim.fighters[1].hp, 100); // dano só entra quando a magia de emojis acerta!
-  for (let i = 0; i < 38; i += 1) simMod.stepFightSim(sim, 0.05);
+  for (let i = 0; i < 44; i += 1) simMod.stepFightSim(sim, 0.05);
   assert.ok(sim.fighters[1].hp < 100);
 });
 
@@ -252,7 +274,7 @@ test('Fase 3 (game-state.js + secret-endings.js): Final do Amor (Pintinho Filho)
   assert.equal(sim.replacementFighter.name, 'Pintinho Filho');
   assert.deepEqual(sim.replacementFighter.rooster.stickers.map(s => s.emoji), ['👑', '🕶️', '🥊']);
 
-  for (let i = 0; i < 60 && !sim.finished; i += 1) simMod.stepFightSim(sim, 0.05);
+  for (let i = 0; i < 100 && !sim.finished; i += 1) simMod.stepFightSim(sim, 0.05);
   assert.equal(sim.finished, true);
 
   // Pintinho Filho assume a vaga na semifinal e chega a Campeão!

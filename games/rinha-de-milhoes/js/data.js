@@ -122,12 +122,45 @@ export function createRandomRooster(name, id = 'rooster-' + Math.random().toStri
   };
 }
 
+const BOT_PRESETS={
+  Faísca:['crimson',[['🥊',-18,8,27,-180,1,1],['🍌',-23,-1,13,10],['🕶️',-19,-16,24,0]]],
+  'Carijó do Grau':['natural',[['🔪',-14,5,25,-12,1],['🍌',-19,-4,10,10],['🍕',-3,4,10,0],['🎀',-16,-22,11,-14]]],
+  'Zé Peninha':['natural',[['🛡️',-11,6,25,-12],['🍗',-16,-8,11,10],['👜',0,3,12,0],['🎩',-18,-28,22,-14]]],
+  'Galo Sniper':['crimson',[['🍗',2,11,25,-123],['🔪',-18,2,25,10,1],['🤠',-17,-17,16,0],['🕶️',-18,-17,13,-14]]],
+  'Espora de Ouro':['indigo',[['🛡️',16,-8,24,-132],['💣',-21,-6,10,10],['🎸',-5,6,30,37],['💎',-17,-22,10,-180]]],
+  'Pena Brava':['indigo',[['💣',3,10,13,-12],['🍗',-16,-11,14,-51],['🎸',-10,4,24,0],['👑',-19,-26,11,-14]]],
+  'Bico Fino':['gold',[['🥊',-14,20,22,151,1],['🍗',-16,-5,10,10],['💎',-17,-30,10,0],['👑',-16,-24,14,-14]]],
+  'Rei do Terreiro':['natural',[['🛡️',-12,5,22,-12],['🥊',25,-14,42,-40,1],['🪠',-14,-30,24,-36]]],
+  Cangaceiro:['emerald',[['🛡️',-8,7,25,-12],['🌶️',-16,-18,14,-135]]],
+  'Sertão Brabo':['indigo',[['🛡️',-11,1,25,-12],['🍌',-11,7,10,-87],['🕶️',-17,-17,17,0],['👑',-18,-27,10,-14]]],
+  Tropeiro:['emerald',[['💣',1,-10,16,-12],['🛡️',-10,4,23,10],['🪠',-5,-24,24,0],['🤡',-17,-13,10,-14]]],
+  'Galinho Pix':['emerald',[['🔪',9,-5,25,-12,1],['🍌',0,-1,23,10],['👜',1,9,24,0],['🪠',-9,-26,22,-14]]]
+};
+
 export function createBotPlayer(index = 1, usedNames = new Set(), rng = Math.random) {
   const available = ROOSTER_NAMES.filter(n => !usedNames.has(n));
   const baseName = available.length
     ? pickRandom(available, rng)
     : `Bot Galo ${index}`;
-  const rooster = createRandomRooster(baseName, `bot-${index}`, rng);
+  const preset = BOT_PRESETS[baseName];
+  const rooster = preset
+    ? {
+        id: `bot-${index}`,
+        name: baseName,
+        colorId: preset[0],
+        stickers: preset[1].map(([emoji, x, y, size, rotation, flipX, flipY], i) => ({
+          id: `st-b${i}`,
+          emoji,
+          kind: POWER_EMOJI_SET.has(emoji) ? 'power' : 'fun',
+          x: Number((-x / 33).toFixed(3)),
+          y: Number((y / 33).toFixed(3)),
+          scale: Number((size / 16).toFixed(2)),
+          rotation: -rotation,
+          flipX: !flipX,
+          flipY: Boolean(flipY)
+        }))
+      }
+    : createRandomRooster(baseName, `bot-${index}`, rng);
   return {
     id: `bot-${index}`,
     name: baseName,
