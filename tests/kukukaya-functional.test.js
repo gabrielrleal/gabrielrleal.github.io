@@ -1217,3 +1217,42 @@ test('PeerJS é carregado sob demanda (lazy-load) em TV.initPeer e Phone.joinRoo
     env.restore();
   }
 });
+
+test('Tutorial e Modo Automático proporcional ao texto no Kukukaya', async () => {
+  const html = fs.readFileSync(path.join(ROOT, 'games/kukukaya/index.html'), 'utf8');
+  for (const id of ['modal-tutorial', 'btn-landing-tutorial', 'btn-tv-tutorial', 'btn-close-tutorial']) {
+    assert.ok(html.includes(`id="${id}"`), `index.html deve conter #${id}`);
+  }
+
+  const env = installFakeBrowserEnv();
+  const { TV } = await import('../games/kukukaya/js/tv-host.js');
+  const prevPhase = TV.phase;
+  const prevAuto = TV.autoReveal;
+  try {
+    assert.equal(TV.calcRevealReadDelayMs(200, 'texto longo de teste', 60, 5000), 200);
+    const shortMs = TV.calcRevealReadDelayMs(7000, 'curto', 65, 11000);
+    const longMs = TV.calcRevealReadDelayMs(7000, 'a'.repeat(160), 65, 11000);
+    assert.ok(longMs > shortMs && longMs <= 18000);
+
+    const autoBtn = env.getOrCreate('btn-reveal-auto');
+    const nextBtn = env.getOrCreate('btn-reveal-next');
+    TV.phase = 'lobby';
+    TV.autoReveal = true;
+    TV.updateAutoRevealButton();
+    assert.equal(autoBtn.classList.contains('hidden'), true);
+
+    TV.phase = 'reveal';
+    TV.updateAutoRevealButton();
+    assert.equal(autoBtn.classList.contains('hidden'), false);
+    assert.equal(nextBtn.classList.contains('hidden'), true);
+
+    TV.autoReveal = false;
+    TV.updateAutoRevealButton();
+    assert.equal(nextBtn.classList.contains('hidden'), false);
+    assert.ok(autoBtn.textContent.includes('Retomar'));
+  } finally {
+    TV.phase = prevPhase;
+    TV.autoReveal = prevAuto;
+    env.restore();
+  }
+});
