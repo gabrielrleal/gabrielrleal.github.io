@@ -14,6 +14,24 @@
   -webkit-tap-highlight-color: transparent;
 }
 
+html,
+body,
+button,
+[role="button"],
+input,
+textarea {
+  touch-action: manipulation;
+}
+
+#screen-phone input,
+#screen-phone textarea {
+  font-size: 16px;
+}
+
+#screen-phone {
+  padding-bottom: calc(16px + var(--vk-inset, 0px));
+}
+
 body {
   background-color: var(--bg-night);
   color: var(--bone);
@@ -270,15 +288,16 @@ textarea:focus-visible,
 
 /* QR Code e Medalhões com Gravura Mística Autoral */
 .card-medallion {
-  width: 70%;
-  max-height: 52%;
+  width: 68%;
+  max-height: 48%;
+  min-height: 42px;
   aspect-ratio: 1 / 1;
   border-radius: 9999px;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 4px;
-  flex-shrink: 1;
+  flex: 1 1 auto;
 }
 
 .card-medallion-omen {
@@ -357,15 +376,15 @@ textarea:focus-visible,
   animation: fadeSlideUp 0.25s ease;
 }
 
-/* TV safe layout: evita sobreposição e mantém todos os elementos na viewport */
+/* TV safe layout: evita sobreposição e permite rolagem em telas menores sem cortar conteúdo */
 #screen-tv {
-  height: 100vh;
-  height: 100dvh;
-  min-height: 0;
-  overflow: hidden;
+  min-height: 100vh;
+  min-height: 100dvh;
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 #screen-tv > header { flex: 0 0 auto; }
-#screen-tv > [id^="tv-view-"] { min-height: 0; overflow: hidden; }
+#screen-tv > [id^="tv-view-"] { min-height: 0; overflow-x: hidden; overflow-y: auto; }
 #tv-view-lobby { padding-left: 8px; padding-right: 8px; }
 #tv-view-lobby > div > div,
 #tv-lobby-slots,
@@ -429,18 +448,13 @@ textarea:focus-visible,
   overflow: visible;
 }
 #tv-interpretation-box {
-  display: -webkit-box;
   width: 100%;
   min-width: 0;
   max-width: 100%;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  line-clamp: 3;
-  overflow: hidden;
   overflow-wrap: anywhere;
   word-break: normal;
 }
-#tv-view-reveal > div:last-child > div:first-child { min-width: 0; min-height: 0; overflow: hidden; }
+#tv-view-reveal > div:last-child > div:first-child { min-width: 0; min-height: 0; overflow-y: auto; }
 #tv-view-reveal > div:last-child > div:last-child {
   min-height: 56px;
   padding: 12px 8px 10px;
@@ -457,8 +471,6 @@ textarea:focus-visible,
   }
   #tv-interpretation-box {
     font-size: 16px;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
   }
 }
 
@@ -481,7 +493,7 @@ textarea:focus-visible,
   #card1-title, #card2-arcana, #card3-title { font-size: clamp(11px, 1.35vw, 14px); }
   #tv-view-reveal > div:nth-child(1) .xilo-frame { padding-top: 6px; padding-bottom: 6px; }
   #tv-view-reveal > div:last-child .xilo-frame { min-height: 0; padding-top: 6px; padding-bottom: 6px; }
-  #tv-interpretation-box { font-size: 16px; line-height: 1.25; -webkit-line-clamp: 3; line-clamp: 3; }
+  #tv-interpretation-box { font-size: 16px; line-height: 1.25; }
   #tv-view-reveal > div:last-child > div:last-child { padding: 10px 8px 10px; }
   #tv-view-reveal > div:last-child button { padding-top: 8px; padding-bottom: 8px; }
   #tv-view-voting, #tv-view-results { padding-top: 4px; padding-bottom: 8px; }
@@ -594,9 +606,10 @@ textarea:focus-visible,
 #btn-submit-step2,
 #btn-submit-step3 {
   position: sticky;
-  bottom: calc(8px + env(safe-area-inset-bottom));
+  bottom: calc(8px + var(--vk-inset, 0px) + env(safe-area-inset-bottom));
   z-index: 5;
   margin-top: auto;
+  box-shadow: 0 -8px 20px rgba(9, 11, 20, 0.85);
 }
 
 #phone-vote-list {
@@ -618,12 +631,6 @@ textarea:focus-visible,
 }
 
 @media (max-height: 600px) {
-  #btn-submit-step1,
-  #btn-submit-step2,
-  #btn-submit-step3 {
-    position: static;
-    margin-top: 10px;
-  }
   .vote-sticky-footer {
     position: static;
     padding-top: 8px;

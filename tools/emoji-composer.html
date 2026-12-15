@@ -1,0 +1,922 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Arcana — Emoji Rig Studio</title>
+  <style>
+    :root {
+      --bg: #090b14;
+      --panel: #13182b;
+      --border: rgba(212, 175, 55, 0.45);
+      --gold: #f2cf66;
+      --bone: #f4ecd8;
+      --muted: #a6aec8;
+      --crimson: #8f1d20;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 18px;
+      background: var(--bg);
+      color: var(--bone);
+      font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    }
+    header {
+      max-width: 1120px;
+      margin: 0 auto 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 12px;
+    }
+    h1 { margin: 0; font-size: 1.3rem; color: var(--gold); }
+    .sub { margin: 2px 0 0; font-size: 0.85rem; color: var(--muted); }
+    .layout {
+      max-width: 1120px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: 380px 1fr;
+      gap: 18px;
+      align-items: start;
+    }
+    @media (max-width: 880px) {
+      .layout { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: var(--panel);
+      border: 1.5px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+    }
+    .canvas-box {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+    canvas {
+      width: 340px;
+      height: 340px;
+      background: #e5c694;
+      border-radius: 14px;
+      border: 3px solid var(--gold);
+      cursor: grab;
+      touch-action: none;
+    }
+    canvas:active { cursor: grabbing; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .btn {
+      min-height: 36px;
+      padding: 6px 12px;
+      border-radius: 10px;
+      border: 1.5px solid var(--border);
+      background: #1b223b;
+      color: var(--bone);
+      font-weight: 700;
+      font-size: 0.84rem;
+      cursor: pointer;
+    }
+    .btn:hover { border-color: var(--gold); }
+    .btn-gold {
+      background: linear-gradient(180deg, #e5c358 0%, #b99124 100%);
+      color: #161210;
+      border-color: #f7e296;
+    }
+    .btn-danger {
+      background: rgba(143, 29, 32, 0.5);
+      border-color: #e04f54;
+    }
+    .layers-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+    .layer-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      border: 1.5px solid rgba(212, 175, 55, 0.25);
+      background: rgba(9, 11, 20, 0.65);
+      cursor: pointer;
+    }
+    .layer-item.is-active {
+      border-color: var(--gold);
+      background: rgba(212, 175, 55, 0.14);
+    }
+    .controls-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px 14px;
+    }
+    @media (max-width: 540px) {
+      .controls-grid { grid-template-columns: 1fr; }
+    }
+    label.field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 0.78rem;
+      color: var(--gold);
+      font-weight: 700;
+    }
+    input[type="text"], input[type="number"], select, textarea {
+      width: 100%;
+      padding: 7px 10px;
+      border-radius: 8px;
+      border: 1.5px solid rgba(212, 175, 55, 0.35);
+      background: #090b14;
+      color: var(--bone);
+      font-size: 0.9rem;
+    }
+    input[type="range"] { width: 100%; accent-color: var(--gold); }
+    textarea {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.78rem;
+      min-height: 150px;
+      resize: vertical;
+    }
+    .pill {
+      font-size: 0.74rem;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(212, 175, 55, 0.16);
+      color: var(--gold);
+      font-family: ui-monospace, monospace;
+    }
+    .toast {
+      position: fixed;
+      bottom: 18px;
+      right: 18px;
+      background: #171c32;
+      border: 1.5px solid var(--gold);
+      color: var(--bone);
+      padding: 10px 14px;
+      border-radius: 10px;
+      font-size: 0.85rem;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s;
+    }
+    .toast.is-show { opacity: 1; }
+    .catalog-section {
+      max-width: 1120px;
+      margin: 18px auto 0;
+    }
+    .catalog-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+      gap: 10px;
+      margin-top: 10px;
+    }
+    .bot-card {
+      background: rgba(9, 11, 20, 0.72);
+      border: 1.5px solid rgba(212, 175, 55, 0.3);
+      border-radius: 12px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      text-align: center;
+      color: var(--bone);
+    }
+    .bot-card:hover, .bot-card.is-active {
+      border-color: var(--gold);
+      background: rgba(212, 175, 55, 0.14);
+    }
+    .bot-card canvas {
+      width: 76px;
+      height: 76px;
+      border-radius: 10px;
+      border: 1px solid rgba(212, 175, 55, 0.35);
+      background: #141a31;
+      cursor: pointer;
+    }
+    .emoji-chip {
+      min-height: 36px;
+      padding: 4px 10px;
+      border-radius: 10px;
+      border: 1.5px solid rgba(212, 175, 55, 0.3);
+      background: rgba(9, 11, 20, 0.7);
+      color: var(--bone);
+      font-size: 0.9rem;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .emoji-chip:hover { border-color: var(--gold); }
+    .color-chip {
+      width: 26px;
+      height: 26px;
+      border-radius: 999px;
+      border: 2px solid rgba(244, 236, 216, 0.5);
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>🎨 Arcana — Emoji Rig Studio</h1>
+      <p class="sub">Monte, gire e posicione emojis em camadas (arraste direto no canvas) e copie o JSON pronto.</p>
+    </div>
+    <div class="row">
+      <select id="preset-select" aria-label="Preset">
+        <option value="crab_red">🦀 Caranguejo Rubro + Faca</option>
+        <option value="crab_blue">🦀 Caranguejo Azul + Faca</option>
+        <option value="rooster_shield">🐓 Galo + Escudo</option>
+        <option value="referee_card">🐥 Juiz Pintinho + Cartão</option>
+      </select>
+      <button id="btn-load-preset" type="button" class="btn">Carregar Preset</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="card canvas-box">
+      <canvas id="stage" width="340" height="340"></canvas>
+      <div class="row" style="justify-content: center;">
+        <button id="btn-toggle-anim" type="button" class="btn">▶️ Animar Movimento</button>
+        <button id="btn-toggle-grid" type="button" class="btn">📐 Grade: ON</button>
+        <select id="bg-select" aria-label="Fundo" style="width: auto;">
+          <option value="#e5c694">Fundo: Areia (Caranguejo)</option>
+          <option value="#c9935b">Fundo: Terreiro (Rinha)</option>
+          <option value="#0e1324">Fundo: Noite</option>
+        </select>
+      </div>
+      <div class="pill">Escala 3× (1 unidade = 1px no sprite 60×60)</div>
+    </section>
+
+    <section class="card" style="display: flex; flex-direction: column; gap: 14px;">
+      <div>
+        <div class="row" style="justify-content: space-between; margin-bottom: 8px;">
+          <strong style="color: var(--gold);">Camadas</strong>
+          <div class="row">
+            <button id="btn-add-layer" type="button" class="btn btn-gold">+ Nova Camada</button>
+          </div>
+        </div>
+        <div id="layers-list" class="layers-list"></div>
+      </div>
+
+      <div id="editor-fields" class="controls-grid">
+        <label class="field">
+          Emoji
+          <input id="f-emoji" type="text" maxlength="8" value="🔪">
+        </label>
+        <label class="field">
+          Tamanho (px): <span id="v-size" class="pill">28</span>
+          <input id="f-size" type="range" min="10" max="80" step="1" value="28">
+        </label>
+        <label class="field">
+          Posição X: <span id="v-x" class="pill">21</span>
+          <input id="f-x" type="range" min="-50" max="50" step="1" value="21">
+        </label>
+        <label class="field">
+          Posição Y: <span id="v-y" class="pill">-15</span>
+          <input id="f-y" type="range" min="-50" max="50" step="1" value="-15">
+        </label>
+        <label class="field">
+          Rotação (°): <span id="v-deg" class="pill">-123° (-2.15 rad)</span>
+          <input id="f-deg" type="range" min="-180" max="180" step="1" value="-123">
+        </label>
+        <label class="field">
+          Ancoragem interna X / Y (opcional)
+          <div class="row">
+            <input id="f-ox" type="number" min="-40" max="40" step="1" value="0" title="Offset X">
+            <input id="f-oy" type="number" min="-40" max="40" step="1" value="0" title="Offset Y">
+          </div>
+        </label>
+        <label class="field">
+          Tingimento (Tint)
+          <div class="row">
+            <input id="f-tint" type="color" value="#2563eb" style="width: 48px; height: 34px; padding: 2px; background: #090b14; border: 1px solid var(--border); border-radius: 6px;">
+            <input id="f-tint-alpha" type="range" min="0" max="1" step="0.02" value="0" style="flex: 1;">
+            <span id="v-tint-alpha" class="pill">0%</span>
+          </div>
+        </label>
+        <div class="field" style="justify-content: flex-end;">
+          <div class="row">
+            <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+              <input id="f-flipx" type="checkbox"> Espelhar H
+            </label>
+            <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+              <input id="f-flipy" type="checkbox"> Espelhar V
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <div class="row" style="justify-content: space-between; margin-bottom: 6px;">
+          <div class="row">
+            <strong style="color: var(--gold);">JSON da Montagem</strong>
+            <span id="autosave-status" class="pill">💾 Salvo automaticamente</span>
+          </div>
+          <div class="row">
+            <button id="btn-reset-style" type="button" class="btn">↩️ Restaurar Padrão</button>
+            <button id="btn-import-json" type="button" class="btn">📥 Importar</button>
+            <button id="btn-copy-json" type="button" class="btn btn-gold">📋 Copiar JSON</button>
+            <button id="btn-copy-all" type="button" class="btn">📦 Copiar Todos Salvos</button>
+          </div>
+        </div>
+        <textarea id="json-output" spellcheck="false"></textarea>
+      </div>
+    </section>
+  </main>
+
+  <section class="card catalog-section">
+    <div class="row" style="justify-content: space-between; margin-bottom: 10px;">
+      <div>
+        <strong style="color: var(--gold); font-size: 1.05rem;">🐓 Catálogo Completo da Rinha (Bots, Especiais &amp; Emojis)</strong>
+        <p class="sub">Clique em qualquer galo/personagem para editar no estúdio acima, ou clique em um emoji para adicionar como camada.</p>
+      </div>
+      <button id="btn-reroll-bots" type="button" class="btn">🎲 Sortear Equipamentos dos Bots</button>
+    </div>
+
+    <div style="margin-bottom: 12px;">
+      <div class="sub" style="margin-bottom: 6px; color: var(--gold);">Cores da Rinha (aplica tingimento na camada selecionada):</div>
+      <div id="catalog-colors" class="row"></div>
+    </div>
+
+    <div style="margin-bottom: 12px;">
+      <div class="sub" style="margin-bottom: 6px; color: var(--gold);">Poderes (8) &amp; Zoeira (12) — clique para adicionar camada:</div>
+      <div id="catalog-emojis" class="row"></div>
+    </div>
+
+    <div id="catalog-bots" class="catalog-grid"></div>
+  </section>
+
+  <div id="toast" class="toast"></div>
+
+  <script type="module">
+    import {
+      FUN_EMOJIS,
+      POWER_EMOJIS,
+      ROOSTER_COLORS,
+      ROOSTER_NAMES,
+      createRandomRooster
+    } from '../games/rinha-de-milhoes/js/data.js';
+    const EMOJI_FONT = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+    const SCALE = 3;
+    const PRESETS = {
+      crab_red: {
+        name: 'crab_red',
+        layers: [
+          { label: 'Base Caranguejo', emoji: '🦀', x: 0, y: 0, size: 48, angleDeg: 0, ox: 0, oy: 0, flipX: false, flipY: false, tint: '#dc2626', tintAlpha: 0.42 },
+          { label: 'Faca', emoji: '🔪', x: 21, y: -15, size: 28, angleDeg: -123, ox: 9, oy: 9, flipX: false, flipY: false, tint: '#ffffff', tintAlpha: 0 }
+        ]
+      },
+      crab_blue: {
+        name: 'crab_blue',
+        layers: [
+          { label: 'Base Caranguejo', emoji: '🦀', x: 0, y: 0, size: 48, angleDeg: 0, ox: 0, oy: 0, flipX: false, flipY: false, tint: '#2563eb', tintAlpha: 0.78 },
+          { label: 'Faca', emoji: '🔪', x: 21, y: -15, size: 28, angleDeg: -123, ox: 9, oy: 9, flipX: false, flipY: false, tint: '#ffffff', tintAlpha: 0 }
+        ]
+      },
+      rooster_shield: {
+        name: 'rooster_shield',
+        layers: [
+          { label: 'Galo', emoji: '🐓', x: 0, y: 0, size: 52, angleDeg: 0, ox: 0, oy: 0, flipX: false, flipY: false, tint: '#d9262c', tintAlpha: 0 },
+          { label: 'Escudo', emoji: '🛡️', x: -18, y: 4, size: 26, angleDeg: -10, ox: 0, oy: 0, flipX: false, flipY: false, tint: '#ffffff', tintAlpha: 0 }
+        ]
+      },
+      referee_card: {
+        name: 'referee_card',
+        layers: [
+          { label: 'Juiz Pintinho', emoji: '🐥', x: 0, y: 0, size: 46, angleDeg: 0, ox: 0, oy: 0, flipX: false, flipY: false, tint: '#ffffff', tintAlpha: 0 },
+          { label: 'Cartão', emoji: '🟥', x: 18, y: -12, size: 22, angleDeg: 15, ox: 0, oy: 0, flipX: false, flipY: false, tint: '#ffffff', tintAlpha: 0 }
+        ]
+      }
+    };
+
+    const STORAGE_KEY = 'arcana_emoji_composer_styles_v1';
+    let savedStyles = {};
+    try {
+      savedStyles = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}') || {};
+    } catch {
+      savedStyles = {};
+    }
+
+    let state = structuredClone(savedStyles.crab_red || PRESETS.crab_red);
+    let activeIdx = Math.max(0, state.layers.length - 1);
+    let showGrid = true;
+    let animating = false;
+    let animStart = 0;
+    let dragging = false;
+    const tintCache = new Map();
+
+    function persistCurrentStyle() {
+      const key = state.name || 'custom';
+      savedStyles[key] = structuredClone(state);
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(savedStyles));
+      } catch {}
+      const badge = document.getElementById('autosave-status');
+      if (badge) badge.textContent = `💾 "${key}" salvo`;
+    }
+
+    const canvas = document.getElementById('stage');
+    const ctx = canvas.getContext('2d');
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('is-show');
+      setTimeout(() => el.classList.remove('is-show'), 2200);
+    }
+
+    function getLayerSprite(layer) {
+      if (!layer.tintAlpha || layer.tintAlpha <= 0) return null;
+      const key = `${layer.emoji}|${layer.size}|${layer.tint}|${layer.tintAlpha}`;
+      if (tintCache.has(key)) return tintCache.get(key);
+      const box = Math.ceil(layer.size * 1.6);
+      const off = document.createElement('canvas');
+      off.width = box;
+      off.height = box;
+      const g = off.getContext('2d');
+      g.font = `${layer.size}px ${EMOJI_FONT}`;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillText(layer.emoji || '❓', box / 2, box / 2 + 1);
+
+      const tr = parseInt(layer.tint.slice(1, 3), 16);
+      const tg = parseInt(layer.tint.slice(3, 5), 16);
+      const tb = parseInt(layer.tint.slice(5, 7), 16);
+      const img = g.getImageData(0, 0, box, box);
+      const d = img.data;
+      const a = layer.tintAlpha;
+      for (let i = 0; i < d.length; i += 4) {
+        if (d[i + 3] < 10) continue;
+        const r = d[i], gr = d[i + 1], b = d[i + 2];
+        const sat = Math.max(r, gr, b) - Math.min(r, gr, b);
+        if (sat > 20) {
+          const lum = (0.299 * r + 0.587 * gr + 0.114 * b) / 255;
+          const nr = tr * lum * 1.25;
+          const ng = tg * lum * 1.25;
+          const nb = tb * lum * 1.25;
+          d[i] = Math.min(255, Math.round(r * (1 - a) + nr * a));
+          d[i + 1] = Math.min(255, Math.round(gr * (1 - a) + ng * a));
+          d[i + 2] = Math.min(255, Math.round(b * (1 - a) + nb * a));
+        }
+      }
+      g.putImageData(img, 0, 0);
+      tintCache.set(key, off);
+      return off;
+    }
+
+    function render() {
+      const w = canvas.width;
+      const h = canvas.height;
+      const cx = w / 2;
+      const cy = h / 2;
+      ctx.fillStyle = document.getElementById('bg-select').value;
+      ctx.fillRect(0, 0, w, h);
+
+      if (showGrid) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(20, 11, 7, 0.14)';
+        ctx.lineWidth = 1;
+        for (let g = -50; g <= 50; g += 10) {
+          const p = g * SCALE;
+          ctx.beginPath(); ctx.moveTo(cx + p, 0); ctx.lineTo(cx + p, h); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(0, cy + p); ctx.lineTo(w, cy + p); ctx.stroke();
+        }
+        ctx.strokeStyle = 'rgba(143, 29, 32, 0.4)';
+        ctx.beginPath(); ctx.moveTo(cx, 0); ctx.lineTo(cx, h); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(w, cy); ctx.stroke();
+        ctx.restore();
+      }
+
+      const t = animating ? (performance.now() - animStart) / 1000 : 0;
+      const bodyShimmy = animating ? Math.sin(t * 24) * 0.13 : 0;
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.scale(SCALE, SCALE);
+      ctx.rotate(bodyShimmy);
+
+      state.layers.forEach((layer, idx) => {
+        ctx.save();
+        ctx.translate(layer.x, layer.y);
+        ctx.rotate((layer.angleDeg * Math.PI) / 180);
+        if (layer.flipX || layer.flipY) {
+          ctx.scale(layer.flipX ? -1 : 1, layer.flipY ? -1 : 1);
+        }
+        const tinted = getLayerSprite(layer);
+        if (tinted) {
+          ctx.drawImage(tinted, (layer.ox || 0) - tinted.width / 2, (layer.oy || 0) - tinted.height / 2);
+        } else {
+          ctx.font = `${layer.size}px ${EMOJI_FONT}`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(layer.emoji || '❓', layer.ox || 0, layer.oy || 0);
+        }
+        if (showGrid && idx === activeIdx) {
+          ctx.fillStyle = '#dc2626';
+          ctx.beginPath();
+          ctx.arc(0, 0, 1.8, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      });
+
+      ctx.restore();
+      if (animating) requestAnimationFrame(render);
+    }
+
+    function syncJson() {
+      const payload = {
+        name: state.name,
+        layers: state.layers.map(l => ({
+          label: l.label,
+          emoji: l.emoji,
+          x: l.x,
+          y: l.y,
+          angleDeg: l.angleDeg,
+          rotateRad: Number(((l.angleDeg * Math.PI) / 180).toFixed(3)),
+          size: l.size,
+          ox: l.ox || 0,
+          oy: l.oy || 0,
+          flipX: Boolean(l.flipX),
+          flipY: Boolean(l.flipY),
+          tint: l.tint,
+          tintAlpha: Number((l.tintAlpha || 0).toFixed(2))
+        }))
+      };
+      document.getElementById('json-output').value = JSON.stringify(payload, null, 2);
+    }
+
+    function renderLayersList() {
+      const box = document.getElementById('layers-list');
+      box.replaceChildren();
+      state.layers.forEach((l, idx) => {
+        const item = document.createElement('div');
+        item.className = `layer-item ${idx === activeIdx ? 'is-active' : ''}`;
+        const left = document.createElement('span');
+        left.textContent = `${l.emoji} ${l.label || 'Camada ' + (idx + 1)} (${l.x}, ${l.y})`;
+        const actions = document.createElement('div');
+        actions.className = 'row';
+        if (state.layers.length > 1) {
+          const del = document.createElement('button');
+          del.type = 'button';
+          del.className = 'btn btn-danger';
+          del.textContent = '✕';
+          del.style.minHeight = '28px';
+          del.style.padding = '2px 8px';
+          del.addEventListener('click', e => {
+            e.stopPropagation();
+            state.layers.splice(idx, 1);
+            activeIdx = Math.min(activeIdx, state.layers.length - 1);
+            refreshAll();
+          });
+          actions.appendChild(del);
+        }
+        item.append(left, actions);
+        item.addEventListener('click', () => {
+          activeIdx = idx;
+          refreshAll();
+        });
+        box.appendChild(item);
+      });
+    }
+
+    function syncFieldsFromActive() {
+      const l = state.layers[activeIdx];
+      if (!l) return;
+      document.getElementById('f-emoji').value = l.emoji;
+      document.getElementById('f-size').value = l.size;
+      document.getElementById('v-size').textContent = l.size;
+      document.getElementById('f-x').value = l.x;
+      document.getElementById('v-x').textContent = l.x;
+      document.getElementById('f-y').value = l.y;
+      document.getElementById('v-y').textContent = l.y;
+      document.getElementById('f-deg').value = l.angleDeg;
+      document.getElementById('v-deg').textContent = `${l.angleDeg}° (${((l.angleDeg * Math.PI) / 180).toFixed(2)} rad)`;
+      document.getElementById('f-ox').value = l.ox || 0;
+      document.getElementById('f-oy').value = l.oy || 0;
+      document.getElementById('f-tint').value = l.tint || '#ffffff';
+      document.getElementById('f-tint-alpha').value = l.tintAlpha || 0;
+      document.getElementById('v-tint-alpha').textContent = `${Math.round((l.tintAlpha || 0) * 100)}%`;
+      document.getElementById('f-flipx').checked = Boolean(l.flipX);
+      document.getElementById('f-flipy').checked = Boolean(l.flipY);
+    }
+
+    function refreshAll({ skipSave = false } = {}) {
+      if (!skipSave) {
+        persistCurrentStyle();
+        const match = botCatalog.find(b => b.rig.name === state.name);
+        if (match) {
+          match.rig = structuredClone(state);
+          renderBotCatalog();
+        }
+      }
+      renderLayersList();
+      syncFieldsFromActive();
+      syncJson();
+      render();
+    }
+
+    function bindInput(id, prop, parse = v => v) {
+      document.getElementById(id).addEventListener('input', e => {
+        const l = state.layers[activeIdx];
+        if (!l) return;
+        l[prop] = parse(e.target.type === 'checkbox' ? e.target.checked : e.target.value);
+        refreshAll();
+      });
+    }
+
+    bindInput('f-emoji', 'emoji');
+    bindInput('f-size', 'size', Number);
+    bindInput('f-x', 'x', Number);
+    bindInput('f-y', 'y', Number);
+    bindInput('f-deg', 'angleDeg', Number);
+    bindInput('f-ox', 'ox', Number);
+    bindInput('f-oy', 'oy', Number);
+    bindInput('f-tint', 'tint');
+    bindInput('f-tint-alpha', 'tintAlpha', Number);
+    bindInput('f-flipx', 'flipX', Boolean);
+    bindInput('f-flipy', 'flipY', Boolean);
+
+    canvas.addEventListener('pointerdown', e => {
+      dragging = true;
+      canvas.setPointerCapture(e.pointerId);
+      updatePosFromPointer(e);
+    });
+    canvas.addEventListener('pointermove', e => {
+      if (dragging) updatePosFromPointer(e);
+    });
+    canvas.addEventListener('pointerup', () => { dragging = false; });
+
+    function updatePosFromPointer(e) {
+      const l = state.layers[activeIdx];
+      if (!l) return;
+      const rect = canvas.getBoundingClientRect();
+      const x = Math.round(((e.clientX - rect.left) / rect.width * canvas.width - canvas.width / 2) / SCALE);
+      const y = Math.round(((e.clientY - rect.top) / rect.height * canvas.height - canvas.height / 2) / SCALE);
+      l.x = Math.max(-50, Math.min(50, x));
+      l.y = Math.max(-50, Math.min(50, y));
+      refreshAll();
+    }
+
+    document.getElementById('btn-add-layer').addEventListener('click', () => {
+      state.layers.push({
+        label: 'Acessório',
+        emoji: '🔥',
+        x: 16,
+        y: -16,
+        size: 26,
+        angleDeg: 0,
+        ox: 0,
+        oy: 0,
+        flipX: false,
+        flipY: false,
+        tint: '#ffffff',
+        tintAlpha: 0
+      });
+      activeIdx = state.layers.length - 1;
+      refreshAll();
+    });
+
+    document.getElementById('btn-load-preset').addEventListener('click', () => {
+      const key = document.getElementById('preset-select').value;
+      state = structuredClone(PRESETS[key]);
+      activeIdx = state.layers.length - 1;
+      refreshAll();
+    });
+
+    document.getElementById('btn-toggle-anim').addEventListener('click', e => {
+      animating = !animating;
+      e.target.textContent = animating ? '⏸️ Pausar' : '▶️ Animar Movimento';
+      if (animating) {
+        animStart = performance.now();
+        requestAnimationFrame(render);
+      }
+    });
+
+    document.getElementById('btn-toggle-grid').addEventListener('click', e => {
+      showGrid = !showGrid;
+      e.target.textContent = showGrid ? '📐 Grade: ON' : '📐 Grade: OFF';
+      render();
+    });
+
+    document.getElementById('bg-select').addEventListener('change', render);
+
+    document.getElementById('btn-copy-json').addEventListener('click', async () => {
+      const text = document.getElementById('json-output').value;
+      try {
+        await navigator.clipboard.writeText(text);
+        showToast('JSON copiado!');
+      } catch {
+        document.getElementById('json-output').select();
+        document.execCommand('copy');
+        showToast('JSON copiado!');
+      }
+    });
+
+    document.getElementById('btn-import-json').addEventListener('click', () => {
+      try {
+        const parsed = JSON.parse(document.getElementById('json-output').value);
+        if (!Array.isArray(parsed.layers) || !parsed.layers.length) throw new Error('invalid');
+        state = parsed;
+        activeIdx = 0;
+        refreshAll();
+        showToast('JSON importado!');
+      } catch {
+        showToast('JSON inválido.');
+      }
+    });
+
+    function buildRigFromRooster(rooster) {
+      const color = ROOSTER_COLORS.find(c => c.id === rooster.colorId) || ROOSTER_COLORS[0];
+      return {
+        name: rooster.name,
+        layers: [
+          { label: 'Galo Base', emoji: '🐓', x: 0, y: 0, size: 52, angleDeg: 0, ox: 0, oy: 0, flipX: false, flipY: false, tint: color.tint, tintAlpha: 0.48 },
+          ...(rooster.stickers || []).map(st => ({
+            label: st.emoji,
+            emoji: st.emoji,
+            x: Math.round((st.x || 0) * 32),
+            y: Math.round((st.y || 0) * 32),
+            size: Math.round(24 * (st.scale || 1)),
+            angleDeg: Math.round(st.rotation || 0),
+            ox: 0,
+            oy: 0,
+            flipX: Boolean(st.flipX),
+            flipY: false,
+            tint: '#ffffff',
+            tintAlpha: 0
+          }))
+        ]
+      };
+    }
+
+    function drawRigPreview(targetCanvas, rig) {
+      const g = targetCanvas.getContext('2d');
+      const w = targetCanvas.width;
+      const h = targetCanvas.height;
+      g.clearRect(0, 0, w, h);
+      g.save();
+      g.translate(w / 2, h / 2);
+      const sc = w / 76;
+      g.scale(sc, sc);
+      for (const layer of rig.layers) {
+        g.save();
+        g.translate(layer.x, layer.y);
+        g.rotate((layer.angleDeg * Math.PI) / 180);
+        if (layer.flipX || layer.flipY) g.scale(layer.flipX ? -1 : 1, layer.flipY ? -1 : 1);
+        const tinted = getLayerSprite(layer);
+        if (tinted) {
+          g.drawImage(tinted, (layer.ox || 0) - tinted.width / 2, (layer.oy || 0) - tinted.height / 2);
+        } else {
+          g.font = `${layer.size}px ${EMOJI_FONT}`;
+          g.textAlign = 'center';
+          g.textBaseline = 'middle';
+          g.fillText(layer.emoji || '❓', layer.ox || 0, layer.oy || 0);
+        }
+        g.restore();
+      }
+      g.restore();
+    }
+
+    let botCatalog = [];
+    function regenerateBotCatalog() {
+      const specials = [
+        { key: 'crab_red', sub: 'Minigame', rig: structuredClone(savedStyles.crab_red || PRESETS.crab_red) },
+        { key: 'crab_blue', sub: 'Minigame', rig: structuredClone(savedStyles.crab_blue || PRESETS.crab_blue) },
+        { key: 'referee_card', sub: 'Juiz Oficial', rig: structuredClone(savedStyles.referee_card || PRESETS.referee_card) },
+        { key: 'Pintinho Filho', sub: 'Final do Amor', rig: structuredClone(savedStyles['Pintinho Filho'] || { name: 'Pintinho Filho', layers: [{ label: 'Pintinho', emoji: '🐥', x: 0, y: 0, size: 42, angleDeg: 0, ox: 0, oy: 0, flipX: false, flipY: false, tint: '#f4c95d', tintAlpha: 0.25 }] }) }
+      ];
+      const bots = ROOSTER_NAMES.map((name, idx) => {
+        if (savedStyles[name]) {
+          return { key: name, sub: 'Bot • Salvo', rig: structuredClone(savedStyles[name]) };
+        }
+        const r = createRandomRooster(name, `bot-${idx + 1}`);
+        const color = ROOSTER_COLORS.find(c => c.id === r.colorId) || ROOSTER_COLORS[0];
+        return { key: name, sub: `Bot • ${color.label}`, rig: buildRigFromRooster(r) };
+      });
+      botCatalog = [...specials, ...bots];
+      renderBotCatalog();
+    }
+
+    function renderStaticCatalogControls() {
+      const colorsEl = document.getElementById('catalog-colors');
+      colorsEl.replaceChildren();
+      ROOSTER_COLORS.forEach(c => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'color-chip';
+        btn.style.background = c.tint;
+        btn.title = `Aplicar cor ${c.label} (${c.tint})`;
+        btn.addEventListener('click', () => {
+          const l = state.layers[activeIdx];
+          if (!l) return;
+          l.tint = c.tint;
+          if (!l.tintAlpha) l.tintAlpha = 0.5;
+          refreshAll();
+        });
+        colorsEl.appendChild(btn);
+      });
+
+      const emojisEl = document.getElementById('catalog-emojis');
+      emojisEl.replaceChildren();
+      POWER_EMOJIS.forEach(p => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'emoji-chip';
+        btn.textContent = `${p.emoji} ${p.name}`;
+        btn.addEventListener('click', () => {
+          state.layers.push({ label: p.name, emoji: p.emoji, x: 18, y: -6, size: 26, angleDeg: 0, ox: 0, oy: 0, flipX: false, flipY: false, tint: '#ffffff', tintAlpha: 0 });
+          activeIdx = state.layers.length - 1;
+          refreshAll();
+        });
+        emojisEl.appendChild(btn);
+      });
+      FUN_EMOJIS.forEach(em => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'emoji-chip';
+        btn.textContent = em;
+        btn.addEventListener('click', () => {
+          state.layers.push({ label: 'Zoeira', emoji: em, x: 0, y: -18, size: 24, angleDeg: 0, ox: 0, oy: 0, flipX: false, flipY: false, tint: '#ffffff', tintAlpha: 0 });
+          activeIdx = state.layers.length - 1;
+          refreshAll();
+        });
+        emojisEl.appendChild(btn);
+      });
+    }
+
+    function renderBotCatalog() {
+      const grid = document.getElementById('catalog-bots');
+      grid.replaceChildren();
+      botCatalog.forEach(item => {
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = `bot-card ${item.rig.name === state.name ? 'is-active' : ''}`;
+        const c = document.createElement('canvas');
+        c.width = 76;
+        c.height = 76;
+        drawRigPreview(c, item.rig);
+        const title = document.createElement('strong');
+        title.textContent = item.rig.name;
+        title.style.fontSize = '0.86rem';
+        const sub = document.createElement('span');
+        sub.className = 'pill';
+        sub.textContent = savedStyles[item.rig.name] ? `💾 ${item.sub.replace(' • Salvo', '')}` : item.sub;
+        card.append(c, title, sub);
+        card.addEventListener('click', () => {
+          state = structuredClone(item.rig);
+          activeIdx = Math.max(0, state.layers.length - 1);
+          refreshAll({ skipSave: true });
+          renderBotCatalog();
+          const badge = document.getElementById('autosave-status');
+          if (badge) badge.textContent = `💾 Editando "${state.name}"`;
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+          showToast(`Editando: ${item.rig.name}`);
+        });
+        grid.appendChild(card);
+      });
+    }
+
+    document.getElementById('btn-reset-style').addEventListener('click', () => {
+      const key = state.name;
+      delete savedStyles[key];
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(savedStyles)); } catch {}
+      if (PRESETS[key]) {
+        state = structuredClone(PRESETS[key]);
+      } else if (ROOSTER_NAMES.includes(key)) {
+        state = buildRigFromRooster(createRandomRooster(key, 'reset'));
+      }
+      activeIdx = Math.max(0, state.layers.length - 1);
+      regenerateBotCatalog();
+      refreshAll({ skipSave: true });
+      showToast(`Estilo "${key}" restaurado!`);
+    });
+
+    document.getElementById('btn-copy-all').addEventListener('click', async () => {
+      const text = JSON.stringify(savedStyles, null, 2);
+      try {
+        await navigator.clipboard.writeText(text);
+        showToast('Todos os estilos salvos copiados!');
+      } catch {
+        document.getElementById('json-output').value = text;
+        showToast('Estilos exibidos no campo JSON!');
+      }
+    });
+
+    document.getElementById('btn-reroll-bots').addEventListener('click', regenerateBotCatalog);
+
+    renderStaticCatalogControls();
+    regenerateBotCatalog();
+    refreshAll({ skipSave: true });
+  </script>
+</body>
+</html>

@@ -8,18 +8,15 @@ import {
   ROOSTER_COLORS,
   ROOSTER_NAMES
 } from './data.js';
-
 const VALID_COLOR_IDS = new Set(ROOSTER_COLORS.map(c => c.id));
 const MAX_NAME_LENGTH = 18;
 export const CHEER_EMOJIS = Object.freeze(['🔥', '🥊', '😂', '😱', '🐓']);
 const CHEER_EMOJI_SET = new Set(CHEER_EMOJIS);
-
 export function clamp(val, min, max) {
   const num = Number(val);
   if (!Number.isFinite(num)) return min;
   return Math.max(min, Math.min(max, num));
 }
-
 export function sanitizeName(raw, fallback = 'Galo Anônimo') {
   const cleaned = String(raw ?? '')
     .replace(/[\u0000-\u001F\u007F<>]/g, '')
@@ -28,12 +25,10 @@ export function sanitizeName(raw, fallback = 'Galo Anônimo') {
     .slice(0, MAX_NAME_LENGTH);
   return cleaned || fallback;
 }
-
 export function sanitizeSticker(raw, index = 0) {
   if (!raw || typeof raw !== 'object') return null;
   const emoji = typeof raw.emoji === 'string' ? raw.emoji.trim() : '';
   if (!ALL_ALLOWED_EMOJIS.has(emoji)) return null;
-
   const isPower = POWER_EMOJI_SET.has(emoji);
   return {
     id: typeof raw.id === 'string' && raw.id.trim()
@@ -48,17 +43,14 @@ export function sanitizeSticker(raw, index = 0) {
     flipX: Boolean(raw.flipX)
   };
 }
-
 export function sanitizeRooster(raw, fallbackName = ROOSTER_NAMES[0], fallbackId = 'rooster') {
   const source = raw && typeof raw === 'object' ? raw : {};
   const name = sanitizeName(source.name, fallbackName);
   const colorId = VALID_COLOR_IDS.has(source.colorId) ? source.colorId : ROOSTER_COLORS[0].id;
-
   const rawStickers = Array.isArray(source.stickers) ? source.stickers : [];
   const stickers = [];
   let powerCount = 0;
   let funCount = 0;
-
   for (let i = 0; i < rawStickers.length && stickers.length < MAX_STICKERS; i += 1) {
     const clean = sanitizeSticker(rawStickers[i], stickers.length);
     if (!clean) continue;
@@ -71,7 +63,6 @@ export function sanitizeRooster(raw, fallbackName = ROOSTER_NAMES[0], fallbackId
     }
     stickers.push(clean);
   }
-
   const out = {
     id: typeof source.id === 'string' && source.id.trim() ? source.id.trim().slice(0, 32) : fallbackId,
     name,
@@ -83,12 +74,10 @@ export function sanitizeRooster(raw, fallbackName = ROOSTER_NAMES[0], fallbackId
   }
   return out;
 }
-
 export function parseClientMessage(raw) {
   if (!raw || typeof raw !== 'object' || typeof raw.type !== 'string') {
     return null;
   }
-
   switch (raw.type) {
     case 'join': {
       const name = sanitizeName(raw.name, '');
@@ -125,7 +114,8 @@ export function parseClientMessage(raw) {
       const promptId = typeof raw.promptId === 'string' ? raw.promptId.trim().slice(0, 32) : '';
       const choiceId = typeof raw.choiceId === 'string' ? raw.choiceId.trim().slice(0, 32) : '';
       if (!promptId || !choiceId) return null;
-      return { type: 'prompt_choice', promptId, choiceId };
+      const text = typeof raw.text === 'string' ? raw.text.replace(/[\r\t]+/g, ' ').trim().slice(0, 140) : '';
+      return text ? { type: 'prompt_choice', promptId, choiceId, text } : { type: 'prompt_choice', promptId, choiceId };
     }
     case 'bracket_bet': {
       const matchId = typeof raw.matchId === 'string' ? raw.matchId.trim().slice(0, 24) : '';
@@ -142,7 +132,6 @@ export function parseClientMessage(raw) {
       return null;
   }
 }
-
 export function summarizeFighter(player, includeRooster = false) {
   if (!player) return null;
   const base = {
@@ -158,7 +147,6 @@ export function summarizeFighter(player, includeRooster = false) {
   }
   return base;
 }
-
 export function buildStateSyncPayload({
   phase,
   player,
@@ -213,7 +201,6 @@ export function buildStateSyncPayload({
   }
   return payload;
 }
-
 export function translatePeerError(typeOrErr) {
   const type = typeof typeOrErr === 'string' ? typeOrErr : typeOrErr?.type;
   switch (type) {

@@ -268,10 +268,25 @@ window.addEventListener('DOMContentLoaded', () => {
     Phone.showView('phone-view-wait');
   });
 
-  document.getElementById('screen-phone').addEventListener('focusin', event => {
+  const phoneEl = document.getElementById('screen-phone');
+  const syncVirtualKeyboard = () => {
+    const vv = window.visualViewport;
+    if (!vv || !phoneEl) return;
+    const inset = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+    phoneEl.style.setProperty('--vk-inset', `${inset}px`);
+  };
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', syncVirtualKeyboard);
+    window.visualViewport.addEventListener('scroll', syncVirtualKeyboard);
+  }
+
+  phoneEl?.addEventListener('focusin', event => {
     const target = event.target;
     if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) {
-      setTimeout(() => target.scrollIntoView({ block: 'center', behavior: 'smooth' }), 300);
+      setTimeout(() => {
+        syncVirtualKeyboard();
+        target.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      }, 250);
     }
   });
 

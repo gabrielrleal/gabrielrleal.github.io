@@ -523,7 +523,8 @@ test('TDD funcional: simulação completa de 4 jogadores na TV (lobby até placa
 
 test('Polimento mobile e placar (#28): badge, bots oculto em 4/4, formatBotStart e empates em #1', async () => {
   const css = fs.readFileSync(path.join(ROOT, 'games/kukukaya/kukukaya.css'), 'utf8');
-  assert.match(css, /@media\s*\(max-height:\s*600px\)[\s\S]*#btn-submit-step2[\s\S]*position:\s*static/);
+  assert.match(css, /touch-action:\s*manipulation/);
+  assert.match(css, /#btn-submit-step2[\s\S]*position:\s*sticky[\s\S]*--vk-inset/);
   assert.match(css, /\.anim-fade\s*\{\s*animation:\s*fadeSlideUp\s+0\.18s/);
 
   const { formatBotStart } = await import('../games/kukukaya/js/utils.js');

@@ -44,11 +44,12 @@ export function getRefereeCanvas(angry = false) {
 
   // Cartão vermelho erguido + sinal de raiva quando bravo
   if (angry) {
-    ctx.fillStyle = '#dc2626';
-    ctx.strokeStyle = '#140b07';
-    ctx.lineWidth = 2.2;
-    ctx.fillRect(20, -28, 14, 20);
-    ctx.strokeRect(20, -28, 14, 20);
+    ctx.save();
+    ctx.translate(23, -13);
+    ctx.rotate((15 * Math.PI) / 180);
+    ctx.font = '22px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+    ctx.fillText('🟥', 0, 0);
+    ctx.restore();
     ctx.font = '20px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
     ctx.fillText('💢', -22, -26);
   }

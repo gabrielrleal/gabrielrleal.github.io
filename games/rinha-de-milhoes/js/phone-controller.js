@@ -23,12 +23,66 @@ const PEER_PREFIX = 'rinha-milhoes-';
 const STAGE_PX = 220;
 const ROOSTER_PREVIEW_PX = 148;
 const STAGE_OFFSET_SCALE = (ROOSTER_PREVIEW_PX * STICKER_OFFSET_RATIO) / STAGE_PX;
+const RECONNECT_DELAYS_MS = [500, 1200, 2500, 4000, 6000];
+
+const RPS_WHEEL_W = 340;
+const RPS_WHEEL_H = 316;
+const RPS_WHEEL_NODES = Object.freeze({
+  fire: { x: 170, y: 44, color: '#ef4444', bg: 'rgba(127,29,29,.94)' },
+  wood: { x: 278, y: 123, color: '#22c55e', bg: 'rgba(20,83,45,.94)' },
+  earth: { x: 237, y: 250, color: '#d97706', bg: 'rgba(120,53,15,.94)' },
+  metal: { x: 103, y: 250, color: '#94a3b8', bg: 'rgba(51,65,85,.94)' },
+  water: { x: 62, y: 123, color: '#38bdf8', bg: 'rgba(12,74,110,.94)' }
+});
+const RPS_WHEEL_EDGES = Object.freeze([
+  ['fire', 'metal', 'derrete'],
+  ['fire', 'wood', 'queima'],
+  ['water', 'fire', 'apaga'],
+  ['water', 'metal', 'enferruja'],
+  ['earth', 'water', 'represa'],
+  ['earth', 'fire', 'abafa'],
+  ['wood', 'earth', 'rompe'],
+  ['wood', 'water', 'absorve'],
+  ['metal', 'wood', 'corta'],
+  ['metal', 'earth', 'escava']
+]);
+
+function buildRpsWheelSvg(pickedId) {
+  const defs = Object.entries(RPS_WHEEL_NODES)
+    .map(([id, n]) => `<marker id="rps-arr-${id}" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1L9 5L0 9z" fill="${n.color}"/></marker>`)
+    .join('');
+
+  const edges = RPS_WHEEL_EDGES.map(([fromId, toId, verb]) => {
+    const a = RPS_WHEEL_NODES[fromId];
+    const b = RPS_WHEEL_NODES[toId];
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const dist = Math.hypot(dx, dy) || 1;
+    const ux = dx / dist;
+    const uy = dy / dist;
+    const x1 = +(a.x + ux * 36).toFixed(1);
+    const y1 = +(a.y + uy * 36).toFixed(1);
+    const x2 = +(b.x - ux * 39).toFixed(1);
+    const y2 = +(b.y - uy * 39).toFixed(1);
+    const mx = +((x1 + x2) / 2).toFixed(1);
+    const my = +((y1 + y2) / 2).toFixed(1);
+    const isWin = pickedId === fromId;
+    const isLose = pickedId === toId;
+    const op = pickedId ? (isWin ? 1 : isLose ? 0.32 : 0.16) : 0.9;
+    const sw = isWin ? 2.8 : 1.7;
+    const pw = Math.round(verb.length * 5.1 + 10);
+    return `<g opacity="${op}"><line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${a.color}" stroke-width="${sw}" marker-end="url(#rps-arr-${fromId})"/><rect x="${mx - pw / 2}" y="${my - 8}" width="${pw}" height="16" rx="8" fill="#111625" stroke="${a.color}" stroke-width="1"/><text x="${mx}" y="${my + 3}" text-anchor="middle" font-size="8.5" font-weight="700" fill="#f8fafc">${verb}</text></g>`;
+  }).join('');
+
+  return `<svg viewBox="0 0 ${RPS_WHEEL_W} ${RPS_WHEEL_H}" class="rps-wheel-svg" aria-hidden="true"><defs>${defs}</defs>${edges}</svg>`;
+}
 
 export const Phone = {
   peer: null,
   conn: null,
   roomCode: '',
   playerId: '',
+  playerName: '',
   currentPhase: 'lobby',
   activeTab: 'powers',
   selectedStickerId: null,
@@ -37,6 +91,12 @@ export const Phone = {
   stageBound: false,
   confirmLeaveUntil: 0,
   confirmLeaveTimer: null,
+  hasJoined: false,
+  leaving: false,
+  reconnecting: false,
+  reconnectAttempt: 0,
+  reconnectTimer: null,
+  lifecycleBound: false,
 
   openPhoneMode(prefillRoom = '') {
     document.getElementById('screen-landing')?.classList.add('hidden');
@@ -53,6 +113,12 @@ export const Phone = {
       nameInput.value = ROOSTER_NAMES[Math.floor(Math.random() * ROOSTER_NAMES.length)];
     }
 
+    this.leaving = false;
+    this.hasJoined = false;
+    this.reconnecting = false;
+    this.reconnectAttempt = 0;
+    this.clearReconnectTimer();
+    this.hideReconnectBanner();
     this.roomCode = '';
     const pill = document.getElementById('phone-room-pill');
     if (pill) {
@@ -61,6 +127,7 @@ export const Phone = {
     }
 
     this.resetLeaveButton();
+    this.bindLifecycleEvents();
     this.showView('phone-join');
     this.initWorkshopUi();
     setTimeout(() => {
@@ -105,20 +172,172 @@ export const Phone = {
     this.connectToHost(code, name, this.role);
   },
 
-  async connectToHost(code, name, role = 'fighter') {
+  clearReconnectTimer() {
+    if (this.reconnectTimer !== null) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+  },
+
+  ensureReconnectBanner() {
+    if (typeof document === 'undefined') return null;
+    let banner = document.getElementById('phone-reconnect-banner') || this.reconnectBannerEl;
+    if (banner) return banner;
+    const screen = document.getElementById('screen-phone');
+    if (!screen) return null;
+    banner = document.createElement('div');
+    banner.id = 'phone-reconnect-banner';
+    banner.className = 'hidden reconnect-banner';
+    banner.setAttribute('role', 'status');
+    banner.setAttribute('aria-live', 'polite');
+
+    const textEl = document.createElement('span');
+    textEl.id = 'phone-reconnect-text';
+    textEl.textContent = 'Conexão com a TV perdida.';
+
+    const btn = document.createElement('button');
+    btn.id = 'btn-phone-reconnect';
+    btn.type = 'button';
+    btn.className = 'btn-gold';
+    btn.textContent = '🔄 Reconectar';
+    btn.addEventListener('click', () => this.manualReconnect());
+
+    banner.append(textEl, btn);
+    this.reconnectBannerEl = banner;
+    this.reconnectTextEl = textEl;
+    const header = typeof screen.querySelector === 'function' ? screen.querySelector('.phone-topbar') : null;
+    if (header && header.nextSibling) {
+      screen.insertBefore(banner, header.nextSibling);
+    } else {
+      screen.appendChild(banner);
+    }
+    return banner;
+  },
+
+  showReconnectBanner(text = 'Conexão com a TV perdida.') {
+    const banner = this.ensureReconnectBanner();
+    const textEl = (typeof document !== 'undefined' && document.getElementById('phone-reconnect-text')) || this.reconnectTextEl;
+    if (textEl) textEl.textContent = text;
+    banner?.classList.remove('hidden');
+  },
+
+  hideReconnectBanner() {
+    const banner = (typeof document !== 'undefined' && document.getElementById('phone-reconnect-banner')) || this.reconnectBannerEl;
+    banner?.classList.add('hidden');
+  },
+
+  bindLifecycleEvents() {
+    if (this.lifecycleBound) return;
+    this.lifecycleBound = true;
+
+    if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible' && this.hasJoined && !this.leaving && (!this.conn || !this.conn.open)) {
+          this.reconnectAttempt = 0;
+          this.scheduleReconnect(100);
+        }
+      });
+    }
+
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('online', () => {
+        if (this.hasJoined && !this.leaving && (!this.conn || !this.conn.open)) {
+          this.reconnectAttempt = 0;
+          this.scheduleReconnect(150);
+        }
+      });
+      const phoneEl = typeof document !== 'undefined' ? document.getElementById('screen-phone') : null;
+      const syncVk = () => {
+        const vv = window.visualViewport;
+        if (vv && phoneEl) {
+          phoneEl.style.setProperty('--vk-inset', `${Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop))}px`);
+        }
+      };
+      window.visualViewport?.addEventListener('resize', syncVk);
+      phoneEl?.addEventListener('focusin', e => {
+        if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) {
+          setTimeout(() => {
+            syncVk();
+            e.target.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+          }, 250);
+        }
+      });
+    }
+  },
+
+  handleConnectionLost() {
+    if (this.leaving || !this.hasJoined || !this.roomCode || !this.playerName) return;
+    if (this.reconnecting) return;
+    this.scheduleReconnect();
+  },
+
+  scheduleReconnect(delayOverride = null) {
+    if (this.leaving || !this.hasJoined || !this.roomCode || !this.playerName) return;
+    this.clearReconnectTimer();
+
+    if (this.reconnectAttempt >= RECONNECT_DELAYS_MS.length) {
+      this.reconnecting = false;
+      this.showReconnectBanner('Conexão com a TV perdida. Toque para reconectar.');
+      return;
+    }
+
+    const delay = delayOverride ?? RECONNECT_DELAYS_MS[this.reconnectAttempt];
+    this.reconnectAttempt += 1;
+    this.reconnecting = true;
+
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null;
+      if (this.leaving || !this.hasJoined) {
+        this.reconnecting = false;
+        return;
+      }
+      this.connectToHost(this.roomCode, this.playerName, this.role, { isReconnect: true });
+    }, delay);
+  },
+
+  manualReconnect() {
+    if (!this.roomCode || !this.playerName) return;
+    this.leaving = false;
+    this.hasJoined = true;
+    this.reconnectAttempt = 0;
+    this.reconnecting = true;
+    this.hideReconnectBanner();
+    this.connectToHost(this.roomCode, this.playerName, this.role, { isReconnect: true });
+  },
+
+  async connectToHost(code, name, role = 'fighter', { isReconnect = false } = {}) {
     this.cleanupPeer();
+    this.bindLifecycleEvents();
+    this.roomCode = code;
+    this.playerName = name;
+    this.role = role === 'audience' ? 'audience' : 'fighter';
+    this.leaving = false;
+
+    if (!isReconnect) {
+      this.hasJoined = false;
+      this.reconnectAttempt = 0;
+      this.reconnecting = false;
+      this.clearReconnectTimer();
+      this.hideReconnectBanner();
+    }
+
     if (typeof window.Peer !== 'function') {
-      showToast('Carregando conexão P2P...');
+      if (!isReconnect) showToast('Carregando conexão P2P...');
       try {
         await loadScriptOnce('./vendor/peerjs.min.js');
       } catch (e) {
-        showToast('Não foi possível carregar a conexão P2P. Recarregue a página.');
+        if (isReconnect) {
+          this.reconnecting = false;
+          this.scheduleReconnect();
+        } else {
+          showToast('Não foi possível carregar a conexão P2P. Recarregue a página.');
+        }
         return;
       }
     }
 
     if (typeof window === 'undefined' || typeof window.Peer !== 'function') {
-      showToast('PeerJS não carregou. Recarregue a página.');
+      if (!isReconnect) showToast('PeerJS não carregou. Recarregue a página.');
       return;
     }
 
@@ -132,36 +351,78 @@ export const Phone = {
 
         conn.on('open', () => {
           this.roomCode = code;
+          this.hasJoined = true;
+          this.reconnecting = false;
+          this.reconnectAttempt = 0;
+          this.clearReconnectTimer();
+          this.hideReconnectBanner();
+
           const pill = document.getElementById('phone-room-pill');
           if (pill) {
             pill.textContent = code;
             pill.classList.remove('hidden');
           }
-          conn.send(role === 'audience'
+          conn.send(this.role === 'audience'
             ? { type: 'join', name, role: 'audience' }
             : { type: 'join', name });
-          if (role === 'audience') {
-            this.showView('phone-spectator');
-          } else {
-            this.showView('phone-workshop');
-            this.renderWorkshop();
+          if (!isReconnect) {
+            if (this.role === 'audience') {
+              this.showView('phone-spectator');
+            } else {
+              this.showView('phone-workshop');
+              this.renderWorkshop();
+            }
           }
         });
 
         conn.on('data', data => this.handleServerMessage(data));
         conn.on('close', () => {
-          showToast('Conexão com a TV foi encerrada.');
+          if (this.leaving) return;
+          if (this.hasJoined) {
+            this.reconnecting = false;
+            this.handleConnectionLost();
+          } else {
+            showToast('Conexão com a TV foi encerrada.');
+          }
         });
         conn.on('error', err => {
-          showToast(translatePeerError(err));
+          if (this.leaving) return;
+          if (this.hasJoined) {
+            this.reconnecting = false;
+            this.handleConnectionLost();
+          } else {
+            showToast(translatePeerError(err));
+          }
         });
       });
 
+      peer.on('disconnected', () => {
+        if (this.leaving) return;
+        try {
+          peer.reconnect();
+        } catch (e) {}
+        if (this.hasJoined && (!this.conn || !this.conn.open)) {
+          this.reconnecting = false;
+          this.handleConnectionLost();
+        }
+      });
+
       peer.on('error', err => {
-        showToast(translatePeerError(err));
+        if (this.leaving) return;
+        if (this.hasJoined) {
+          this.reconnecting = false;
+          this.handleConnectionLost();
+        } else {
+          showToast(translatePeerError(err));
+        }
       });
     } catch (err) {
-      showToast(translatePeerError(err));
+      if (this.hasJoined && !this.leaving) {
+        this.reconnecting = false;
+        this.handleConnectionLost();
+      } else {
+        showToast(translatePeerError(err));
+      }
     }
   },
 
@@ -169,6 +430,10 @@ export const Phone = {
     if (!msg || typeof msg !== 'object') return;
 
     if (msg.type === 'join_error') {
+      this.hasJoined = false;
+      this.reconnecting = false;
+      this.clearReconnectTimer();
+      this.hideReconnectBanner();
       showToast(msg.message || 'Não foi possível entrar na sala.');
       document.getElementById('phone-room-pill')?.classList.add('hidden');
       this.showView('phone-join');
@@ -562,11 +827,18 @@ export const Phone = {
         ? 'Seu galo está no octógono agora! Torça olhando pra TV!'
         : 'Acompanhe o combate ao vivo na TV.';
     } else if (msg.phase === 'bracket') {
-      badge.textContent = 'Chaveamento na TV';
-      title.textContent = inCurrentFight ? 'Você vai lutar já já!' : 'Prepare-se!';
-      desc.textContent = msg.autoShowPaused
-        ? 'Show automático pausado na TV.'
-        : 'A próxima luta vai começar sozinha na TV!';
+      const vsTitle = msg.currentMatch?.fighterA && msg.currentMatch?.fighterB
+        ? `${msg.currentMatch.fighterA.name} vs ${msg.currentMatch.fighterB.name}`
+        : 'Prepare-se!';
+      badge.textContent = inCurrentFight ? '⚔️ SUA LUTA É AGORA!' : 'Chaveamento na TV';
+      title.textContent = vsTitle;
+      if (inCurrentFight) {
+        desc.textContent = 'Fique atento! Prepare-se para escolher sua carta e os eventos no celular.';
+      } else {
+        desc.textContent = msg.autoShowPaused
+          ? 'Show pausado na TV. Aposte abaixo!'
+          : 'Próxima luta na TV — aposte abaixo!';
+      }
     } else if (isAudience) {
       badge.textContent = '👀 Plateia VIP';
       title.textContent = 'Na Arquibancada!';
@@ -605,9 +877,12 @@ export const Phone = {
     }
 
     slot.classList.remove('hidden');
+    if (this.activePromptIdRendered === pr.promptId && pr.kind === 'hijack_rap_verse' && !pr.pickedChoiceId && slot.querySelector?.('.rap-compose-form')) {
+      return;
+    }
     slot.replaceChildren();
 
-    const durationSec = Math.max(1, Math.round((pr.durationMs || 8000) / 1000));
+    const durationSec = Math.max(1, Math.round((pr.durationMs || 20000) / 1000));
     if (this.activePromptIdRendered !== pr.promptId) {
       this.clearPromptCountdown();
       this.activePromptIdRendered = pr.promptId;
@@ -623,6 +898,12 @@ export const Phone = {
     timerSpan.textContent = pr.pickedChoiceId ? '✅ Enviado!' : `⏱️ ${this.promptRemainingSec}s`;
     header.append(titleSpan, timerSpan);
     slot.appendChild(header);
+    if (pr.subtitle) {
+      const subEl = document.createElement('div');
+      subEl.className = 'prompt-subtitle';
+      subEl.textContent = pr.subtitle;
+      slot.appendChild(subEl);
+    }
 
     if (!pr.pickedChoiceId && this.promptCountdownInterval === null) {
       this.promptCountdownInterval = setInterval(() => {
@@ -633,6 +914,15 @@ export const Phone = {
       }, 1000);
     } else if (pr.pickedChoiceId) {
       this.clearPromptCountdown();
+    }
+
+    if (pr.kind === 'hijack_rps') {
+      this.renderRpsWheel(slot, pr);
+      return;
+    }
+    if (pr.kind === 'hijack_rap_verse') {
+      this.renderRapCompose(slot, pr);
+      return;
     }
 
     for (const opt of pr.options) {
@@ -661,6 +951,110 @@ export const Phone = {
         this.send({ type: 'prompt_choice', promptId: pr.promptId, choiceId: opt.choiceId });
       });
       slot.appendChild(btn);
+    }
+  },
+
+  renderRapCompose(slot, pr) {
+    const opt = pr.options[0] || {};
+    const end1 = opt.end1 || 'prima';
+    const end2 = opt.end2 || 'crina';
+
+    if (pr.pickedChoiceId) {
+      const box = document.createElement('div');
+      box.className = 'rap-submitted-box';
+      box.textContent = pr.pickedChoiceId;
+      slot.appendChild(box);
+      return;
+    }
+
+    const form = document.createElement('div');
+    form.className = 'rap-compose-form';
+
+    const makeRow = (endWord, placeholder) => {
+      const row = document.createElement('div');
+      row.className = 'rap-line-row';
+      const inp = document.createElement('input');
+      inp.type = 'text';
+      inp.maxLength = 46;
+      inp.className = 'text-input rap-line-input';
+      inp.placeholder = placeholder;
+      const word = document.createElement('span');
+      word.className = 'rap-end-word';
+      word.textContent = endWord;
+      row.append(inp, word);
+      return { row, inp };
+    };
+
+    const r1 = makeRow(end1, '1º verso...');
+    const r2 = makeRow(end2, '2º verso...');
+    const sendBtn = document.createElement('button');
+    sendBtn.type = 'button';
+    sendBtn.className = 'btn-gold';
+    sendBtn.textContent = '🎤 Enviar Rima!';
+
+    const submit = () => {
+      const a = (r1.inp.value || '').trim();
+      const b = (r2.inp.value || '').trim();
+      if (!a || !b) {
+        showToast('Complete os dois versos antes de enviar!');
+        return;
+      }
+      const line1 = a.toLowerCase().endsWith(end1.toLowerCase()) ? a : `${a} ${end1}`;
+      const line2 = b.toLowerCase().endsWith(end2.toLowerCase()) ? b : `${b} ${end2}`;
+      this.send({ type: 'prompt_choice', promptId: pr.promptId, choiceId: opt.choiceId, text: `${line1}\n${line2}` });
+    };
+
+    sendBtn.addEventListener('click', submit);
+    r2.inp.addEventListener('keydown', ev => { if (ev.key === 'Enter') submit(); });
+    form.append(r1.row, r2.row, sendBtn);
+    slot.appendChild(form);
+  },
+
+  renderRpsWheel(slot, pr) {
+    const wheel = document.createElement('div');
+    wheel.className = 'rps-wheel';
+
+    const svgWrap = document.createElement('div');
+    svgWrap.className = 'rps-wheel-svg-wrap';
+    svgWrap.innerHTML = buildRpsWheelSvg(pr.pickedChoiceId || '');
+    wheel.appendChild(svgWrap);
+
+    let pickedOpt = null;
+    for (const opt of pr.options) {
+      const node = RPS_WHEEL_NODES[opt.choiceId];
+      if (!node) continue;
+      const picked = pr.pickedChoiceId === opt.choiceId;
+      if (picked) pickedOpt = opt;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `rps-node-btn ${picked ? 'is-picked' : pr.pickedChoiceId ? 'is-dimmed' : ''}`.trim();
+      btn.disabled = Boolean(pr.pickedChoiceId);
+      btn.style.left = `${(node.x / RPS_WHEEL_W) * 100}%`;
+      btn.style.top = `${(node.y / RPS_WHEEL_H) * 100}%`;
+      btn.style.borderColor = picked ? '#7ed179' : node.color;
+      btn.style.background = node.bg;
+      btn.title = `${opt.title}: ${opt.subtitle}`;
+
+      const em = document.createElement('span');
+      em.className = 'rps-node-emoji';
+      em.textContent = opt.emoji || '✨';
+      const lbl = document.createElement('span');
+      lbl.className = 'rps-node-title';
+      lbl.textContent = opt.title || '';
+      btn.append(em, lbl);
+
+      btn.addEventListener('click', () => {
+        this.send({ type: 'prompt_choice', promptId: pr.promptId, choiceId: opt.choiceId });
+      });
+      wheel.appendChild(btn);
+    }
+    slot.appendChild(wheel);
+
+    if (pickedOpt) {
+      const sum = document.createElement('div');
+      sum.className = 'rps-picked-summary';
+      sum.textContent = `✅ ${pickedOpt.emoji} ${pickedOpt.title}: ${pickedOpt.subtitle}`;
+      slot.appendChild(sum);
     }
   },
 
@@ -871,9 +1265,16 @@ export const Phone = {
     }
 
     this.resetLeaveButton();
+    this.leaving = true;
+    this.hasJoined = false;
+    this.reconnecting = false;
+    this.reconnectAttempt = 0;
+    this.clearReconnectTimer();
+    this.hideReconnectBanner();
     this.send({ type: 'leave' });
     this.cleanupPeer();
     this.roomCode = '';
+    this.playerName = '';
     const pill = document.getElementById('phone-room-pill');
     if (pill) {
       pill.textContent = '----';

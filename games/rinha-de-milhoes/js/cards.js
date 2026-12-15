@@ -1,17 +1,17 @@
 export const ROUND_CARDS = Object.freeze([
-  { id: 'giant', emoji: '🦖', title: 'Galo Gigante', effect: 'Fica grandão e bate pesado' },
-  { id: 'minions', emoji: '🐣', title: '3 Mini-Galos', effect: 'Filhotes infernizam o rival' },
-  { id: 'bomb_rain', emoji: '💣', title: 'Chuva de Bombas', effect: 'Cai bomba do céu na arena' },
-  { id: 'pinball', emoji: '🔮', title: 'Modo Pinball', effect: 'Todo mundo quica feito doido' },
-  { id: 'balloon', emoji: '🎈', title: 'Galo Balão', effect: 'Flutua leve e desvia no ar' },
-  { id: 'red_card', emoji: '🟥', title: 'Cartão Vermelho', effect: 'Juiz trava o rival na bronca' }
+  { id: 'giant', emoji: '🦖', title: 'Galo Gigante', effect: 'Maior e mais forte' },
+  { id: 'minions', emoji: '🐣', title: '3 Mini-Galos', effect: '3 pintinhos atacam junto' },
+  { id: 'bomb_rain', emoji: '💣', title: 'Chuva de Bombas', effect: 'Chovem bombas na arena' },
+  { id: 'pinball', emoji: '🔮', title: 'Modo Pinball', effect: 'Quica rápido nas cordas' },
+  { id: 'balloon', emoji: '🎈', title: 'Galo Balão', effect: 'Mais leve, desvia fácil' },
+  { id: 'red_card', emoji: '🟥', title: 'Cartão Vermelho', effect: 'Juiz paralisa o rival' }
 ]);
 
 export const CARD_MODIFIERS = Object.freeze([
-  { id: 'unlucky', suffix: '...do Azar', badge: '🎲', effect: 'Pode sair pela culatra!' },
-  { id: 'turbo', suffix: '...Modo Turbo', badge: '⚡', effect: 'Tudo mais rápido e agudo!' },
-  { id: 'hat_bet', suffix: '...Valendo o Chapéu', badge: '🎩', effect: 'Arrisca perder 1 acessório!' },
-  { id: 'sneaky', suffix: '...na Sacanagem', badge: '⏱️', effect: 'Dispara só após 3s de suspense!' }
+  { id: 'unlucky', suffix: '...do Azar', badge: '🎲', effect: 'Pode falhar!' },
+  { id: 'turbo', suffix: '...Modo Turbo', badge: '⚡', effect: 'Tudo 2× mais rápido' },
+  { id: 'hat_bet', suffix: '...Valendo o Chapéu', badge: '🎩', effect: 'Arrisca 1 acessório' },
+  { id: 'sneaky', suffix: '...na Sacanagem', badge: '⏱️', effect: 'Ativa após 3s' }
 ]);
 
 export function getCardById(cardId) {

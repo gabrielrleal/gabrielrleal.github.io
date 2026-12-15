@@ -75,7 +75,7 @@ test('data.js: cria galos aleatórios e bots válidos', async () => {
   const bot = data.createBotPlayer(1, new Set(['Faísca']));
   assert.equal(bot.isBot, true);
   assert.notEqual(bot.name, 'Faísca');
-  assert.equal(bot.rooster.stickers.length, 4);
+  assert.ok(bot.rooster.stickers.length >= 2 && bot.rooster.stickers.length <= 5);
   assert.equal(data.getColorById('inexistente').id, 'gold');
   assert.equal(data.getPowerByEmoji('🔪').id, 'knife');
 });

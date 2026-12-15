@@ -1148,3 +1148,107 @@ test('Party Chaos E2E (#48/#52/#53/#54 + Fases 1-3): Plateia, Suborno 1x, Torcid
     env.teardown();
   }
 });
+
+test('UX de Prompts (Carta 15s / Jo-Ken-Pô 14s + subtítulo) e Reconexão Automática no Celular', async () => {
+  const env = setupRinhaDom();
+  const { TV } = await importEsm('games/rinha-de-milhoes/js/tv-host.js');
+  const { Phone } = await importEsm('games/rinha-de-milhoes/js/phone-controller.js');
+  const { startGenreHijack, stepFightSim } = await importEsm('games/rinha-de-milhoes/js/arena-sim.js');
+  const { HIJACK_TYPES } = await importEsm('games/rinha-de-milhoes/js/minigames.js');
+  const { clearRenderCaches } = await importEsm('games/rinha-de-milhoes/js/rooster-render.js');
+
+  clearRenderCaches();
+  try {
+    TV.startHost();
+    const makeConn = peerId => {
+      const c = new env.FakeConn(peerId, TV.peer);
+      c.remoteConn = { open: true, emit() {} };
+      c.received = [];
+      c.send = payload => c.received.push(payload);
+      return c;
+    };
+
+    const p1Conn = makeConn('phone-ux-1');
+    const p2Conn = makeConn('phone-ux-2');
+    TV.handleClientMessage(p1Conn, { type: 'join', name: 'Galo Um' });
+    TV.handleClientMessage(p2Conn, { type: 'join', name: 'Galo Dois' });
+    TV.startTournament();
+
+    // Carta na Manga tem 22s e subtítulo renderizado no celular
+    const p1Sync = p1Conn.received.at(-1);
+    assert.equal(p1Sync.activePrompt?.kind, 'round_card');
+    assert.equal(p1Sync.activePrompt?.durationMs, 22000);
+    Phone.playerId = p1Sync.you.id;
+    Phone.renderSpectator(p1Sync);
+    const slot = env.elements.get('phone-prompt-slot');
+    assert.equal(slot.classList.contains('hidden'), false);
+    const subEl = slot.children.find(ch => ch.className === 'prompt-subtitle');
+    assert.ok(subEl && subEl.textContent.includes('carta'));
+
+    // Resolve carta para liberar a luta
+    TV.handleClientMessage(p1Conn, {
+      type: 'prompt_choice',
+      promptId: p1Sync.activePrompt.promptId,
+      choiceId: p1Sync.activePrompt.options[0].choiceId
+    });
+    const p2Sync = p2Conn.received.at(-1);
+    TV.handleClientMessage(p2Conn, {
+      type: 'prompt_choice',
+      promptId: p2Sync.activePrompt.promptId,
+      choiceId: p2Sync.activePrompt.options[0].choiceId
+    });
+
+    // Jo-Ken-Pô: whistle 3.5s -> choice 20.0s + prompt 20000ms
+    TV.startNextMatch();
+    TV.stopFightLoop();
+    const rpsSpec = HIJACK_TYPES.find(h => h.id === 'rps');
+    startGenreHijack(TV.sim, rpsSpec);
+    assert.equal(TV.sim.subState, 'hijack_whistle');
+    assert.equal(TV.sim.hijack.timer, 3.5);
+    for (let i = 0; i < 72; i += 1) stepFightSim(TV.sim, 0.05, () => 0.5);
+    assert.equal(TV.sim.subState, 'hijack_choice');
+    assert.ok(TV.sim.hijack.timer > 19.5 && TV.sim.hijack.timer <= 20.0);
+    TV.maybeOrchestrateHijack();
+    const rpsSync = p1Conn.received.at(-1);
+    assert.equal(rpsSync.activePrompt?.kind, 'hijack_rps');
+    assert.equal(rpsSync.activePrompt?.durationMs, 20000);
+    assert.ok(rpsSync.activePrompt?.subtitle.includes('Ciclo dos 5 Elementos'));
+    Phone.playerId = rpsSync.you.id;
+    Phone.renderPromptSlot(rpsSync);
+    const wheelEl = slot.children.find(ch => ch.className === 'rps-wheel');
+    assert.ok(wheelEl, 'Deve renderizar o pentagrama de 5 elementos');
+    const nodeBtns = wheelEl.children.filter(ch => (ch.className || '').includes('rps-node-btn'));
+    assert.equal(nodeBtns.length, 5);
+    const svgHtml = wheelEl.children[0]?.innerHTML || '';
+    for (const verb of ['derrete', 'queima', 'apaga', 'enferruja', 'represa', 'abafa', 'rompe', 'absorve', 'corta', 'escava']) {
+      assert.ok(svgHtml.includes(verb), `SVG deve conter ${verb}`);
+    }
+
+    // Reconexão automática no Phone: queda silenciosa agenda retry sem mostrar banner de imediato
+    Phone.openPhoneMode(TV.roomCode);
+    Phone.connectToHost(TV.roomCode, 'Galo Um', 'fighter');
+    await new Promise(r => setTimeout(r, 20));
+    assert.equal(Phone.hasJoined, true);
+    assert.ok(!env.elements.get('phone-reconnect-banner') || env.elements.get('phone-reconnect-banner').classList.contains('hidden'));
+
+    Phone.conn.emit('close');
+    assert.equal(Phone.reconnecting, true);
+    assert.equal(Phone.reconnectAttempt, 1);
+    assert.ok(!env.elements.get('phone-reconnect-banner') || env.elements.get('phone-reconnect-banner').classList.contains('hidden'));
+
+    // Após esgotar tentativas automáticas, exibe banner de fallback e manualReconnect oculta
+    Phone.clearReconnectTimer();
+    Phone.reconnecting = false;
+    Phone.reconnectAttempt = 5;
+    Phone.scheduleReconnect();
+    assert.equal(Phone.reconnectBannerEl.classList.contains('hidden'), false);
+    Phone.manualReconnect();
+    assert.equal(Phone.reconnectBannerEl.classList.contains('hidden'), true);
+
+    Phone.leaveRoom();
+    TV.cleanup();
+  } finally {
+    clearRenderCaches();
+    env.teardown();
+  }
+});
