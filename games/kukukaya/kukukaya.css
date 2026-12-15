@@ -407,43 +407,43 @@ textarea:focus-visible,
 #card1-title,
 #card2-arcana,
 #card3-title {
-  letter-spacing: 0.04em;
-  font-size: clamp(10px, 0.95vw, 13px);
-  line-height: 1.2;
+  letter-spacing: 0.02em;
+  font-size: clamp(9.5px, 0.9vw, 12px);
+  line-height: 1.18;
 }
+.card-footer-pad { padding-left: 4px; padding-right: 4px; }
+#tv-view-reveal > div:first-child { gap: 10px; }
 #tv-view-reveal {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto minmax(0, 1fr);
   height: 100%;
   min-width: 0;
-  gap: clamp(6px, 1vh, 12px);
-  padding-top: clamp(8px, 1vh, 12px);
-  padding-bottom: clamp(10px, 1.4vh, 16px);
+  gap: clamp(6px, 1.1vh, 12px);
+  padding-top: clamp(6px, 1vh, 12px);
+  padding-bottom: clamp(6px, 1vh, 12px);
+  align-content: space-between;
 }
 #tv-view-reveal > div { min-width: 0; }
+#tv-view-reveal .reveal-controls { margin-top: 0; }
 #tv-view-reveal .tarot-stage {
   min-height: 0;
   min-width: 0;
-  height: 100%;
-  max-width: 100%;
   margin: 0;
   padding: 0;
+  align-items: center;
 }
 #tv-view-reveal .tarot-slot {
-  height: 100%;
-  max-height: 336px;
+  height: clamp(184px, 34vh, 296px);
   width: auto;
-  max-width: 224px;
+  max-width: 198px;
   aspect-ratio: 2 / 3;
 }
 #tv-view-reveal > div:last-child {
-  display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
+  display: flex;
+  flex-direction: column;
   width: 100%;
-  height: 100%;
   min-height: 0;
-  max-height: none;
   align-self: stretch;
   overflow: visible;
 }
@@ -451,13 +451,16 @@ textarea:focus-visible,
   width: 100%;
   min-width: 0;
   max-width: 100%;
+  font-size: clamp(1rem, 2.2vh, 1.38rem);
+  line-height: 1.35;
   overflow-wrap: anywhere;
   word-break: normal;
 }
-#tv-view-reveal > div:last-child > div:first-child { min-width: 0; min-height: 0; overflow-y: auto; }
-#tv-view-reveal > div:last-child > div:last-child {
-  min-height: 56px;
-  padding: 12px 8px 10px;
+#tv-view-reveal > div:last-child > div:first-child {
+  min-width: 0;
+  min-height: clamp(88px, 15vh, 128px);
+  max-height: clamp(120px, 23vh, 185px);
+  overflow-y: auto;
 }
 
 @media (max-width: 700px) {
@@ -478,9 +481,8 @@ textarea:focus-visible,
   #screen-tv { padding: 10px 14px; }
   #screen-tv > header { padding-bottom: 6px; }
   #screen-tv > header h1 { font-size: 18px; }
-  #tv-view-reveal { gap: 5px; grid-template-rows: auto minmax(0, 1fr) auto; padding-bottom: 10px; }
-  #tv-view-reveal > div:first-child > div:first-child { margin-bottom: 10px; }
-  #tv-view-reveal .tarot-slot { max-height: 268px; }
+  #tv-view-reveal { gap: 5px; padding-bottom: 8px; }
+  #tv-view-reveal .tarot-slot { height: clamp(168px, 31vh, 246px); }
   #tv-view-reveal .tarot-face { padding: 8px 9px; gap: 4px; }
   .tarot-corner { width: 10px; height: 10px; }
   .tarot-corner.tl { top: 7px; left: 7px; }
@@ -490,12 +492,10 @@ textarea:focus-visible,
   #card1-emojis { font-size: clamp(1.35rem, 2.6vw, 2.15rem); }
   .card-emoji-solo { font-size: clamp(1.9rem, 3.6vw, 2.95rem); }
   .card-emoji-symbol { font-size: clamp(1.7rem, 3.6vw, 2.75rem); }
-  #card1-title, #card2-arcana, #card3-title { font-size: clamp(11px, 1.35vw, 14px); }
+  #card1-title, #card2-arcana, #card3-title { font-size: clamp(9.5px, 0.95vw, 12px); letter-spacing: 0.02em; }
   #tv-view-reveal > div:nth-child(1) .xilo-frame { padding-top: 6px; padding-bottom: 6px; }
-  #tv-view-reveal > div:last-child .xilo-frame { min-height: 0; padding-top: 6px; padding-bottom: 6px; }
-  #tv-interpretation-box { font-size: 16px; line-height: 1.25; }
-  #tv-view-reveal > div:last-child > div:last-child { padding: 10px 8px 10px; }
-  #tv-view-reveal > div:last-child button { padding-top: 8px; padding-bottom: 8px; }
+  #tv-view-reveal > div:last-child .xilo-frame { min-height: 0; padding-top: 8px; padding-bottom: 8px; }
+  #tv-interpretation-box { font-size: clamp(0.95rem, 2vh, 1.18rem); line-height: 1.28; }
   #tv-view-voting, #tv-view-results { padding-top: 4px; padding-bottom: 8px; }
   #tv-view-voting > div:first-child { margin-bottom: 6px; }
   #tv-view-voting > div:first-child h2 { margin-top: 2px; font-size: 22px; }
@@ -523,13 +523,31 @@ textarea:focus-visible,
   #btn-new-round { padding: 8px 18px; font-size: 14px; }
 }
 
-/* Smart TVs com escala 2x (ex: Android TV / TCL 960x540 ou 854x480) */
+/* Smart TVs e Desktop: aproveitamento total da tela sem scroll no Lobby */
 @media (min-width: 720px) {
+  #screen-tv { height: 100dvh; overflow: hidden; padding: clamp(8px, 1.5vh, 18px) clamp(14px, 2.2vw, 28px); }
+  #screen-tv > #tv-view-lobby { overflow-y: auto; justify-content: flex-start; padding: 4px 8px; }
   #tv-view-lobby > div {
-    grid-template-columns: minmax(230px, 5fr) minmax(0, 7fr);
-    gap: 16px;
+    margin-top: auto;
+    margin-bottom: auto;
+    grid-template-columns: minmax(220px, 4.4fr) minmax(0, 7.6fr);
+    gap: clamp(12px, 2vw, 24px);
     align-items: center;
   }
+  #tv-view-lobby > div > div { grid-column: auto; }
+  #tv-view-lobby .xilo-frame { padding: clamp(10px, 1.8vh, 18px) clamp(12px, 1.6vw, 20px); }
+  #tv-qrcode { min-height: 0; margin: clamp(4px, 0.9vh, 10px) 0; }
+  #tv-qrcode img,
+  #tv-qrcode canvas { width: clamp(108px, 20vh, 176px); height: clamp(108px, 20vh, 176px); }
+  #tv-room-code-big { font-size: clamp(1.75rem, 4.4vh, 2.85rem); line-height: 1.05; }
+  #tv-qr-hint { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #tv-view-lobby > div > div:last-child { gap: clamp(8px, 1.4vh, 16px); }
+  #tv-view-lobby h2 { font-size: clamp(1.2rem, 2.6vh, 1.85rem); line-height: 1.15; }
+  #tv-view-lobby h2 + p { font-size: clamp(0.75rem, 1.35vh, 0.88rem); line-height: 1.3; }
+  #tv-lobby-slots { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(6px, 1vh, 10px); }
+  #tv-lobby-slots > div { min-height: clamp(84px, 13.5vh, 114px); padding: clamp(6px, 1vh, 12px) 8px; }
+  #tv-lobby-slots > div > div:first-child { font-size: clamp(1.35rem, 3vh, 1.85rem); margin-bottom: 2px; }
+  #tv-lobby-slots .lobby-remove-btn { margin-top: 4px; padding: 2px 8px; font-size: 10px; }
 }
 
 @media (max-height: 620px) {
@@ -1010,8 +1028,8 @@ textarea:focus-visible,
   border-color: var(--gold);
 }
 
-/* Bug #2: evitar corte no Lobby TV e Landing em janelas menores (ex: 640x640) */
-@media (max-width: 1023px), (max-height: 700px) {
+/* Scroll apenas quando as colunas empilham em janelas estreitas (< 720px) */
+@media (max-width: 719px) {
   #screen-tv > #tv-view-lobby {
     overflow-y: auto;
     justify-content: flex-start;

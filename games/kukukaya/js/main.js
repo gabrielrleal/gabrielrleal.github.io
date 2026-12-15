@@ -105,6 +105,16 @@ window.addEventListener('DOMContentLoaded', () => {
     document.getElementById('btn-back-central')?.focus();
   });
   document.getElementById('btn-confirm-exit')?.addEventListener('click', closeToCentral);
+  const tutModal = document.getElementById('modal-tutorial');
+  const openTut = () => {
+    tutModal?.classList.remove('hidden');
+    document.getElementById('btn-close-tutorial')?.focus();
+  };
+  const closeTut = () => tutModal?.classList.add('hidden');
+  document.getElementById('btn-landing-tutorial')?.addEventListener('click', openTut);
+  document.getElementById('btn-tv-tutorial')?.addEventListener('click', openTut);
+  document.getElementById('btn-close-tutorial')?.addEventListener('click', closeTut);
+  tutModal?.addEventListener('click', e => { if (e.target === tutModal) closeTut(); });
   document.getElementById('btn-fill-bots').addEventListener('click', async () => {
     const TV = await loadTV();
     TV.fillWithBots();

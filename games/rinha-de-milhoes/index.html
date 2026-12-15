@@ -48,14 +48,29 @@ Os celulares conectados serão desconectados e o chaveamento atual será perdido
 </div>
 </div>
 </div>
+<div id="modal-tutorial" class="hidden modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-tut-title">
+<div class="xilo-frame modal-dialog">
+<h3 id="modal-tut-title" class="font-ritual" style="margin:0 0 8px;color:var(--gold-bright);">🐓 Como Jogar Rinha de Milhões</h3>
+<div class="tv-muted" style="font-size:.86rem;line-height:1.45;display:flex;flex-direction:column;gap:8px;margin-bottom:14px;">
+<p style="margin:0;"><strong>1. Entre no celular:</strong> escaneie o QR Code ou digite o código (2 a 8 galos; dá pra completar com Bots).</p>
+<p style="margin:0;"><strong>2. Monte seu galo:</strong> escolha nome, cor, 1 poder especial e posicione adesivos no palco.</p>
+<p style="margin:0;"><strong>3. Cartas e eventos:</strong> escolha Cartas na Manga e decida Jo-Ken-Pô, Rinha de Caranguejos ou Rima pelo celular.</p>
+<p style="margin:0;"><strong>4. Torça e suborne:</strong> fora da luta, aposte no vencedor, mande reações e suborne o Juiz (1×)!</p>
+</div>
+<div class="modal-actions" style="justify-content:flex-end;margin-top:0;">
+<button id="btn-close-tutorial" type="button" class="btn-gold">Entendi!</button>
+</div>
+</div>
+</div>
 <!-- =========================================================
 TELA 0: LANDING
 ========================================================== -->
 <main id="screen-landing" class="landing-shell">
-<div class="landing-top-row">
+<div class="landing-top-row" style="gap:8px;">
 <button id="btn-landing-back" type="button" class="hidden btn-ghost" title="Voltar à central">
 <span aria-hidden="true">←</span> Central
 </button>
+<button id="btn-landing-tutorial" type="button" class="btn-ghost">❓ Como Jogar</button>
 </div>
 <div class="landing-inner">
 <div class="landing-pill font-mono-code">
@@ -94,6 +109,7 @@ TELA 1: TV (HOST)
 <span class="font-ritual tv-brand">🐓 Rinha de Milhões</span>
 </div>
 <div class="tv-topbar-right">
+<button id="btn-tv-tutorial" type="button" class="btn-ghost">❓ Como Jogar</button>
 <button id="btn-tv-mute" type="button" class="btn-ghost tv-mute-btn" aria-label="Silenciar som" title="Som">🔊</button>
 <span class="tv-badge font-mono-code">SALA: <strong id="tv-room-code">----</strong></span>
 <span class="tv-badge">👥 <span><span id="tv-player-count">0</span>/8</span></span>

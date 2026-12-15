@@ -59,12 +59,29 @@
     </div>
   </div>
 
+  <!-- Modal Tutorial: Como Jogar -->
+  <div id="modal-tutorial" class="hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="modal-tut-title">
+    <div class="xilo-frame rounded-2xl bg-[#111527] max-w-md w-full p-6 anim-fade">
+      <h3 id="modal-tut-title" class="font-ritual text-xl text-amber-300 mb-3">🔮 Como Jogar Kukukaya</h3>
+      <div class="text-sm text-[#f4ecd8]/85 flex flex-col gap-2 mb-5 leading-relaxed">
+        <p><strong>1. Entre no celular:</strong> escaneie o QR Code ou digite o código da sala (3 a 8 jogadores; você pode completar com Bots).</p>
+        <p><strong>2. Forje a carta:</strong> no celular, escolha Arcano, Símbolo, Título e escreva o início da profecia.</p>
+        <p><strong>3. Sele o destino:</strong> complete a última parte da leitura secreta sorteada para a mesa.</p>
+        <p><strong>4. Leia e vote:</strong> a TV revela as cartas — leia em voz alta, reaja ao vivo e vote na mais engraçada!</p>
+      </div>
+      <div class="flex justify-end">
+        <button id="btn-close-tutorial" type="button" class="btn-gold px-5 py-2.5 rounded-xl text-sm touch-target cursor-pointer">Entendi!</button>
+      </div>
+    </div>
+  </div>
+
   <!-- =========================================================
        TELA 0: ESCOLHA DE MODO (LANDING)
   ========================================================== -->
   <main id="screen-landing" class="relative z-10 min-h-screen flex flex-col items-center justify-center p-5">
     <div class="max-w-xl w-full text-center anim-fade">
-      <div class="flex justify-end mb-4">
+      <div class="flex justify-end gap-2 mb-4">
+        <button id="btn-landing-tutorial" type="button" class="btn-ghost px-3 py-1.5 rounded-lg text-sm cursor-pointer">❓ Como Jogar</button>
         <button id="btn-landing-back" class="hidden btn-ghost px-3 py-1.5 rounded-lg text-sm cursor-pointer" title="Voltar à central">
           <span aria-hidden="true">←</span> Central
         </button>
@@ -134,6 +151,10 @@
         <div class="px-3 py-1.5 rounded-lg bg-[#131729] border border-amber-500/40 font-mono-code text-sm">
           SALA: <strong id="tv-room-code-header" class="text-amber-300 tracking-widest">----</strong>
         </div>
+        <button id="btn-tv-tutorial" type="button" class="btn-ghost px-3 py-1.5 rounded-lg text-xs sm:text-sm cursor-pointer">❓ Como Jogar</button>
+        <button id="btn-reveal-auto" type="button" class="hidden btn-ghost border-amber-400/50 text-amber-300 px-3 py-1.5 rounded-lg text-xs sm:text-sm cursor-pointer">
+          ⏸️ Pausar Show
+        </button>
         <button id="btn-toggle-sound" class="btn-ghost px-3 py-1.5 rounded-lg text-xs sm:text-sm flex items-center gap-1.5 cursor-pointer">
           <span id="sound-icon">🥁</span> Som: ON
         </button>
@@ -229,18 +250,25 @@
     ========================================================== -->
     <div id="tv-view-reveal" class="hidden relative flex-1 flex flex-col justify-between py-3 gap-4 anim-fade">
       <div id="tv-reactions-layer" aria-hidden="true"></div>
-      <!-- TOPO: Pergunta Secreta -->
-      <div class="text-center max-w-4xl mx-auto w-full">
-        <div class="inline-flex items-center gap-2 text-[11px] sm:text-xs font-mono-code uppercase tracking-[0.22em] text-amber-400 mb-1.5">
-          <span>✦ Tiragem <span id="tv-reveal-index">1</span> de <span id="tv-reveal-total">4</span></span>
-          <span>•</span>
-          <span id="tv-reveal-tempo-label" class="text-rose-400 font-bold">Abertura</span>
+      <!-- TOPO: Controles + Pergunta Secreta -->
+      <div class="max-w-5xl mx-auto w-full flex flex-col gap-1.5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="inline-flex items-center gap-2 text-[11px] sm:text-xs font-mono-code uppercase tracking-[0.22em] text-amber-400">
+            <span>✦ Tiragem <span id="tv-reveal-index">1</span> de <span id="tv-reveal-total">4</span></span>
+            <span>•</span>
+            <span id="tv-reveal-tempo-label" class="text-rose-400 font-bold">Abertura</span>
+          </div>
+          <div class="flex flex-wrap items-center justify-center gap-2 reveal-controls">
+            <button id="btn-reveal-next" class="hidden btn-gold px-4 py-2 rounded-xl text-xs sm:text-sm cursor-pointer">
+              Carta I — O Presságio
+            </button>
+          </div>
         </div>
-        <div class="xilo-frame rounded-2xl bg-[#101424]/95 px-5 py-3">
+        <div class="xilo-frame rounded-2xl bg-[#101424]/95 px-4 py-2 text-center">
           <p class="text-[11px] sm:text-xs uppercase tracking-[0.22em] text-amber-300/85 font-mono-code">
             A Sorte de <strong id="tv-reveal-target" class="text-amber-300 text-sm sm:text-base">---</strong>
           </p>
-          <p id="tv-reveal-question" class="font-serif-drama italic text-lg sm:text-2xl text-[#f4ecd8] mt-0.5 leading-snug">
+          <p id="tv-reveal-question" class="font-serif-drama italic text-base sm:text-xl text-[#f4ecd8] mt-0.5 leading-snug">
             “...”
           </p>
         </div>
@@ -366,19 +394,9 @@
           <div id="tv-interpretation-credits" class="hidden text-[11px] font-mono-code text-amber-300/70 mt-2.5 pt-2 border-t border-amber-500/20 anim-fade">
             <!-- Créditos dos 3 autores -->
           </div>
-          <div id="tv-reveal-progress-wrap" class="hidden w-full reveal-progress-wrap rounded-full overflow-hidden mt-2.5 border border-amber-500/20">
+          <div id="tv-reveal-progress-wrap" class="hidden w-full reveal-progress-wrap rounded-full overflow-hidden mt-2 border border-amber-500/20">
             <div id="tv-reveal-progress-bar" class="h-full reveal-progress-bar"></div>
           </div>
-        </div>
-
-        <!-- Controles da Revelação -->
-        <div class="flex flex-wrap items-center justify-center gap-3 reveal-controls">
-          <button id="btn-reveal-next" class="btn-gold px-7 py-3 rounded-xl text-sm sm:text-base cursor-pointer">
-            Carta I — O Presságio
-          </button>
-          <button id="btn-reveal-auto" class="btn-ghost px-5 py-3 rounded-xl text-xs sm:text-sm cursor-pointer">
-            ⏱️ Show Automático: ON
-          </button>
         </div>
       </div>
     </div>
