@@ -579,6 +579,7 @@ export const TV = {
         : nextPhase === 'results' ? 'tv-view-results'
         : 'tv-view-writing');
     }
+    this.updateAutoRevealButton();
   },
 
   /* --- PASSO 1 --- */
@@ -739,11 +740,24 @@ export const TV = {
   updateAutoRevealButton() {
     const autoBtn = document.getElementById('btn-reveal-auto');
     if (autoBtn) {
-      autoBtn.textContent = this.autoReveal ? '⏱️ Show Automático: ON' : '⏸️ Show Automático: PAUSADO';
+      autoBtn.classList.toggle('hidden', this.phase !== 'reveal');
+      autoBtn.textContent = this.autoReveal ? '⏸️ Pausar Show' : '▶️ Retomar Show';
+      autoBtn.classList.toggle('btn-gold', !this.autoReveal);
+      autoBtn.classList.toggle('btn-ghost', this.autoReveal);
+    }
+    const nextBtn = document.getElementById('btn-reveal-next');
+    if (nextBtn) {
+      nextBtn.classList.toggle('hidden', this.autoReveal || this.phase !== 'reveal');
     }
     if (this.players[0]) {
       this.sendToPlayer(this.players[0], { type: 'reveal_control_state', paused: !this.autoReveal });
     }
+  },
+
+  calcRevealReadDelayMs(baseMs, text = '', perCharMs = 55, maxExtraMs = 9000) {
+    if (baseMs < 500) return baseMs;
+    const len = String(text || '').trim().length;
+    return baseMs + Math.min(maxExtraMs, len * perCharMs);
   },
 
   resetRevealProgressBar(durationMs = 0) {
@@ -934,14 +948,16 @@ export const TV = {
       part2El.textContent = '';
       part3El.textContent = '';
       if (this.autoReveal && this.phase === 'reveal') {
-        this.scheduleAutoRevealStep(this.revealCadence.openingMs, false);
+        const d0 = this.calcRevealReadDelayMs(this.revealCadence.openingMs, target.question, 50, 4000);
+        this.scheduleAutoRevealStep(d0, false);
       }
     } else if (this.revealTempo === 1) {
       part2El.textContent = '';
       part3El.textContent = '';
       Typewriter.typeInto(part1El, s1Text, 24, () => {
         if (this.autoReveal && this.phase === 'reveal' && this.revealTempo === 1) {
-          this.scheduleAutoRevealStep(this.revealCadence.card1BreathMs, false);
+          const d1 = this.calcRevealReadDelayMs(2800, s1Text, 60, 5000);
+          this.scheduleAutoRevealStep(d1, false);
         }
       }, { highlightTerm: c.cardName, highlightClass: 'font-ritual text-amber-300' });
     } else if (this.revealTempo === 2) {
@@ -949,7 +965,8 @@ export const TV = {
       part3El.textContent = '';
       Typewriter.typeInto(part2El, s2Text, 28, () => {
         if (this.autoReveal && this.phase === 'reveal' && this.revealTempo === 2) {
-          this.scheduleAutoRevealStep(this.revealCadence.card2BreathMs, false);
+          const d2 = this.calcRevealReadDelayMs(2400, s2Text, 45, 2000);
+          this.scheduleAutoRevealStep(d2, false);
         }
       });
     } else {
@@ -957,7 +974,8 @@ export const TV = {
       part2El.textContent = s2Text;
       Typewriter.typeInto(part3El, s3Text, 24, () => {
         if (this.autoReveal && this.phase === 'reveal' && this.revealTempo === 3) {
-          this.scheduleAutoRevealStep(this.revealCadence.card3PauseMs, true);
+          const d3 = this.calcRevealReadDelayMs(7000, `${s1Text}${s2Text}${s3Text}`, 65, 11000);
+          this.scheduleAutoRevealStep(d3, true);
         }
       });
     }

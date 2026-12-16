@@ -1223,6 +1223,15 @@ test('UX de Prompts (Carta 15s / Jo-Ken-Pô 14s + subtítulo) e Reconexão Autom
     for (const verb of ['derrete', 'queima', 'apaga', 'enferruja', 'represa', 'abafa', 'rompe', 'absorve', 'corta', 'escava']) {
       assert.ok(svgHtml.includes(verb), `SVG deve conter ${verb}`);
     }
+    const rinhaHtml = fs.readFileSync(path.join(ROOT, 'games/rinha-de-milhoes/index.html'), 'utf8');
+    for (const id of ['modal-tutorial', 'btn-landing-tutorial', 'btn-tv-tutorial', 'btn-close-tutorial']) {
+      assert.ok(rinhaHtml.includes(`id="${id}"`), `index.html deve conter #${id}`);
+    }
+    nodeBtns[0].dispatchEvent({ type: 'click' });
+    const updatedWheel = slot.children.find(ch => ch.className === 'rps-wheel');
+    const updatedBtns = updatedWheel.children.filter(ch => (ch.className || '').includes('rps-node-btn'));
+    assert.ok(updatedBtns[0].className.includes('is-picked'));
+    assert.ok(updatedBtns[1].className.includes('is-dimmed'));
 
     // Reconexão automática no Phone: queda silenciosa agenda retry sem mostrar banner de imediato
     Phone.openPhoneMode(TV.roomCode);

@@ -929,7 +929,7 @@ export const Phone = {
       const btn = document.createElement('button');
       btn.type = 'button';
       const picked = pr.pickedChoiceId === opt.choiceId;
-      btn.className = `prompt-option-btn ${picked ? 'is-picked' : ''}`;
+      btn.className = `prompt-option-btn ${picked ? 'is-picked' : pr.pickedChoiceId ? 'is-dimmed' : ''}`.trim();
       btn.disabled = Boolean(pr.pickedChoiceId);
 
       const em = document.createElement('span');
@@ -940,7 +940,7 @@ export const Phone = {
       wrap.className = 'prompt-opt-text';
       const t = document.createElement('span');
       t.className = 'prompt-opt-title';
-      t.textContent = opt.title || '';
+      t.textContent = `${picked ? '✅ ' : ''}${opt.title || ''}`;
       const s = document.createElement('span');
       s.className = 'prompt-opt-sub';
       s.textContent = opt.subtitle || '';
@@ -949,6 +949,8 @@ export const Phone = {
       btn.append(em, wrap);
       btn.addEventListener('click', () => {
         this.send({ type: 'prompt_choice', promptId: pr.promptId, choiceId: opt.choiceId });
+        pr.pickedChoiceId = opt.choiceId;
+        this.renderPromptSlot({ activePrompt: pr });
       });
       slot.appendChild(btn);
     }
@@ -1040,11 +1042,13 @@ export const Phone = {
       em.textContent = opt.emoji || '✨';
       const lbl = document.createElement('span');
       lbl.className = 'rps-node-title';
-      lbl.textContent = opt.title || '';
+      lbl.textContent = `${picked ? '✅ ' : ''}${opt.title || ''}`;
       btn.append(em, lbl);
 
       btn.addEventListener('click', () => {
         this.send({ type: 'prompt_choice', promptId: pr.promptId, choiceId: opt.choiceId });
+        pr.pickedChoiceId = opt.choiceId;
+        this.renderPromptSlot({ activePrompt: pr });
       });
       wheel.appendChild(btn);
     }
@@ -1147,6 +1151,8 @@ export const Phone = {
           const now = Date.now();
           if (now - this.lastCheerAt < 1100) return;
           this.lastCheerAt = now;
+          btn.classList.add('is-sent');
+          setTimeout(() => btn.classList.remove('is-sent'), 420);
           this.send({ type: 'cheer', emoji: c.emoji });
         });
         grid.appendChild(btn);
@@ -1166,6 +1172,9 @@ export const Phone = {
           bribeBtn.textContent = `💸 ${f.name}`;
           bribeBtn.addEventListener('click', () => {
             this.send({ type: 'bribe_referee', matchId: msg.currentMatch.id, targetId: f.id });
+            bLabel.textContent = `💸 Suborno enviado pra ${f.name}!`;
+            bribeBtn.textContent = `✅ ${f.name}`;
+            for (const sib of bRow.children) { sib.disabled = true; }
           });
           bRow.appendChild(bribeBtn);
         }
@@ -1195,12 +1204,18 @@ export const Phone = {
         const row = document.createElement('div');
         row.className = 'bet-row';
         for (const f of [msg.currentMatch.fighterA, msg.currentMatch.fighterB]) {
+          const isPicked = msg.betFighterId === f.id;
           const btn = document.createElement('button');
           btn.type = 'button';
-          btn.className = `cheer-btn ${msg.betFighterId === f.id ? 'is-picked' : ''}`;
-          btn.textContent = `🐓 ${f.name}`;
+          btn.className = `cheer-btn ${isPicked ? 'is-picked' : msg.betFighterId ? 'is-dimmed' : ''}`.trim();
+          btn.textContent = `${isPicked ? '✅ ' : '🐓 '}${f.name}`;
           btn.addEventListener('click', () => {
             this.send({ type: 'bracket_bet', matchId: msg.currentMatch.id, fighterId: f.id });
+            label.textContent = '🎯 Aposta registrada!';
+            for (const sib of row.children) {
+              const mine = sib === btn;
+              sib.className = `cheer-btn ${mine ? 'is-picked' : 'is-dimmed'}`;
+            }
           });
           row.appendChild(btn);
         }
