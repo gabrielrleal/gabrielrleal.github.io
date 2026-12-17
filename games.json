@@ -14,5 +14,13 @@
     "icon": "🐓",
     "path": "./games/rinha-de-milhoes/index.html",
     "enabled": true
+  },
+  {
+    "id": "masmorra-do-caos",
+    "title": "Era Uma Vez... o Caos",
+    "description": "Histórias interativas no sofá: cada cena tem um desfecho engraçado baseado nas escolhas do grupo.",
+    "icon": "📖",
+    "path": "./games/masmorra-do-caos/index.html",
+    "enabled": true
   }
 ]

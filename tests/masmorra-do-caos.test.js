@@ -1,0 +1,271 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { CLIMAX_CHAPTER, StoryState } from '../games/masmorra-do-caos/game-state.js';
+import {
+  buildStateDelta,
+  sanitizeName,
+  validateClientMessage
+} from '../games/masmorra-do-caos/js/protocol.js';
+import {
+  renderAvatarSvg,
+  renderCastSvg,
+  renderIntruderSvg,
+  renderSceneSvg
+} from '../games/masmorra-do-caos/js/illustrations.js';
+import {
+  getPlaceById,
+  INTRUDERS,
+  NIGHT_GOALS,
+  PLACES
+} from '../games/masmorra-do-caos/js/world-data.js';
+import {
+  createDirectorState,
+  expandGrammar,
+  generateDirectedScene,
+  NARRATIVE_GRAMMAR,
+  resolveDirectedOutcome
+} from '../games/masmorra-do-caos/js/story-director.js';
+
+function makeFixedRng(val = 0.25) {
+  return () => val;
+}
+
+test('world-data: grafo de 9 lugares é íntegro, com 3 vizinhos por lugar e opções citando amigos com gênero neutro', () => {
+  const placeIds = new Set(PLACES.map(p => p.id));
+  assert.ok(NIGHT_GOALS.length >= 4);
+  for (const place of PLACES) {
+    assert.ok(place.neighbors.length >= 3, `${place.id} deveria ter 3 vizinhos`);
+    for (const n of place.neighbors) {
+      assert.ok(placeIds.has(n), `vizinho inválido ${n} em ${place.id}`);
+      assert.notEqual(n, place.id);
+    }
+    const scene = generateDirectedScene({
+      placeId: place.id,
+      players: [{ id: 'p1', name: 'Ana' }, { id: 'p2', name: 'Beto' }],
+      rng: makeFixedRng(0.1)
+    });
+    assert.equal(scene.options.length, 4);
+    const anaFuga = scene.optionsByPlayer.p1.find(o => o.vibe === 'fuga');
+    assert.ok(anaFuga.label.includes('Beto'));
+    assert.ok(!anaFuga.reactionLine.includes('toda dele'));
+  }
+});
+
+test('StoryState: zero frases duplicadas no mesmo capítulo (combos), desfecho cruzado, badges e votação no celular', () => {
+  const state = new StoryState(makeFixedRng(0.1));
+  state.addPlayer({ id: 'p1', name: 'Ana' });
+  state.addPlayer({ id: 'p2', name: 'Beto' });
+  state.addPlayer({ id: 'p3', name: 'Lulu' });
+
+  state.startStory();
+  state.skipIntro();
+  assert.equal(state.currentScene.place.id, 'taverna');
+
+  state.openChoices();
+  // Ana e Lulu escolhem caos (combo sem repetir frase!); Beto escolhe fuga (contraste!)
+  state.submitChoice('p1', 'caos');
+  state.submitChoice('p2', 'fuga');
+  state.submitChoice('p3', 'caos');
+
+  state.beginReveal();
+  // Plot Twist (#1): Beto (minoria fuga) deve ser revelado POR ÚLTIMO!
+  assert.equal(state.revealBeats[state.revealBeats.length - 1].playerId, 'p2');
+  while (state.phase === 'scene_reveal') state.advanceReveal();
+
+  assert.equal(state.phase, 'chapter_end');
+  const ch1 = state.chapters[0];
+  // Ana e Lulu têm frases distintas mesmo escolhendo a mesma vibe!
+  const stripped = ch1.reactions.map(r => r.replace(/^(Ana|Beto|Lulu)\s+/, ''));
+  assert.equal(new Set(stripped).size, stripped.length);
+
+  // Desfecho cruza Ana e Beto
+  assert.ok(state.narration.includes('Ana'));
+  assert.ok(state.narration.includes('Beto'));
+  assert.equal(state.players[0].badge, 'chaos');
+
+  // Votação de destino pelo celular
+  const dest = state.nextDestinations[0];
+  assert.equal(state.submitNextVote('p1', dest.id).allVoted, false);
+  assert.equal(state.submitNextVote('p2', dest.id).allVoted, false);
+  assert.equal(state.submitNextVote('p3', dest.id).allVoted, true);
+  state.resolveNextVote();
+  assert.equal(state.chapterNumber, 2);
+  assert.equal(state.currentScene.place.id, dest.id);
+});
+
+test('StoryState: consequência causal Banquete -> Masmorra, clímax no cap 4, título sem duplicata e veredito do objetivo', () => {
+  const state = new StoryState(makeFixedRng(0.2));
+  state.fillWithBots(2);
+  state.startStory();
+  state.startNextChapter('banquete');
+  state.openChoices();
+  state.submitChoice(state.players[0].id, 'caos');
+  state.submitChoice(state.players[1].id, 'caos');
+  state.beginReveal();
+  while (state.phase === 'scene_reveal') state.advanceReveal();
+
+  assert.equal(state.nextDestinations.length, 1);
+  assert.equal(state.nextDestinations[0].id, 'masmorra');
+  assert.equal(state.players[0].badge, 'cuffs');
+
+  while (state.chapterNumber < CLIMAX_CHAPTER) {
+    state.startNextChapter(state.nextDestinations[0]?.id);
+    state.openChoices();
+    state.beginReveal();
+    while (state.phase === 'scene_reveal') state.advanceReveal();
+  }
+  assert.equal(state.getSnapshot().isClimaxMoment, true);
+
+  state.finishStory();
+  assert.equal(state.awards.length, state.players.length, 'todo jogador deve receber 1 prêmio exclusivo');
+  assert.equal(new Set(state.awards.map(a => a.player)).size, state.players.length);
+  assert.ok(state.goalVerdict.length > 10);
+  const parts = state.storyTitle.replace('A Noite em que ', '').split(' e ');
+  if (parts.length === 2) {
+    assert.notEqual(parts[0], parts[1], 'título final não deve duplicar o mesmo trecho');
+  }
+
+  const share = state.buildShareableText();
+  assert.ok(share.includes('Objetivo original:'));
+  assert.ok(share.includes(state.goalVerdict));
+});
+
+test('protocol: valida join, choose, vote_next, react e vip_cmd e personaliza delta por jogador', () => {
+  assert.equal(sanitizeName(' <b>Ana</b> '), 'bAna/b');
+  assert.equal(validateClientMessage({ type: 'join', name: 'Ana', styleId: 'azul' }).ok, true);
+  assert.equal(validateClientMessage({ type: 'choose', optionId: 'caos' }).ok, true);
+  assert.equal(validateClientMessage({ type: 'vote_next', targetId: 'porto' }).ok, true);
+  assert.equal(validateClientMessage({ type: 'react', emoji: '😂' }).ok, true);
+  assert.equal(validateClientMessage({ type: 'react', emoji: '💀' }).ok, true);
+  assert.equal(validateClientMessage({ type: 'react', emoji: '💣' }).ok, false);
+  const fakeSelfie = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/';
+  const joinWithSelfie = validateClientMessage({ type: 'join', name: 'Ana', styleId: 'azul', avatarPhoto: fakeSelfie });
+  assert.equal(joinWithSelfie.ok, true);
+  assert.equal(joinWithSelfie.payload.avatarPhoto, fakeSelfie);
+  const joinBadPhoto = validateClientMessage({ type: 'join', name: 'Ana', avatarPhoto: 'javascript:alert(1)' });
+  assert.equal(joinBadPhoto.payload.avatarPhoto, null);
+  assert.equal(validateClientMessage({ type: 'vip_cmd', cmd: 'skip_intro' }).ok, true);
+  assert.equal(validateClientMessage({ type: 'vip_cmd', cmd: 'hack' }).ok, false);
+
+  const state = new StoryState(makeFixedRng(0.2));
+  state.addPlayer({ id: 'p1', name: 'Ana' });
+  state.addPlayer({ id: 'p2', name: 'Beto' });
+  state.startStory();
+  state.skipIntro();
+  state.openChoices();
+
+  const snap = state.getSnapshot();
+  assert.ok(buildStateDelta(snap, 'p1').scene.options.some(o => o.label.includes('Beto')));
+  assert.ok(buildStateDelta(snap, 'p2').scene.options.some(o => o.label.includes('Ana')));
+});
+
+test('illustrations: 6 jogadores + badges + todos os 9 cenários e 10 visitantes sem undefined/NaN', () => {
+  const fakeSelfie = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/';
+  const sixPlayers = [
+    { id: 'p1', name: 'Ana', color: '#d9534f', accessory: 'lenço', avatarPhoto: fakeSelfie, badge: 'chaos', lastVibe: 'caos', lastBubble: 'VAI DAR BOM!' },
+    { id: 'p2', name: 'Beto', color: '#3b7ddd', accessory: 'chapeu', badge: 'star', lastVibe: 'charme', lastBubble: 'Senta aí!' },
+    { id: 'p3', name: 'Lulu', color: '#3c9d67', accessory: 'capuz', badge: 'crown', lastVibe: 'fuga', lastBubble: 'Foi Beto!' },
+    { id: 'p4', name: 'Zeca', color: '#845ec2', accessory: 'boina', badge: 'cuffs', lastVibe: 'drama', lastBubble: 'OUÇAM-ME!' },
+    { id: 'p5', name: 'Nina', color: '#e67e22', accessory: 'toca', badge: null, lastVibe: 'caos', lastBubble: '' },
+    { id: 'p6', name: 'Tico', color: '#d4a017', accessory: 'coroa', badge: null, lastVibe: 'charme', lastBubble: '' }
+  ];
+
+  const avSvg = renderAvatarSvg(sixPlayers[0]);
+  assert.ok(avSvg.includes('<svg') && avSvg.includes('selfie_') && !avSvg.includes('<line'));
+  assert.ok(renderCastSvg(sixPlayers, 6).includes('Tico'));
+
+  for (const intruder of INTRUDERS) {
+    const npcSvg = renderIntruderSvg(intruder, 'chaos_boom');
+    assert.ok(!npcSvg.includes('undefined') && !npcSvg.includes('NaN') && !npcSvg.includes('<line'), intruder.id);
+  }
+  for (const place of PLACES) {
+    const scene = generateDirectedScene({ placeId: place.id, players: sixPlayers, rng: makeFixedRng(0.4) });
+    const svg = renderSceneSvg({
+      phase: 'scene_reveal',
+      players: sixPlayers,
+      scene,
+      activeRevealPlayerId: 'p1',
+      sceneEffect: 'chaos_boom'
+    });
+    assert.ok(svg.includes('<svg') && !svg.includes('undefined') && !svg.includes('NaN'), place.id);
+  }
+});
+
+test('story-director: gramática Tracery + callback de rival 2 capítulos depois', () => {
+  const out = expandGrammar(
+    '#hook_inicio# #entrada_confronto#',
+    NARRATIVE_GRAMMAR,
+    { inPhrase: 'numa taverna', article: 'um ganso', motive: 'pedindo pão' },
+    makeFixedRng(0.2)
+  );
+  assert.ok(!out.includes('#') && !out.includes('{'));
+
+  const director = createDirectorState();
+  const taverna = getPlaceById('taverna');
+  const ganso = INTRUDERS.find(i => i.id === 'ganso');
+
+  resolveDirectedOutcome({
+    place: taverna,
+    intruder: ganso,
+    dominantVibe: 'caos',
+    leadBeat: { name: 'Ana', actionPast: 'virou a mesa da taverna' },
+    chapterNumber: 1,
+    director,
+    rng: makeFixedRng(0.1)
+  });
+
+  const scene3 = generateDirectedScene({
+    placeId: 'praca',
+    chapterNumber: 3,
+    previousHook: 'fugindo',
+    lastIntruderId: 'guarda',
+    director,
+    rng: makeFixedRng(0.1)
+  });
+  assert.equal(scene3.intruder.id, 'ganso');
+  assert.equal(scene3.isCallback, true);
+  assert.ok(scene3.setup.includes('Taverna') && scene3.setup.includes('Ana'));
+});
+
+test('story-director: Dado do Destino (d20) gera Falha Crítica (1-5), Sucesso (6-15) e Crítico Épico (16-20)', () => {
+  const taverna = getPlaceById('taverna');
+  const ganso = INTRUDERS.find(i => i.id === 'ganso');
+
+  const failOut = resolveDirectedOutcome({
+    place: taverna,
+    intruder: ganso,
+    dominantVibe: 'caos',
+    leadBeat: { name: 'Ana', actionPast: 'virou a mesa' },
+    chapterNumber: 1,
+    director: createDirectorState(),
+    rng: makeFixedRng(0.05) // d20 = 2 -> fail
+  });
+  assert.equal(failOut.rollTier, 'fail');
+  assert.ok(failOut.roll <= 5);
+  assert.ok(failOut.ending.includes('ERRADO') || failOut.ending.includes('FALHA'));
+
+  const okOut = resolveDirectedOutcome({
+    place: taverna,
+    intruder: ganso,
+    dominantVibe: 'charme',
+    leadBeat: { name: 'Beto', actionPast: 'puxou papo' },
+    chapterNumber: 1,
+    director: createDirectorState(),
+    rng: makeFixedRng(0.5) // d20 = 11 -> ok
+  });
+  assert.equal(okOut.rollTier, 'ok');
+
+  const critOut = resolveDirectedOutcome({
+    place: taverna,
+    intruder: ganso,
+    dominantVibe: 'drama',
+    leadBeat: { name: 'Lulu', actionPast: 'fez discurso' },
+    chapterNumber: 1,
+    director: createDirectorState(),
+    rng: makeFixedRng(0.95) // d20 = 20 -> crit
+  });
+  assert.equal(critOut.rollTier, 'crit');
+  assert.ok(critOut.roll >= 16);
+  assert.ok(critOut.ending.includes('CRÍTICO'));
+});

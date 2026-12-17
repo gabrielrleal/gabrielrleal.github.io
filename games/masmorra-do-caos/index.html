@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Era Uma Vez... o Caos — Arcana</title>
+  <link rel="stylesheet" href="./masmorra-do-caos.css" />
+</head>
+<body>
+  <div id="toast-box" class="toast hidden" role="status" aria-live="polite"></div>
+  <div id="tv-emoji-layer" class="emoji-float-layer" aria-hidden="true"></div>
+
+  <!-- LANDING -->
+  <main id="screen-landing" class="screen screen-landing">
+    <div class="landing-wrap">
+      <div class="landing-top">
+        <button id="btn-landing-back" class="btn-subtle hidden" type="button">← Central</button>
+        <button id="btn-landing-tutorial" class="btn-subtle" type="button">Como funciona</button>
+      </div>
+      <div class="landing-hero">
+        <span class="kicker">HISTÓRIAS INTERATIVAS · TV + CELULAR</span>
+        <h1 class="display-title">Era Uma Vez...<br><em>o Caos</em></h1>
+        <p class="landing-sub">Cada cena é uma situação. Todos reagem em 1 toque no celular e a TV conta a história absurda que vocês criaram juntos.</p>
+      </div>
+      <div class="landing-actions">
+        <button id="btn-choose-tv" class="btn-ink" type="button">📺 Abrir na TV</button>
+        <button id="btn-choose-phone" class="btn-ghost" type="button">📱 Entrar pelo Celular</button>
+      </div>
+    </div>
+  </main>
+
+  <!-- TV SCREEN -->
+  <section id="screen-tv" class="screen screen-tv hidden" aria-label="Tela da TV">
+    <header class="tv-bar">
+      <button id="btn-back-central" class="btn-subtle" type="button">← Central</button>
+      <span id="tv-goal-pill" class="goal-pill hidden"></span>
+      <div class="tv-bar-right">
+        <span id="tv-choose-timer" class="timer-pill hidden"></span>
+        <button id="btn-tv-tutorial" class="btn-subtle" type="button">?</button>
+        <button id="btn-tv-mute" class="btn-subtle" type="button" aria-label="Som">🔊</button>
+      </div>
+    </header>
+
+    <!-- TV LOBBY -->
+    <div id="tv-lobby" class="tv-lobby">
+      <div class="story-card lobby-panel">
+        <span class="kicker">NOVA HISTÓRIA</span>
+        <h2>Entrem pelo celular</h2>
+        <div class="qr-row">
+          <div id="tv-qr-box" class="qr-box"></div>
+          <div class="code-stack">
+            <span class="field-label">CÓDIGO DA SALA</span>
+            <strong id="tv-room-code" class="room-code">----</strong>
+            <span id="tv-peer-status" class="muted-text">Preparando sala...</span>
+          </div>
+        </div>
+        <div class="lobby-actions">
+          <button id="btn-fill-bots" class="btn-ghost" type="button">🤖 Completar com Bots</button>
+          <button id="btn-lobby-start" class="btn-ink" type="button" disabled>📖 Começar História</button>
+        </div>
+      </div>
+
+      <div class="story-card lobby-panel">
+        <span class="kicker">ELENCO (2 A 6 PESSOAS)</span>
+        <h2>Quem vai participar</h2>
+        <div id="tv-lobby-players" class="cast-grid"></div>
+      </div>
+    </div>
+
+    <!-- TV BOOK STAGE (100% RESPONSIVO, ZERO SCROLL) -->
+    <div id="tv-book" class="tv-book hidden">
+      <div id="book-title-splash" class="title-splash hidden">
+        <h1 class="splash-title">Era Uma Vez...<br><em>o Caos</em></h1>
+      </div>
+
+      <span id="book-kicker" class="book-kicker hidden"></span>
+      <div id="book-frame" class="book-frame hidden"></div>
+      <div id="book-dice-pill" class="dice-pill hidden"></div>
+      <p id="book-narration" class="book-narration hidden"></p>
+      <div id="book-ready-bar" class="ready-bar hidden"></div>
+      <div id="book-chapter-actions" class="chapter-actions hidden"></div>
+
+      <button id="btn-tv-next" class="btn-subtle btn-next-corner" type="button">Avançar →</button>
+    </div>
+
+    <!-- TV CHRONICLE (CRÔNICA COMPARTILHÁVEL) -->
+    <div id="tv-chronicle" class="tv-chronicle hidden">
+      <div class="chronicle-book">
+        <span class="kicker">CRÔNICA DA NOITE</span>
+        <h2 id="chronicle-title" class="chronicle-title">Nossa História</h2>
+        <p id="chronicle-verdict" class="chronicle-ending hidden"></p>
+        <p id="chronicle-route" class="muted-text hidden"></p>
+        <div id="chronicle-awards" class="awards-row"></div>
+        <div id="chronicle-chapters" class="chronicle-chapters"></div>
+        <div class="chronicle-actions">
+          <button id="btn-download-png" class="btn-ink" type="button">🖼️ Baixar Card (PNG)</button>
+          <button id="btn-copy-story" class="btn-ghost" type="button">📋 Copiar Texto</button>
+          <button id="btn-play-again" class="btn-ghost" type="button">🔄 Nova História</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- PHONE SCREEN -->
+  <section id="screen-phone" class="screen screen-phone hidden" aria-label="Controle no Celular">
+    <header class="phone-bar">
+      <button id="btn-phone-back" class="btn-subtle" type="button">← Voltar</button>
+      <span id="phone-player-status" class="phone-name">Era Uma Vez...</span>
+    </header>
+
+    <div id="phone-connect-panel" class="phone-panel">
+      <div class="story-card phone-card">
+        <h2>Seu Personagem</h2>
+        <div id="phone-avatar-preview" class="phone-avatar-preview"></div>
+        <div class="selfie-row">
+          <label for="phone-selfie-input" class="btn-ghost btn-selfie">📸 Tirar Selfie (opcional)</label>
+          <input id="phone-selfie-input" class="hidden" type="file" accept="image/*" capture="user" />
+          <button id="btn-clear-selfie" class="btn-subtle hidden" type="button">🎭 Usar Avatar</button>
+        </div>
+
+        <label class="field-label" for="phone-name-input">Seu nome</label>
+        <input id="phone-name-input" class="input-clean" type="text" maxlength="14" placeholder="Ex.: Ana" />
+
+        <label class="field-label" for="phone-room-input">Código na TV</label>
+        <input id="phone-room-input" class="input-clean" type="text" maxlength="6" placeholder="Ex.: ABCD" />
+
+        <span class="field-label">Estilo</span>
+        <div id="phone-styles" class="style-grid"></div>
+
+        <p id="phone-connect-status" class="muted-text"></p>
+        <button id="btn-phone-join" class="btn-ink full-btn" type="button">Entrar na História</button>
+      </div>
+    </div>
+
+    <div id="phone-play-panel" class="phone-panel hidden">
+      <div id="phone-controls-body"></div>
+    </div>
+  </section>
+
+  <!-- MODAL TUTORIAL -->
+  <div id="modal-tutorial" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="tut-title">
+    <div class="story-card modal-card">
+      <h2 id="tut-title">Como funciona</h2>
+      <ul class="tut-list">
+        <li><strong>1. Objetivo da Noite:</strong> O grupo recebe um objetivo bobo (tipo só comprar pão) e cada pessoa entra na história.</li>
+        <li><strong>2. 1 toque no celular:</strong> Em cada cena, todos escolhem como reagem — inclusive jogando a culpa nos amigos!</li>
+        <li><strong>3. Tudo pelo celular:</strong> Reajam com emojis na TV, votem no próximo destino no celular e no final baixem o Card PNG da história!</li>
+      </ul>
+      <button id="btn-close-tutorial" class="btn-ink full-btn" type="button">Entendi</button>
+    </div>
+  </div>
+
+  <!-- MODAL EXIT CONFIRM -->
+  <div id="modal-exit-confirm" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="story-card modal-card">
+      <h2>Sair da história?</h2>
+      <p class="muted-text">A sessão atual será encerrada na TV.</p>
+      <div class="modal-actions">
+        <button id="btn-cancel-exit" class="btn-ghost" type="button">Continuar</button>
+        <button id="btn-confirm-exit" class="btn-ink" type="button">Sair</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
