@@ -22,5 +22,13 @@
     "icon": "📖",
     "path": "./games/masmorra-do-caos/index.html",
     "enabled": true
+  },
+  {
+    "id": "magos-do-caderno",
+    "title": "Magos do Caderno",
+    "description": "Co-op Auto-Battler com física 2D: use o Grimório no celular para conjurar objetos com adjetivos contra ondas e chefões na TV!",
+    "icon": "🪄",
+    "path": "./games/magos-do-caderno/index.html",
+    "enabled": true
   }
 ]

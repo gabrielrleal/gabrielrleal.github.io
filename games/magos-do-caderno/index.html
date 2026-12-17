@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Magos do Caderno — Arcana</title>
+  <link rel="stylesheet" href="./magos-do-caderno.css" />
+</head>
+<body>
+  <div id="toast-box" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <!-- LANDING -->
+  <main id="screen-landing" class="screen screen-landing">
+    <div class="landing-wrap">
+      <div class="landing-top">
+        <button id="btn-landing-back" class="btn-subtle hidden" type="button">← Central</button>
+        <button id="btn-landing-tutorial" class="btn-subtle" type="button">Como jogar</button>
+      </div>
+      <div class="landing-hero">
+        <span class="kicker">AUTO-BATTLER CO-OP · TV + GRIMÓRIO NO CELULAR</span>
+        <h1 class="display-title">Magos do <em>Caderno</em></h1>
+        <p class="landing-sub">Zero joystick, zero pressa de ping! Defendam a página conjurando qualquer objeto com adjetivos pelo Grimório no celular enquanto tudo ganha vida e batalha automaticamente na TV.</p>
+      </div>
+      <div class="landing-actions">
+        <button id="btn-choose-tv" class="btn-ink" type="button">📺 Abrir Arena na TV</button>
+        <button id="btn-choose-phone" class="btn-ghost" type="button">📖 Abrir Grimório no Celular</button>
+      </div>
+      <p class="credit-note">Ícones por OpenMoji (CC BY-SA 4.0)</p>
+    </div>
+  </main>
+
+  <!-- TV SCREEN -->
+  <section id="screen-tv" class="screen screen-tv hidden" aria-label="Arena da TV">
+    <header class="tv-bar">
+      <div class="tv-bar-left">
+        <button id="btn-back-central" class="btn-subtle" type="button">← Central</button>
+        <span id="tv-wave-badge" class="level-badge hidden">Onda 1 / 3</span>
+        <span id="tv-restriction-pill" class="restriction-pill hidden"></span>
+      </div>
+      <div id="tv-players-hud" class="tv-players-hud hidden"></div>
+      <div class="tv-bar-right">
+        <button id="btn-tv-toggle-grimoire" class="btn-accent btn-sm hidden" type="button">📖 Grimório</button>
+        <button id="btn-tv-restart" class="btn-ghost btn-sm hidden" type="button">↻ Reiniciar</button>
+        <button id="btn-tv-tutorial" class="btn-subtle" type="button" aria-label="Como jogar">?</button>
+        <button id="btn-tv-mute" class="btn-subtle" type="button" aria-label="Alternar som">🔊</button>
+      </div>
+    </header>
+
+    <!-- TV LOBBY -->
+    <div id="tv-lobby" class="tv-lobby">
+      <div class="notebook-card lobby-panel">
+        <span class="kicker">CÍRCULO MÁGICO (1 A 4 MAGOS)</span>
+        <h2>Entrem pelo Grimório</h2>
+        <div class="qr-row">
+          <div id="tv-qr-box" class="qr-box"></div>
+          <div class="code-stack">
+            <span class="field-label">CÓDIGO DA SALA</span>
+            <strong id="tv-room-code" class="room-code">----</strong>
+            <span id="tv-peer-status" class="muted-text">Preparando círculo...</span>
+          </div>
+        </div>
+        <div class="lobby-actions">
+          <button id="btn-solo-test" class="btn-ink" type="button">🪄 Testar Solo no PC</button>
+          <button id="btn-fill-bots" class="btn-ghost" type="button">🤖 Completar com Bots</button>
+          <button id="btn-lobby-start" class="btn-accent" type="button" disabled>⚔️ Começar Onda 1</button>
+        </div>
+        <p class="credit-note">Ícones por OpenMoji (CC BY-SA 4.0)</p>
+      </div>
+
+      <div class="notebook-card lobby-panel">
+        <span class="kicker">MAGOS NA PÁGINA</span>
+        <h2>Quem vai defender a arena</h2>
+        <div id="tv-lobby-players" class="cast-grid"></div>
+        <div class="lobby-tips">
+          <p><strong>Como funciona:</strong> Sem joystick! Toque no Grimório para gerar Mana, digite qualquer objeto + adjetivos e conjure.</p>
+          <p><strong>Limite:</strong> 2 invocações ativas por mago — a 3ª apaga a 1ª com <em>pop</em>!</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- TV ARENA + MINI-GRIMÓRIO LATERAL (MODO SOLO PC) -->
+    <div id="tv-stage-wrap" class="tv-stage-wrap hidden">
+      <div class="tv-canvas-col">
+        <canvas id="tv-canvas" width="1280" height="720" aria-label="Arena de batalha 2D"></canvas>
+        <div id="tv-hint-bar" class="tv-hint-bar"></div>
+      </div>
+
+      <aside id="tv-solo-grimoire" class="solo-grimoire hidden" aria-label="Mini-Grimório Solo">
+        <div class="solo-grimoire-head">
+          <strong>📖 Mini-Grimório</strong>
+          <span id="solo-quota-pill" class="quota-pill">0/2</span>
+        </div>
+
+        <div class="meter-block">
+          <div class="meter-label">
+            <span>✨ Mana</span>
+            <strong id="solo-mana-text">60 / 100</strong>
+          </div>
+          <div class="meter-track">
+            <div id="solo-mana-fill" class="meter-fill meter-mana" style="transform:scaleX(0.6)"></div>
+          </div>
+        </div>
+
+        <button id="btn-solo-tap-mana" class="btn-magic full-btn" type="button">
+          📖 Pulso de Mana (+3 ✨)
+        </button>
+
+        <form id="solo-summon-form" class="summon-form">
+          <input id="solo-summon-input" class="input-clean" type="text" maxlength="36" autocomplete="off" placeholder="Ex.: capivara de fogo, raio, agua..." />
+          <div id="solo-autocomplete" class="chip-row"></div>
+          <div id="solo-adjectives" class="chip-row"></div>
+          <div class="cast-action-row">
+            <button id="btn-solo-submit" class="btn-accent" type="submit">
+              🪄 Conjurar <span id="solo-cost-badge" class="cost-chip">⚡ 25</span>
+            </button>
+            <button id="btn-solo-surprise" class="btn-ghost" type="button" title="Conjuração aleatória">🎲 Surpresa</button>
+          </div>
+        </form>
+
+        <div class="recent-wrap">
+          <span class="field-label">Atalhos rápidos (1 clique)</span>
+          <div id="solo-recent-spells" class="chip-row"></div>
+        </div>
+      </aside>
+
+      <!-- OVERLAY ONDA CONCLUÍDA / VITÓRIA / DERROTA -->
+      <div id="tv-overlay" class="tv-overlay hidden" role="dialog" aria-modal="true">
+        <div class="notebook-card overlay-card">
+          <span id="tv-overlay-kicker" class="kicker">ONDA VENCIDA!</span>
+          <h2 id="tv-overlay-title">Página Protegida!</h2>
+          <p id="tv-overlay-sub" class="muted-text"></p>
+          <div class="overlay-actions">
+            <button id="btn-overlay-next" class="btn-ink" type="button">Próxima Onda →</button>
+            <button id="btn-overlay-replay" class="btn-ghost" type="button">🔄 Jogar Novamente</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- PHONE SCREEN (O GRIMÓRIO) -->
+  <section id="screen-phone" class="screen screen-phone hidden" aria-label="Grimório no Celular">
+    <header class="phone-bar">
+      <button id="btn-phone-back" class="btn-subtle btn-sm" type="button">← Sair</button>
+      <span id="phone-player-status" class="phone-name">Magos do Caderno</span>
+      <div class="phone-bar-badges">
+        <span id="phone-ping-badge" class="ping-pill hidden" aria-label="Latência">--ms</span>
+        <span id="phone-quota-badge" class="quota-pill hidden">0/2</span>
+      </div>
+    </header>
+
+    <!-- PHONE CONNECT -->
+    <div id="phone-connect-panel" class="phone-panel">
+      <div class="notebook-card phone-card">
+        <h2>Entrar no Círculo</h2>
+        <label class="field-label" for="phone-name-input">Nome do Mago</label>
+        <input id="phone-name-input" class="input-clean" type="text" maxlength="14" autocomplete="nickname" placeholder="Ex.: Ana" />
+
+        <label class="field-label" for="phone-room-input">Código na TV</label>
+        <input id="phone-room-input" class="input-clean" type="text" maxlength="6" autocomplete="off" autocapitalize="characters" placeholder="Ex.: ABCD" />
+
+        <p id="phone-connect-status" class="muted-text"></p>
+        <button id="btn-phone-join" class="btn-ink full-btn" type="button">🪄 Entrar na Arena</button>
+      </div>
+    </div>
+
+    <!-- PHONE GRIMOIRE PLAY -->
+    <div id="phone-play-panel" class="phone-grimoire hidden">
+      <div class="phone-meters">
+        <div class="meter-block">
+          <div class="meter-label">
+            <span>❤️ Vida do Grupo</span>
+            <strong id="phone-hp-text">100 / 100</strong>
+          </div>
+          <div class="meter-track">
+            <div id="phone-hp-fill" class="meter-fill meter-hp" style="transform:scaleX(1)"></div>
+          </div>
+        </div>
+
+        <div class="meter-block">
+          <div class="meter-label">
+            <span>✨ Sua Mana</span>
+            <strong id="phone-mana-text">60 / 100</strong>
+          </div>
+          <div class="meter-track">
+            <div id="phone-mana-fill" class="meter-fill meter-mana" style="transform:scaleX(0.6)"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="phone-status-strip">
+        <span id="phone-wave-label">Aguardando TV iniciar...</span>
+        <span id="phone-restriction-label" class="restriction-pill hidden"></span>
+      </div>
+
+      <div id="phone-reconnect-bar" class="phone-reconnect-bar hidden">
+        <span>Conexão perdida. Confira se está no mesmo Wi-Fi da TV.</span>
+        <button id="btn-phone-reconnect" class="btn-ink btn-sm" type="button">🔄 Reconectar</button>
+      </div>
+
+      <!-- CENTRO: GRIMÓRIO GIGANTE DENTRO DO CÍRCULO MÁGICO -->
+      <div class="grimoire-center">
+        <button id="btn-phone-mana-tap" class="grimoire-orb" type="button" aria-label="Tocar no Grimório para gerar Mana extra">
+          <span class="orb-ring" aria-hidden="true"></span>
+          <span class="orb-icon" aria-hidden="true">📖</span>
+          <strong class="orb-label">PULSO DE MANA</strong>
+          <span class="orb-sub">Recarrega só · +3 ✨ bônus</span>
+        </button>
+
+        <div class="phone-cta-row">
+          <button id="btn-phone-open-cast" class="btn-accent phone-cast-cta" type="button">
+            🪄 CONJURAR
+          </button>
+          <button id="btn-phone-surprise" class="btn-ghost phone-surprise-cta" type="button">
+            🎲 Surpresa
+          </button>
+        </div>
+      </div>
+
+      <!-- RODAPÉ: CONTADOR + 3 ATALHOS RÁPIDOS -->
+      <div class="phone-footer">
+        <div class="footer-head">
+          <span class="field-label">Atalhos rápidos (1 toque)</span>
+          <span id="phone-footer-quota" class="muted-text">Ativos: 0/2</span>
+        </div>
+        <div id="phone-recent-spells" class="chip-row"></div>
+      </div>
+    </div>
+
+    <!-- MODAL DE CONJURAÇÃO NO CELULAR (ERGONOMIA 390x480 COM TECLADO ABERTO) -->
+    <div id="phone-summon-modal" class="modal modal-phone hidden" role="dialog" aria-modal="true" aria-labelledby="phone-summon-title">
+      <div class="notebook-card phone-modal-card">
+        <div class="modal-head">
+          <h2 id="phone-summon-title">🪄 Conjurar no Caderno</h2>
+          <button id="btn-phone-summon-close" class="btn-subtle btn-sm" type="button">✕</button>
+        </div>
+        <p id="phone-modal-restriction" class="restriction-note hidden"></p>
+        <form id="phone-summon-form" class="summon-form">
+          <div class="phone-modal-scroll">
+            <input id="phone-summon-input" class="input-clean" type="text" maxlength="36" autocomplete="off" placeholder="Digite qualquer objeto..." />
+            <div id="phone-autocomplete" class="chip-row"></div>
+            <span class="field-label">Adjetivos rápidos (1 toque)</span>
+            <div id="phone-adjectives" class="chip-row"></div>
+          </div>
+          <div class="sticky-cta">
+            <button id="btn-phone-summon-send" class="btn-accent full-btn" type="submit">
+              ✨ Conjurar na TV <span id="phone-cost-badge" class="cost-chip">⚡ 25</span>
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </section>
+
+  <!-- MODAL TUTORIAL -->
+  <div id="modal-tutorial" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="tut-title">
+    <div class="notebook-card modal-card">
+      <h2 id="tut-title">Como jogar Magos do Caderno</h2>
+      <ul class="tut-list">
+        <li><strong>1. Zero Joystick:</strong> Os magos defendem o círculo mágico à esquerda enquanto ondas de inimigos avançam pela direita.</li>
+        <li><strong>2. Gerencie sua Mana:</strong> A Mana recarrega sozinha (~12/s) e você pode tocar no Grimório para gerar +2 Mana extra!</li>
+        <li><strong>3. Conjure qualquer coisa:</strong> Digite objetos + adjetivos (ex.: <em>bigorna gigante</em>, <em>capivara de fogo</em>, <em>abelha explosiva</em>, <em>gelo</em>). Tudo batalha automaticamente!</li>
+        <li><strong>4. Regra de Ouro:</strong> Máximo de <strong>2 invocações ativas</strong> por mago — a 3ª faz a 1ª sumir com <em>pop</em>.</li>
+      </ul>
+      <button id="btn-close-tutorial" class="btn-ink full-btn" type="button">Entendi!</button>
+    </div>
+  </div>
+
+  <!-- MODAL EXIT CONFIRM -->
+  <div id="modal-exit-confirm" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="notebook-card modal-card">
+      <h2>Sair de Magos do Caderno?</h2>
+      <p class="muted-text">A batalha atual será encerrada na TV.</p>
+      <div class="modal-actions">
+        <button id="btn-cancel-exit" class="btn-ghost" type="button">Continuar</button>
+        <button id="btn-confirm-exit" class="btn-ink" type="button">Sair</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
