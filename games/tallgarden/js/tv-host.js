@@ -1,0 +1,700 @@
+// Tallgarden — Host da TV (PeerJS, QR Code em iframe, controle remoto, loop de 3 atos)
+import {
+  PLANNING_SECONDS,
+  ROLE_ORDER,
+  ROLES
+} from './data.js';
+import {
+  addPlayer,
+  advanceActIfReady,
+  allActionsReady,
+  beginPlanning,
+  createGameState,
+  fillWithBots,
+  removePlayer,
+  resolveTurn,
+  startMatch,
+  submitAction
+} from '../game-state.js';
+import {
+  buildActionAck,
+  buildHostError,
+  buildLobbyDelta,
+  buildTurnPrompt,
+  buildTurnSummary,
+  buildWelcomeMessage,
+  translatePeerError,
+  validateActionPayload,
+  validateJoinPayload
+} from './protocol.js';
+import { createTallgardenRenderer } from './renderer.js';
+
+const PEER_PREFIX = 'tallgarden-sala-';
+const CHRONICLE_KEY = 'tallgarden_chronicle_v1';
+const loadedScripts = new Map();
+
+function loadScriptOnce(src) {
+  if (loadedScripts.has(src)) return loadedScripts.get(src);
+  const p = new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = src;
+    s.defer = true;
+    s.onload = () => resolve();
+    s.onerror = () => {
+      loadedScripts.delete(src);
+      reject(new Error(`Falha ao carregar ${src}`));
+    };
+    document.head.appendChild(s);
+  });
+  loadedScripts.set(src, p);
+  return p;
+}
+
+export function buildInviteUrl(roomCode) {
+  if (typeof window === 'undefined') return `?sala=${encodeURIComponent(roomCode)}`;
+  const { origin, pathname, protocol, hostname } = window.location;
+  const isManualHost =
+    protocol === 'file:' ||
+    !origin ||
+    origin === 'null' ||
+    /(?:googleusercontent|gstatic)\.com$/i.test(hostname || '');
+  if (isManualHost) {
+    return `?sala=${encodeURIComponent(roomCode)}`;
+  }
+  return `${origin}${pathname}?sala=${encodeURIComponent(roomCode)}`;
+}
+
+function makeBlocks(current, max, slots = 6) {
+  const safeMax = Math.max(1, max);
+  const filled = Math.max(0, Math.min(slots, Math.round((current / safeMax) * slots)));
+  return `[${'■'.repeat(filled)}${'□'.repeat(slots - filled)}]`;
+}
+
+function showToast(msg) {
+  const el = document.getElementById('tg-toast');
+  if (!el) return;
+  el.textContent = msg;
+  el.classList.remove('hidden');
+  clearTimeout(el._timer);
+  el._timer = setTimeout(() => el.classList.add('hidden'), 2600);
+}
+
+function loadSavedChronicle() {
+  try {
+    const raw = window.localStorage.getItem(CHRONICLE_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveChronicle(chronicle) {
+  try {
+    if (chronicle) {
+      window.localStorage.setItem(CHRONICLE_KEY, JSON.stringify(chronicle));
+    } else {
+      window.localStorage.removeItem(CHRONICLE_KEY);
+    }
+  } catch {
+    // Fallback silencioso se localStorage bloqueado na TV
+  }
+}
+
+export const TV = {
+  state: null,
+  roomCode: '',
+  peer: null,
+  conns: new Map(), // playerId -> DataConnection
+  renderer: null,
+  planningTimer: null,
+  planningLeft: PLANNING_SECONDS,
+  introTimer: null,
+
+  generateRoomCode() {
+    return String(Math.floor(1000 + Math.random() * 9000));
+  },
+
+  async startHost(options = {}) {
+    this.cleanup();
+
+    const seed = options.seed || Math.floor(1000 + Math.random() * 9000);
+    const chronicle = options.chronicle !== undefined ? options.chronicle : loadSavedChronicle();
+    this.roomCode = this.generateRoomCode();
+    this.state = createGameState(seed, chronicle);
+    this.state.phase = 'LOBBY';
+
+    document.getElementById('screen-landing')?.classList.add('hidden');
+    document.getElementById('screen-phone')?.classList.add('hidden');
+    document.getElementById('screen-tv')?.classList.remove('hidden');
+
+    const canvas = document.getElementById('tallgarden-canvas');
+    if (canvas) {
+      this.renderer = createTallgardenRenderer(canvas, {
+        onAtlasReady: () => {
+          if (this.state?.phase === 'LOBBY') this.renderLobby();
+          else if (this.state) this.renderHud();
+        }
+      });
+      this.renderer.setState(this.state);
+      this.renderer.start();
+    }
+
+    this.showTvSubscreen('lobby');
+    this.renderLobby();
+    await this.renderQrCode();
+    this.initPeer();
+    document.getElementById('btn-add-bots')?.focus();
+  },
+
+  showTvSubscreen(which) {
+    document.getElementById('tv-lobby')?.classList.toggle('hidden', which !== 'lobby');
+    document.getElementById('tv-stage')?.classList.toggle('hidden', which !== 'stage');
+    document.getElementById('tv-epilogue')?.classList.toggle('hidden', which !== 'epilogue');
+    document.getElementById('tv-tension-wrap')?.classList.toggle('hidden', which !== 'stage');
+    document.getElementById('tv-taboo-badge')?.classList.toggle('hidden', which !== 'stage');
+  },
+
+  async renderQrCode() {
+    const box = document.getElementById('tv-qr-box');
+    const caption = document.getElementById('tv-qr-caption');
+    if (!box) return;
+    box.textContent = '';
+
+    const url = buildInviteUrl(this.roomCode);
+    if (caption) {
+      caption.textContent = url.startsWith('http')
+        ? 'ESCANEIE NO CELULAR PARA ENTRAR'
+        : `DIGITE NA TV/CELULAR O CÓDIGO #${this.roomCode}`;
+    }
+
+    try {
+      await loadScriptOnce('./vendor/qrcode.min.js');
+      if (typeof window.QRCode === 'function') {
+        // eslint-disable-next-line no-new
+        new window.QRCode(box, {
+          text: url,
+          width: 190,
+          height: 190,
+          colorDark: '#000000',
+          colorLight: '#FFFFFF',
+          correctLevel: window.QRCode.CorrectLevel?.M || 0
+        });
+        return;
+      }
+    } catch {
+      // Fallback em texto 1-bit
+    }
+    const fallback = document.createElement('strong');
+    fallback.textContent = `SALA #${this.roomCode}`;
+    box.appendChild(fallback);
+  },
+
+  async initPeer() {
+    const statusEl = document.getElementById('tv-peer-status');
+    if (statusEl) statusEl.textContent = 'CONECTANDO SERVIDOR DA SALA...';
+
+    try {
+      await loadScriptOnce('./vendor/peerjs.min.js');
+    } catch {
+      if (statusEl) statusEl.textContent = 'MODO LOCAL (SEM PEERJS) — JOGUE COM BOTS';
+      return;
+    }
+
+    if (typeof window.Peer !== 'function') {
+      if (statusEl) statusEl.textContent = 'MODO LOCAL — JOGUE COM BOTS';
+      return;
+    }
+
+    const peerId = `${PEER_PREFIX}${this.roomCode}`;
+    try {
+      this.peer = new window.Peer(peerId);
+    } catch {
+      if (statusEl) statusEl.textContent = 'MODO LOCAL — JOGUE COM BOTS';
+      return;
+    }
+
+    this.peer.on('open', () => {
+      if (statusEl) statusEl.textContent = `SALA PRONTA • CÓDIGO #${this.roomCode}`;
+    });
+
+    this.peer.on('connection', conn => {
+      this.bindPhoneConnection(conn);
+    });
+
+    this.peer.on('error', err => {
+      if (err?.type === 'unavailable-id') {
+        this.roomCode = this.generateRoomCode();
+        this.renderLobby();
+        this.renderQrCode();
+        this.peer?.destroy();
+        this.initPeer();
+        return;
+      }
+      if (statusEl) statusEl.textContent = translatePeerError(err);
+    });
+  },
+
+  bindPhoneConnection(conn) {
+    let boundPlayerId = null;
+
+    conn.on('data', msg => {
+      if (!msg || typeof msg !== 'object') return;
+
+      if (msg.type === 'ping') {
+        conn.send({ type: 'pong', payload: { ts: msg.payload?.ts || Date.now() } });
+        return;
+      }
+
+      if (msg.type === 'join') {
+        const valid = validateJoinPayload(msg.payload);
+        if (!valid.ok) {
+          conn.send(buildHostError('INVALID_JOIN', valid.error));
+          return;
+        }
+        const res = addPlayer(this.state, {
+          id: conn.peer || `p_${Date.now()}`,
+          name: valid.data.name,
+          roleId: valid.data.roleId,
+          isBot: false
+        });
+        if (!res.ok) {
+          conn.send(buildHostError('JOIN_REJECTED', res.error));
+          return;
+        }
+        boundPlayerId = res.player.id;
+        this.conns.set(boundPlayerId, conn);
+        conn.send(buildWelcomeMessage(this.state, res.player));
+
+        if (this.state.phase === 'LOBBY') {
+          this.renderLobby();
+          this.broadcastLobby();
+        } else {
+          const prompt = buildTurnPrompt(this.state, boundPlayerId);
+          if (prompt) conn.send(prompt);
+          this.renderHud();
+        }
+        return;
+      }
+
+      if (msg.type === 'leave' && boundPlayerId) {
+        removePlayer(this.state, boundPlayerId);
+        this.conns.delete(boundPlayerId);
+        if (this.state.phase === 'LOBBY') {
+          this.renderLobby();
+          this.broadcastLobby();
+        } else {
+          this.renderHud();
+        }
+        return;
+      }
+
+      if (msg.type === 'submit_action' && boundPlayerId) {
+        const valid = validateActionPayload(msg.payload, this.state, boundPlayerId);
+        if (!valid.ok) {
+          conn.send(buildHostError('INVALID_ACTION', valid.error));
+          const prompt = buildTurnPrompt(this.state, boundPlayerId);
+          if (prompt) conn.send(prompt);
+          return;
+        }
+        const res = submitAction(this.state, boundPlayerId, valid.data);
+        if (!res.ok) {
+          conn.send(buildHostError('ACTION_ERR', res.error));
+          return;
+        }
+        conn.send(buildActionAck(valid.data.act, valid.data.turn, valid.data.targetId, valid.data.verb));
+        this.renderHud();
+        if (allActionsReady(this.state)) {
+          this.executeTurnResolution();
+        }
+      }
+    });
+
+    conn.on('close', () => {
+      if (!boundPlayerId) return;
+      this.conns.delete(boundPlayerId);
+      removePlayer(this.state, boundPlayerId);
+      if (this.state.phase === 'LOBBY') {
+        this.renderLobby();
+        this.broadcastLobby();
+      } else {
+        this.renderHud();
+      }
+    });
+  },
+
+  broadcastLobby() {
+    const msg = buildLobbyDelta(this.state);
+    for (const conn of this.conns.values()) {
+      try {
+        conn.send(msg);
+      } catch {
+        // Ignora conexão fechada
+      }
+    }
+  },
+
+  sendPromptsToPhones() {
+    for (const [playerId, conn] of this.conns.entries()) {
+      const msg = buildTurnPrompt(this.state, playerId);
+      if (msg) {
+        try {
+          conn.send(msg);
+        } catch {
+          // Ignora
+        }
+      }
+    }
+  },
+
+  sendSummariesToPhones() {
+    for (const [playerId, conn] of this.conns.entries()) {
+      const msg = buildTurnSummary(this.state, playerId, this.state.lastNarration);
+      if (msg) {
+        try {
+          conn.send(msg);
+        } catch {
+          // Ignora
+        }
+      }
+    }
+  },
+
+  rerollSeed() {
+    if (!this.state || this.state.phase !== 'LOBBY') return;
+    this.state.seed = Math.floor(1000 + Math.random() * 9000);
+    this.renderLobby();
+    this.broadcastLobby();
+  },
+
+  addBots() {
+    if (!this.state || this.state.phase !== 'LOBBY') return;
+    fillWithBots(this.state);
+    this.renderLobby();
+    this.broadcastLobby();
+    document.getElementById('btn-start-episode')?.focus();
+  },
+
+  renderLobby() {
+    const badge = document.getElementById('tv-room-badge');
+    const title = document.getElementById('tv-act-title');
+    const seedLine = document.getElementById('tv-seed-line');
+    const seatsEl = document.getElementById('tv-seats');
+    const startBtn = document.getElementById('btn-start-episode');
+
+    if (badge) badge.textContent = `SALA #${this.roomCode}`;
+    if (title) title.textContent = 'TALLGARDEN • LOBBY';
+    if (seedLine) seedLine.textContent = `SALA #${this.roomCode} • SEED #${this.state.seed}`;
+    if (startBtn) startBtn.disabled = this.state.players.length === 0;
+
+    if (!seatsEl) return;
+    seatsEl.textContent = '';
+
+    for (let i = 0; i < 4; i += 1) {
+      const player = this.state.players[i];
+      const roleId = player ? player.roleId : ROLE_ORDER[i];
+      const role = ROLES[roleId];
+
+      const card = document.createElement('div');
+      card.className = 'seat-card';
+
+      const left = document.createElement('div');
+      left.className = 'seat-left';
+
+      const img = document.createElement('img');
+      img.className = 'seat-portrait';
+      img.alt = role.name;
+      const portraitUrl = this.renderer?.atlas.getPortraitDataUrl(role.sprite);
+      if (portraitUrl) img.src = portraitUrl;
+
+      const nameEl = document.createElement('span');
+      nameEl.className = 'seat-name';
+      nameEl.textContent = player
+        ? `${player.name} • ${role.name}`
+        : `ASSENTO ${i + 1} • ${role.name}`;
+
+      left.appendChild(img);
+      left.appendChild(nameEl);
+
+      const status = document.createElement('span');
+      status.className = player ? 'badge-inv' : 'deco-pill';
+      status.textContent = player ? (player.isBot ? '[BOT PRONTO]' : '[PRONTO]') : '[LIVRE]';
+
+      card.appendChild(left);
+      card.appendChild(status);
+      seatsEl.appendChild(card);
+    }
+  },
+
+  startEpisode() {
+    if (!this.state) return;
+    if (this.state.players.length === 0) fillWithBots(this.state);
+
+    startMatch(this.state);
+    this.renderer?.setState(this.state);
+    this.showTvSubscreen('stage');
+    this.renderTopbarAndNarration();
+    this.renderHud();
+    this.sendPromptsToPhones();
+
+    const actionBtn = document.getElementById('btn-tv-action');
+    if (actionBtn) {
+      actionBtn.textContent = '[▶ COMEÇAR ATO I]';
+      actionBtn.disabled = false;
+      actionBtn.focus();
+    }
+
+    clearTimeout(this.introTimer);
+    this.introTimer = setTimeout(() => {
+      if (this.state?.phase === 'INTRO') {
+        this.enterPlanningPhase();
+      }
+    }, 4200);
+  },
+
+  handleStageActionButton() {
+    if (!this.state) return;
+    if (this.state.phase === 'INTRO') {
+      clearTimeout(this.introTimer);
+      this.enterPlanningPhase();
+      return;
+    }
+    if (this.state.phase === 'PLANNING') {
+      this.executeTurnResolution();
+    }
+  },
+
+  enterPlanningPhase() {
+    clearTimeout(this.introTimer);
+    clearInterval(this.planningTimer);
+    beginPlanning(this.state);
+    this.planningLeft = PLANNING_SECONDS;
+
+    this.renderer?.setState(this.state);
+    this.renderTopbarAndNarration();
+    this.renderHud();
+    this.sendPromptsToPhones();
+
+    const timerPill = document.getElementById('tv-timer-pill');
+    const actionBtn = document.getElementById('btn-tv-action');
+    if (timerPill) {
+      timerPill.classList.remove('hidden');
+      timerPill.textContent = `${this.planningLeft}s`;
+    }
+    if (actionBtn) {
+      actionBtn.textContent = '[▶ RESOLVER TURNO]';
+      actionBtn.disabled = false;
+      actionBtn.focus();
+    }
+
+    // Se todos os jogadores forem bots, permite resolver com 1 clique ou em 2.5s
+    const allBots = this.state.players.every(p => p.isBot);
+    if (allBots) {
+      this.planningLeft = 4;
+      if (timerPill) timerPill.textContent = `${this.planningLeft}s`;
+    }
+
+    this.planningTimer = setInterval(() => {
+      this.planningLeft -= 1;
+      if (timerPill) timerPill.textContent = `${Math.max(0, this.planningLeft)}s`;
+      if (this.planningLeft <= 0) {
+        this.executeTurnResolution();
+      }
+    }, 1000);
+  },
+
+  executeTurnResolution() {
+    if (!this.state || this.state.phase !== 'PLANNING') return;
+    clearInterval(this.planningTimer);
+
+    const timerPill = document.getElementById('tv-timer-pill');
+    const actionBtn = document.getElementById('btn-tv-action');
+    if (timerPill) timerPill.classList.add('hidden');
+    if (actionBtn) {
+      actionBtn.textContent = '[RESOLVENDO...]';
+      actionBtn.disabled = true;
+    }
+
+    const events = resolveTurn(this.state);
+    this.renderTopbarAndNarration();
+    this.renderHud();
+
+    const onAnimDone = () => {
+      if (!this.state) return;
+      const result = advanceActIfReady(this.state);
+      this.sendSummariesToPhones();
+      if (result.finished || this.state.phase === 'EPILOGUE') {
+        this.renderEpilogue();
+        return;
+      }
+      if (result.transitioned) {
+        showToast(`ATO ${this.state.act}: ${this.state.room.name}`);
+      }
+      this.enterPlanningPhase();
+    };
+
+    if (this.renderer) {
+      this.renderer.playEvents(events, onAnimDone);
+    } else {
+      onAnimDone();
+    }
+  },
+
+  renderTopbarAndNarration() {
+    const title = document.getElementById('tv-act-title');
+    const tensionBar = document.getElementById('tv-tension-bar');
+    const tensionVal = document.getElementById('tv-tension-val');
+    const tabooBadge = document.getElementById('tv-taboo-badge');
+    const narration = document.getElementById('tv-narration');
+
+    if (title && this.state.room) {
+      title.textContent = `ATO ${this.state.act}/3 • ${this.state.room.name} • TURNO ${this.state.turnInAct}`;
+    }
+    if (tensionBar) tensionBar.textContent = makeBlocks(this.state.tension, 100, 10);
+    if (tensionVal) tensionVal.textContent = `${this.state.tension}%`;
+    if (tabooBadge && this.state.episode) {
+      tabooBadge.textContent = `TABU: [${String(this.state.episode.taboo).toUpperCase()}]`;
+    }
+    if (narration) {
+      narration.textContent = this.state.lastNarration || 'Escolha seu próximo movimento no celular.';
+    }
+  },
+
+  renderHud() {
+    const container = document.getElementById('tv-hud-cards');
+    if (!container || !this.state) return;
+    container.textContent = '';
+
+    for (const player of this.state.players) {
+      const hero = this.state.entities[player.entityId];
+      const role = ROLES[player.roleId];
+      const ready = Boolean(this.state.pendingActions[player.id]) || player.isBot;
+
+      const card = document.createElement('div');
+      card.className = `hud-card${ready && this.state.phase === 'PLANNING' ? ' hud-ready' : ''}`;
+
+      const img = document.createElement('img');
+      img.className = 'hud-portrait';
+      img.alt = role.name;
+      const portraitUrl = this.renderer?.atlas.getPortraitDataUrl(role.sprite);
+      if (portraitUrl) img.src = portraitUrl;
+
+      const info = document.createElement('div');
+      info.className = 'hud-info';
+
+      const nameEl = document.createElement('span');
+      nameEl.className = 'hud-name';
+      nameEl.textContent = `${player.name} • ${role.name}`;
+
+      const hpEl = document.createElement('span');
+      hpEl.className = 'hud-hp';
+      const hp = hero ? hero.hp : 0;
+      const maxHp = hero ? hero.maxHp : role.maxHp;
+      hpEl.textContent = `PV: ${hp}/${maxHp} ${makeBlocks(hp, maxHp, 6)}`;
+
+      const statusEl = document.createElement('span');
+      statusEl.className = 'hud-status';
+      if (hp <= 0) {
+        statusEl.textContent = 'CAÍDO';
+      } else if (this.state.phase === 'PLANNING') {
+        statusEl.textContent = ready ? '[PRONTO]' : 'PLANEJANDO...';
+      } else {
+        const tagText = hero?.tags?.length ? `[${hero.tags.join('] [')}]` : 'EM CENA';
+        statusEl.textContent = tagText;
+      }
+
+      info.appendChild(nameEl);
+      info.appendChild(hpEl);
+      info.appendChild(statusEl);
+      card.appendChild(img);
+      card.appendChild(info);
+      container.appendChild(card);
+    }
+  },
+
+  renderEpilogue() {
+    clearInterval(this.planningTimer);
+    clearTimeout(this.introTimer);
+    this.showTvSubscreen('epilogue');
+
+    const ep = this.state.epilogue;
+    if (!ep) return;
+
+    saveChronicle(ep.nextChronicle);
+
+    const kicker = document.getElementById('epilogue-kicker');
+    const title = document.getElementById('epilogue-title');
+    const secretsEl = document.getElementById('epilogue-secrets');
+    const memoryEl = document.getElementById('epilogue-memory');
+    const teaserEl = document.getElementById('epilogue-teaser');
+
+    if (kicker) kicker.textContent = ep.defeated ? 'DERROTA EM TALLGARDEN' : `FIM DO EPISÓDIO • SEED #${ep.seed}`;
+    if (title) title.textContent = ep.episodeTitle;
+    if (teaserEl) teaserEl.textContent = ep.teaser;
+
+    if (secretsEl) {
+      secretsEl.textContent = '';
+      for (const p of ep.players) {
+        const li = document.createElement('li');
+        const mark = p.secretDone ? '[✓]' : '[✕]';
+        const titleSuffix = p.epithet ? ` ("${p.epithet}")` : '';
+        li.textContent = `${mark} ${p.name}${titleSuffix}: ${p.secretText}`;
+        secretsEl.appendChild(li);
+      }
+    }
+
+    if (memoryEl) {
+      memoryEl.textContent = '';
+      const items = [...ep.history, ...ep.worldMemory.map(m => `MARCA: ${m.toUpperCase()}`)];
+      if (items.length === 0) items.push('Nenhuma marca permanente registrada.');
+      for (const line of items) {
+        const li = document.createElement('li');
+        li.textContent = `• ${line}`;
+        memoryEl.appendChild(li);
+      }
+    }
+
+    document.getElementById('btn-continue-season')?.focus();
+  },
+
+  continueSeason() {
+    const ep = this.state?.epilogue;
+    if (!ep) return this.startHost();
+    saveChronicle(ep.nextChronicle);
+    return this.startHost({ seed: ep.nextSeed, chronicle: ep.nextChronicle });
+  },
+
+  newEpisodeFromScratch() {
+    saveChronicle(null);
+    return this.startHost({ chronicle: null });
+  },
+
+  cleanup() {
+    clearInterval(this.planningTimer);
+    clearTimeout(this.introTimer);
+    this.planningTimer = null;
+    this.introTimer = null;
+
+    if (this.renderer) {
+      this.renderer.stop();
+      this.renderer = null;
+    }
+
+    for (const conn of this.conns.values()) {
+      try {
+        conn.close();
+      } catch {
+        // Ignora
+      }
+    }
+    this.conns.clear();
+
+    if (this.peer) {
+      try {
+        this.peer.destroy();
+      } catch {
+        // Ignora
+      }
+      this.peer = null;
+    }
+  }
+};

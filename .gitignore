@@ -11,3 +11,6 @@ npm-debug.log*
 .idea/
 *.swp
 *.swo
+
+# Local raw assets (CC0 packs before atlas build)
+tools/tallgarden/raw-assets/

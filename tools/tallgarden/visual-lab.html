@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tallgarden — Visual Lab (3 Biomas 1-Bit)</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 16px;
+      background: #000000;
+      color: #ffffff;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    header {
+      border: 2px solid #ffffff;
+      padding: 12px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    h1 {
+      margin: 0;
+      font-size: 18px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+    }
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    button, input {
+      background: #000000;
+      color: #ffffff;
+      border: 2px solid #ffffff;
+      padding: 8px 12px;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 800;
+      text-transform: uppercase;
+      cursor: pointer;
+    }
+    button.active, button:focus {
+      background: #ffffff;
+      color: #000000;
+      outline: 2px solid #ffffff;
+      outline-offset: 2px;
+    }
+    .biomes-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+      margin-bottom: 16px;
+    }
+    @media (max-width: 1100px) {
+      .biomes-grid { grid-template-columns: 1fr; }
+    }
+    .biome-card {
+      border: 2px solid #ffffff;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .biome-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      font-weight: 800;
+      border-bottom: 1px solid #ffffff;
+      padding-bottom: 6px;
+    }
+    canvas.stage {
+      width: 100%;
+      height: auto;
+      aspect-ratio: 16 / 9;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+      border: 1px solid #ffffff;
+      background: #000000;
+      display: block;
+    }
+    .atlas-strip {
+      border: 2px solid #ffffff;
+      padding: 12px;
+    }
+    .atlas-strip h2 {
+      margin: 0 0 10px;
+      font-size: 13px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+    .sprites-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .spr-chip {
+      border: 1px solid #ffffff;
+      padding: 6px 8px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      min-width: 82px;
+      background: #000000;
+    }
+    .spr-chip canvas {
+      image-rendering: pixelated;
+      width: 44px;
+      height: 44px;
+      object-fit: contain;
+    }
+    .spr-chip span {
+      font-size: 10px;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>TALLGARDEN • VISUAL LAB (3 BIOMAS LADO A LADO)</h1>
+      <small id="lab-status">Carregando SpriteAtlas...</small>
+    </div>
+    <div class="controls">
+      <label>SEED: <input id="seed-input" type="number" value="7402" min="1000" max="9999" style="width:84px" /></label>
+      <button id="btn-reroll" type="button">[NOVA SEED]</button>
+      <button id="btn-toggle-d20" class="active" type="button">[D20 + ATOR→ALVO: ON]</button>
+      <button id="btn-toggle-atlas" class="active" type="button">[FONTE: ATLAS CC0]</button>
+    </div>
+  </header>
+
+  <section class="biomes-grid">
+    <div class="biome-card">
+      <div class="biome-header">
+        <span>1. INTERIOR (TAVERNA / ARMAZÉM)</span>
+        <span id="meta-interior"></span>
+      </div>
+      <canvas id="canvas-interior" class="stage" width="480" height="270"></canvas>
+    </div>
+    <div class="biome-card">
+      <div class="biome-header">
+        <span>2. CAIS (DOCAS / MARÉ)</span>
+        <span id="meta-cais"></span>
+      </div>
+      <canvas id="canvas-cais" class="stage" width="480" height="270"></canvas>
+    </div>
+    <div class="biome-card">
+      <div class="biome-header">
+        <span>3. RUÍNAS (FAROL ANTIGO / CRIPTA)</span>
+        <span id="meta-ruinas"></span>
+      </div>
+      <canvas id="canvas-ruinas" class="stage" width="480" height="270"></canvas>
+    </div>
+  </section>
+
+  <section class="atlas-strip">
+    <h2>CATÁLOGO DE MINIATURAS CARREGADAS (ZOOM 2× SOBRE FUNDO PRETO)</h2>
+    <div id="sprites-gallery" class="sprites-row"></div>
+  </section>
+
+  <script type="module">
+    import { ROLE_ORDER, ROLES } from '../../games/tallgarden/js/data.js';
+    import { generateEpisode, generateRoom } from '../../games/tallgarden/js/procgen.js';
+    import { createTallgardenRenderer } from '../../games/tallgarden/js/renderer.js';
+
+    const biomes = ['interior', 'cais', 'ruinas'];
+    let showOverlay = true;
+    let useAtlas = true;
+    const renderers = new Map();
+
+    function buildBiomeState(seed, biomeId, actIndex) {
+      const episode = generateEpisode(seed);
+      const { room, entities } = generateRoom(seed, biomeId, actIndex, [], ROLE_ORDER, null, episode);
+
+      const names = ['Lucas', 'Bia', 'Carla', 'Diego'];
+      ROLE_ORDER.forEach((roleId, idx) => {
+        const tmpl = ROLES[roleId];
+        const spawn = room.heroSpawns[idx] || { x: 2 + idx, y: room.height - 2 };
+        entities[`hero_${roleId}`] = {
+          id: `hero_${roleId}`,
+          name: `${names[idx]} (${tmpl.name})`,
+          shortName: names[idx],
+          roleId,
+          kind: 'hero',
+          sprite: tmpl.sprite,
+          x: spawn.x,
+          y: spawn.y,
+          hp: tmpl.maxHp,
+          maxHp: tmpl.maxHp,
+          blocks: true,
+          tags: idx === 1 ? ['oculto'] : [],
+          stats: { ...tmpl.stats }
+        };
+      });
+
+      return {
+        seed,
+        phase: showOverlay ? 'RESOLVING' : 'PLANNING',
+        act: actIndex,
+        turnInAct: 1,
+        episode,
+        room,
+        entities
+      };
+    }
+
+    function applyOverlays(renderer, state, idx) {
+      if (!showOverlay) {
+        renderer.setDebugOverlay({ d20: null, link: null });
+        return;
+      }
+      const heroes = Object.values(state.entities).filter(e => e.kind === 'hero');
+      const targets = Object.values(state.entities).filter(e => e.kind !== 'hero' && e.hp > 0);
+      const actor = heroes[idx % heroes.length];
+      const target = targets[0] || heroes[0];
+      const outcomes = ['SUCCESS', 'CRIT_SUCCESS', 'CRIT_FAIL'];
+      const rolls = [15, 20, 1];
+      const verbs = ['ATACAR', 'ARREMESSAR', 'EMPURRAR'];
+      renderer.setDebugOverlay({
+        d20: {
+          actorId: actor.id,
+          targetId: target.id,
+          actorName: actor.shortName,
+          verb: verbs[idx],
+          roll: rolls[idx],
+          mod: 3,
+          dc: 12,
+          outcome: outcomes[idx]
+        },
+        link: {
+          actorId: actor.id,
+          targetId: target.id,
+          verb: verbs[idx]
+        }
+      });
+    }
+
+    function renderGallery(atlas) {
+      const container = document.getElementById('sprites-gallery');
+      container.textContent = '';
+      const keys = [
+        'hero_guerreiro', 'hero_ladra', 'hero_mago', 'hero_clerigo',
+        'npc_estalajadeiro', 'npc_guarda', 'npc_viajante', 'npc_mercador', 'npc_fanatico', 'npc_estivador',
+        'prop_balcao', 'prop_mesa', 'prop_cadeira', 'prop_barril', 'prop_tonel', 'prop_caixote',
+        'prop_pilar', 'prop_altar', 'prop_porta', 'prop_escada', 'prop_lareira', 'prop_poste',
+        'prop_tocha', 'prop_barco', 'prop_quebrado',
+        'fx_fogo', 'fx_poca', 'fx_fumaca', 'icon_alerta', 'icon_oculto', 'icon_fala', 'icon_tabu'
+      ];
+      for (const k of keys) {
+        const spr = atlas.get(k, 0);
+        if (!spr) continue;
+        const chip = document.createElement('div');
+        chip.className = 'spr-chip';
+        const c = document.createElement('canvas');
+        c.width = spr.width;
+        c.height = spr.height;
+        const cctx = c.getContext('2d');
+        cctx.imageSmoothingEnabled = false;
+        cctx.drawImage(spr, 0, 0);
+        const label = document.createElement('span');
+        label.textContent = k;
+        chip.appendChild(c);
+        chip.appendChild(label);
+        container.appendChild(chip);
+      }
+    }
+
+    function rebuildAll() {
+      const seed = Number(document.getElementById('seed-input').value) || 7402;
+      for (const r of renderers.values()) r.stop();
+      renderers.clear();
+
+      biomes.forEach((biomeId, idx) => {
+        const canvas = document.getElementById(`canvas-${biomeId}`);
+        const state = buildBiomeState(seed, biomeId, idx + 1);
+        document.getElementById(`meta-${biomeId}`).textContent =
+          `${state.room.name} (${state.room.width}×${state.room.height})`;
+
+        const renderer = createTallgardenRenderer(canvas, {
+          atlasOptions: { autoLoad: useAtlas },
+          onAtlasReady: () => {
+            document.getElementById('lab-status').textContent =
+              `Atlas CC0 ativo (${Object.keys(renderer.atlas.getManifest().sprites).length} sprites) • Piso 80/20 limpo`;
+            if (idx === 0) renderGallery(renderer.atlas);
+          }
+        });
+        renderer.setState(state);
+        applyOverlays(renderer, state, idx);
+        renderer.start();
+        renderers.set(biomeId, renderer);
+
+        if (!useAtlas && idx === 0) {
+          document.getElementById('lab-status').textContent = 'Modo Fallback Procedural 1-Bit ativo';
+          renderGallery(renderer.atlas);
+        }
+      });
+    }
+
+    document.getElementById('btn-reroll').addEventListener('click', () => {
+      document.getElementById('seed-input').value = String(Math.floor(1000 + Math.random() * 9000));
+      rebuildAll();
+    });
+    document.getElementById('seed-input').addEventListener('change', rebuildAll);
+
+    document.getElementById('btn-toggle-d20').addEventListener('click', e => {
+      showOverlay = !showOverlay;
+      e.currentTarget.classList.toggle('active', showOverlay);
+      e.currentTarget.textContent = showOverlay ? '[D20 + ATOR→ALVO: ON]' : '[D20 + ATOR→ALVO: OFF]';
+      rebuildAll();
+    });
+
+    document.getElementById('btn-toggle-atlas').addEventListener('click', e => {
+      useAtlas = !useAtlas;
+      e.currentTarget.classList.toggle('active', useAtlas);
+      e.currentTarget.textContent = useAtlas ? '[FONTE: ATLAS CC0]' : '[FONTE: FALLBACK PROCEDURAL]';
+      rebuildAll();
+    });
+
+    rebuildAll();
+  </script>
+</body>
+</html>

@@ -1,0 +1,333 @@
+{
+  "version": 1,
+  "image": "./atlas.png",
+  "width": 254,
+  "height": 136,
+  "palette": [
+    "#000000",
+    "#FFFFFF",
+    "transparent"
+  ],
+  "sprites": {
+    "hero_guerreiro": {
+      "x": 2,
+      "y": 2,
+      "w": 20,
+      "h": 20,
+      "frames": 2,
+      "anchorX": 10,
+      "anchorY": 18,
+      "source": "kenney:1-bit-pack"
+    },
+    "hero_ladra": {
+      "x": 44,
+      "y": 2,
+      "w": 20,
+      "h": 20,
+      "frames": 2,
+      "anchorX": 10,
+      "anchorY": 18,
+      "source": "kenney:1-bit-pack"
+    },
+    "hero_mago": {
+      "x": 86,
+      "y": 2,
+      "w": 20,
+      "h": 20,
+      "frames": 2,
+      "anchorX": 10,
+      "anchorY": 18,
+      "source": "kenney:1-bit-pack"
+    },
+    "hero_clerigo": {
+      "x": 128,
+      "y": 2,
+      "w": 20,
+      "h": 20,
+      "frames": 2,
+      "anchorX": 10,
+      "anchorY": 18,
+      "source": "kenney:1-bit-pack"
+    },
+    "npc_estalajadeiro": {
+      "x": 170,
+      "y": 2,
+      "w": 20,
+      "h": 20,
+      "frames": 2,
+      "anchorX": 10,
+      "anchorY": 18,
+      "source": "kenney:1-bit-pack"
+    },
+    "npc_guarda": {
+      "x": 212,
+      "y": 2,
+      "w": 20,
+      "h": 20,
+      "frames": 2,
+      "anchorX": 10,
+      "anchorY": 18,
+      "source": "kenney:1-bit-pack"
+    },
+    "npc_viajante": {
+      "x": 2,
+      "y": 24,
+      "w": 20,
+      "h": 20,
+      "frames": 2,
+      "anchorX": 10,
+      "anchorY": 18,
+      "source": "kenney:1-bit-pack"
+    },
+    "npc_mercador": {
+      "x": 44,
+      "y": 24,
+      "w": 20,
+      "h": 20,
+      "frames": 2,
+      "anchorX": 10,
+      "anchorY": 18,
+      "source": "kenney:1-bit-pack"
+    },
+    "npc_fanatico": {
+      "x": 86,
+      "y": 24,
+      "w": 20,
+      "h": 20,
+      "frames": 2,
+      "anchorX": 10,
+      "anchorY": 18,
+      "source": "kenney:1-bit-pack"
+    },
+    "npc_estivador": {
+      "x": 128,
+      "y": 24,
+      "w": 20,
+      "h": 20,
+      "frames": 2,
+      "anchorX": 10,
+      "anchorY": 18,
+      "source": "kenney:1-bit-pack"
+    },
+    "prop_balcao": {
+      "x": 170,
+      "y": 24,
+      "w": 31,
+      "h": 28,
+      "frames": 1,
+      "anchorX": 16,
+      "anchorY": 24,
+      "source": "kenney:isometric-miniature-dungeon"
+    },
+    "prop_mesa": {
+      "x": 203,
+      "y": 24,
+      "w": 28,
+      "h": 30,
+      "frames": 1,
+      "anchorX": 14,
+      "anchorY": 26,
+      "source": "kenney:isometric-miniature-dungeon"
+    },
+    "prop_cadeira": {
+      "x": 233,
+      "y": 24,
+      "w": 16,
+      "h": 26,
+      "frames": 1,
+      "anchorX": 8,
+      "anchorY": 22,
+      "source": "kenney:isometric-miniature-dungeon"
+    },
+    "prop_barril": {
+      "x": 2,
+      "y": 56,
+      "w": 21,
+      "h": 26,
+      "frames": 1,
+      "anchorX": 11,
+      "anchorY": 22,
+      "source": "kenney:isometric-miniature-dungeon"
+    },
+    "prop_tonel": {
+      "x": 25,
+      "y": 56,
+      "w": 28,
+      "h": 24,
+      "frames": 1,
+      "anchorX": 14,
+      "anchorY": 20,
+      "source": "kenney:isometric-miniature-dungeon"
+    },
+    "prop_caixote": {
+      "x": 55,
+      "y": 56,
+      "w": 24,
+      "h": 26,
+      "frames": 1,
+      "anchorX": 12,
+      "anchorY": 22,
+      "source": "kenney:isometric-miniature-dungeon"
+    },
+    "prop_pilar": {
+      "x": 81,
+      "y": 56,
+      "w": 15,
+      "h": 36,
+      "frames": 1,
+      "anchorX": 8,
+      "anchorY": 32,
+      "source": "kenney:isometric-miniature-dungeon"
+    },
+    "prop_altar": {
+      "x": 98,
+      "y": 56,
+      "w": 26,
+      "h": 26,
+      "frames": 1,
+      "anchorX": 13,
+      "anchorY": 22,
+      "source": "kenney:isometric-miniature-dungeon"
+    },
+    "prop_porta": {
+      "x": 126,
+      "y": 56,
+      "w": 26,
+      "h": 36,
+      "frames": 1,
+      "anchorX": 13,
+      "anchorY": 32,
+      "source": "kenney:isometric-miniature-dungeon"
+    },
+    "prop_escada": {
+      "x": 154,
+      "y": 56,
+      "w": 32,
+      "h": 27,
+      "frames": 1,
+      "anchorX": 16,
+      "anchorY": 23,
+      "source": "kenney:isometric-miniature-dungeon"
+    },
+    "prop_quebrado": {
+      "x": 188,
+      "y": 56,
+      "w": 30,
+      "h": 24,
+      "frames": 1,
+      "anchorX": 15,
+      "anchorY": 20,
+      "source": "kenney:isometric-miniature-dungeon"
+    },
+    "prop_lareira": {
+      "x": 2,
+      "y": 94,
+      "w": 20,
+      "h": 20,
+      "frames": 2,
+      "anchorX": 10,
+      "anchorY": 17,
+      "source": "kenney:1-bit-pack"
+    },
+    "prop_tocha": {
+      "x": 44,
+      "y": 94,
+      "w": 20,
+      "h": 20,
+      "frames": 2,
+      "anchorX": 10,
+      "anchorY": 17,
+      "source": "kenney:1-bit-pack"
+    },
+    "prop_poste": {
+      "x": 86,
+      "y": 94,
+      "w": 20,
+      "h": 20,
+      "frames": 2,
+      "anchorX": 10,
+      "anchorY": 17,
+      "source": "kenney:1-bit-pack"
+    },
+    "prop_barco": {
+      "x": 128,
+      "y": 94,
+      "w": 20,
+      "h": 20,
+      "frames": 1,
+      "anchorX": 10,
+      "anchorY": 18,
+      "source": "kenney:1-bit-pack"
+    },
+    "fx_fogo": {
+      "x": 150,
+      "y": 94,
+      "w": 18,
+      "h": 18,
+      "frames": 2,
+      "anchorX": 9,
+      "anchorY": 16,
+      "source": "kenney:1-bit-pack"
+    },
+    "fx_fumaca": {
+      "x": 188,
+      "y": 94,
+      "w": 18,
+      "h": 18,
+      "frames": 1,
+      "anchorX": 9,
+      "anchorY": 16,
+      "source": "kenney:1-bit-pack"
+    },
+    "fx_poca": {
+      "x": 208,
+      "y": 94,
+      "w": 18,
+      "h": 18,
+      "frames": 1,
+      "anchorX": 9,
+      "anchorY": 16,
+      "source": "kenney:1-bit-pack"
+    },
+    "icon_alerta": {
+      "x": 228,
+      "y": 94,
+      "w": 18,
+      "h": 18,
+      "frames": 1,
+      "anchorX": 0,
+      "anchorY": 0,
+      "source": "kenney:1-bit-pack"
+    },
+    "icon_oculto": {
+      "x": 2,
+      "y": 116,
+      "w": 18,
+      "h": 18,
+      "frames": 1,
+      "anchorX": 0,
+      "anchorY": 0,
+      "source": "kenney:1-bit-pack"
+    },
+    "icon_fala": {
+      "x": 22,
+      "y": 116,
+      "w": 18,
+      "h": 18,
+      "frames": 1,
+      "anchorX": 0,
+      "anchorY": 0,
+      "source": "kenney:1-bit-pack"
+    },
+    "icon_tabu": {
+      "x": 42,
+      "y": 116,
+      "w": 18,
+      "h": 18,
+      "frames": 1,
+      "anchorX": 0,
+      "anchorY": 0,
+      "source": "kenney:1-bit-pack"
+    }
+  }
+}

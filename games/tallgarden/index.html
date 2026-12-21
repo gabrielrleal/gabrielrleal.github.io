@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tallgarden — Central Arcana</title>
+  <link rel="stylesheet" href="./tallgarden.css" />
+</head>
+<body>
+  <div id="tg-toast" class="tg-toast hidden" role="status" aria-live="polite"></div>
+
+  <!-- LANDING -->
+  <main id="screen-landing" class="tg-screen tg-landing">
+    <div class="deco-frame landing-card">
+      <div class="landing-top">
+        <button id="btn-landing-central" class="tv-btn btn-sm" type="button">[← CENTRAL]</button>
+        <span class="badge-inv">1-BIT NOIR • 3 ATOS</span>
+      </div>
+      <div class="landing-hero">
+        <p class="kicker">CENTRAL ARCANA • RPG PROCEDURAL</p>
+        <h1 class="display-title">TALLGARDEN</h1>
+        <p class="landing-sub">
+          Cada semente gera uma nova noite na vila do farol: cenários isométricos, facções, tabus e caos sistêmico para TV e celulares.
+        </p>
+      </div>
+      <div class="landing-actions">
+        <button id="btn-create-room" class="tv-btn btn-primary" type="button">[▶ CRIAR SALA NA TV]</button>
+        <button id="btn-open-phone" class="tv-btn" type="button">[ENTRAR PELO CELULAR]</button>
+      </div>
+    </div>
+  </main>
+
+  <!-- TV HOST -->
+  <section id="screen-tv" class="tg-screen tg-tv hidden" aria-label="Tela da TV Tallgarden">
+    <header class="tv-topbar">
+      <div class="tv-topbar-left">
+        <span id="tv-act-title" class="deco-pill">TALLGARDEN • LOBBY</span>
+        <div id="tv-tension-wrap" class="tension-wrap hidden" aria-label="Nível de Tensão">
+          <span class="tension-label">TENSÃO</span>
+          <span id="tv-tension-bar" class="tension-blocks">[□□□□□□□□□□]</span>
+          <span id="tv-tension-val" class="tension-val">0%</span>
+        </div>
+        <span id="tv-taboo-badge" class="badge-inv hidden">TABU: [FOGO]</span>
+      </div>
+      <div class="tv-topbar-right">
+        <span id="tv-room-badge" class="deco-pill">SALA #----</span>
+        <button id="btn-tv-central" class="tv-btn btn-sm" type="button">[← CENTRAL]</button>
+      </div>
+    </header>
+
+    <!-- LOBBY -->
+    <div id="tv-lobby" class="tv-lobby">
+      <div class="deco-frame lobby-qr-panel">
+        <div class="lobby-header">
+          <h2 class="section-title">TALLGARDEN</h2>
+          <p id="tv-seed-line" class="mono-meta">SALA #---- • SEED #7402</p>
+        </div>
+        <div id="tv-qr-box" class="qr-box" aria-label="QR Code da sala"></div>
+        <p id="tv-qr-caption" class="mono-meta">ESCANEIE NO CELULAR PARA ENTRAR</p>
+        <p id="tv-peer-status" class="mono-status">Preparando sala...</p>
+        <div class="seed-row">
+          <button id="btn-reroll-seed" class="tv-btn btn-sm" type="button">[NOVA SEED]</button>
+        </div>
+      </div>
+
+      <div class="lobby-right">
+        <div id="tv-seats" class="seats-list" aria-label="Assentos dos jogadores"></div>
+        <div class="lobby-actions">
+          <button id="btn-add-bots" class="tv-btn" type="button">[ADICIONAR BOTS]</button>
+          <button id="btn-start-episode" class="tv-btn btn-primary" type="button">[▶ INICIAR EPISÓDIO]</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- STAGE (INTRO / PLANNING / RESOLVING) -->
+    <div id="tv-stage" class="tv-stage hidden">
+      <div class="stage-canvas-wrap">
+        <canvas id="tallgarden-canvas" width="480" height="270"></canvas>
+      </div>
+      <div class="stage-narration-bar deco-frame-thin">
+        <p id="tv-narration" class="narration-text">A neblina desce sobre Tallgarden...</p>
+        <div class="stage-controls">
+          <span id="tv-timer-pill" class="badge-inv hidden">35s</span>
+          <button id="btn-tv-action" class="tv-btn btn-sm btn-primary" type="button">[CONTINUAR]</button>
+        </div>
+      </div>
+      <footer id="tv-hud-cards" class="tv-hud-cards" aria-label="Status dos heróis"></footer>
+    </div>
+
+    <!-- EPILOGUE -->
+    <div id="tv-epilogue" class="tv-epilogue hidden">
+      <div class="deco-frame epilogue-card">
+        <p class="kicker" id="epilogue-kicker">FIM DO EPISÓDIO</p>
+        <h2 id="epilogue-title" class="display-title-sm">A CINZA DO CAIS</h2>
+        <div class="epilogue-grid">
+          <div class="epilogue-col">
+            <h3 class="col-title">OBJETIVOS SECRETOS</h3>
+            <ul id="epilogue-secrets" class="deco-list"></ul>
+          </div>
+          <div class="epilogue-col">
+            <h3 class="col-title">MEMÓRIA DE TALLGARDEN</h3>
+            <ul id="epilogue-memory" class="deco-list"></ul>
+          </div>
+        </div>
+        <div class="deco-frame-thin teaser-box">
+          <span class="badge-inv">NO PRÓXIMO EPISÓDIO...</span>
+          <p id="epilogue-teaser" class="teaser-text"></p>
+        </div>
+        <div class="epilogue-actions">
+          <button id="btn-continue-season" class="tv-btn btn-primary" type="button">[▶ CONTINUAR TEMPORADA]</button>
+          <button id="btn-new-episode" class="tv-btn" type="button">[NOVO EPISÓDIO]</button>
+          <button id="btn-epilogue-central" class="tv-btn" type="button">[← CENTRAL]</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- PHONE CONTROLLER -->
+  <section id="screen-phone" class="tg-screen tg-phone hidden" aria-label="Controle no Celular">
+    <div id="phone-disconnect" class="phone-disconnect hidden" role="alert">
+      <p id="phone-disconnect-msg">Conexão perdida com a TV.</p>
+      <button id="btn-phone-reconnect" class="phone-btn phone-btn-inv" type="button">TENTAR RECONECTAR</button>
+    </div>
+
+    <!-- CONNECT FORM -->
+    <div id="phone-connect" class="phone-panel">
+      <div class="phone-top-row">
+        <span class="badge-inv">TALLGARDEN</span>
+        <button id="btn-phone-home" class="phone-btn-sm" type="button">[← VOLTAR]</button>
+      </div>
+      <div class="deco-frame phone-form-card">
+        <h2 class="phone-title">ENTRAR NA SALA</h2>
+        <label class="field-label" for="input-room-code">CÓDIGO DA SALA (TV)</label>
+        <input id="input-room-code" class="phone-input" type="text" inputmode="text" maxlength="6" placeholder="EX: 7402" autocomplete="off" />
+
+        <label class="field-label" for="input-player-name">SEU NOME</label>
+        <input id="input-player-name" class="phone-input" type="text" maxlength="16" placeholder="ATÉ 16 LETRAS" autocomplete="off" />
+
+        <span class="field-label">ESCOLHA SEU ARQUÉTIPO</span>
+        <div id="phone-role-grid" class="role-grid" role="group" aria-label="Arquétipos">
+          <button class="phone-btn role-btn" type="button" data-role="guerreiro">GUERREIRO</button>
+          <button class="phone-btn role-btn" type="button" data-role="ladra">LADRA</button>
+          <button class="phone-btn role-btn" type="button" data-role="mago">MAGO</button>
+          <button class="phone-btn role-btn" type="button" data-role="clerigo">CLÉRIGO</button>
+        </div>
+        <p id="phone-connect-error" class="phone-error hidden" role="alert"></p>
+      </div>
+      <div class="sticky-cta-bar">
+        <button id="btn-phone-join" class="phone-btn phone-btn-inv full-width" type="button">ENTRAR NA SALA</button>
+      </div>
+    </div>
+
+    <!-- PHONE LOBBY WAITING -->
+    <div id="phone-lobby" class="phone-panel hidden">
+      <div class="deco-frame phone-wait-card">
+        <span class="badge-inv" id="phone-lobby-room">SALA #----</span>
+        <h2 id="phone-lobby-you" class="phone-title">VOCÊ ENTROU</h2>
+        <p class="mono-meta">AGUARDANDO A TV INICIAR O EPISÓDIO...</p>
+        <ul id="phone-lobby-list" class="deco-list"></ul>
+      </div>
+      <div class="sticky-cta-bar">
+        <button id="btn-phone-leave" class="phone-btn full-width" type="button">SAIR DA SALA</button>
+      </div>
+    </div>
+
+    <!-- PHONE PLAY -->
+    <div id="phone-play" class="phone-panel hidden">
+      <header class="deco-frame-thin phone-header">
+        <div class="phone-header-main">
+          <strong id="phone-hero-title">HERÓI • CLASSE</strong>
+          <span id="phone-hero-hp" class="mono-meta">PV: 20/20 [■■■■■■]</span>
+          <span id="phone-taboo-badge" class="badge-inv">TABU: [FOGO]</span>
+        </div>
+        <button id="btn-toggle-secret" class="phone-btn-sm" type="button">[OCULTAR]</button>
+      </header>
+
+      <div id="phone-secret-box" class="deco-frame-thin phone-secret-box">
+        <span class="field-label">SEGREDO PRIVADO:</span>
+        <p id="phone-secret-text" class="secret-text"></p>
+      </div>
+
+      <div id="phone-status-box" class="deco-frame-thin phone-status-box hidden">
+        <p id="phone-status-text" class="mono-meta"></p>
+      </div>
+
+      <div id="phone-planning-ui" class="phone-planning-ui">
+        <h3 id="phone-targets-title" class="phone-section-title">1. ALVO NA SALA</h3>
+        <div id="phone-targets-list" class="targets-list"></div>
+
+        <h3 class="phone-section-title">2. VERBO</h3>
+        <div id="phone-verbs-grid" class="verbs-grid"></div>
+      </div>
+
+      <div id="phone-confirm-bar" class="sticky-cta-bar">
+        <button id="btn-phone-confirm" class="phone-btn phone-btn-inv full-width" type="button" disabled>
+          ESCOLHA ALVO E VERBO
+        </button>
+      </div>
+    </div>
+
+    <!-- PHONE EPILOGUE -->
+    <div id="phone-epilogue" class="phone-panel hidden">
+      <div class="deco-frame phone-wait-card">
+        <span class="badge-inv">FIM DO EPISÓDIO</span>
+        <h2 id="phone-epilogue-title" class="phone-title">TALLGARDEN</h2>
+        <p id="phone-epilogue-secret" class="secret-text"></p>
+        <p id="phone-epilogue-teaser" class="mono-meta"></p>
+      </div>
+      <div class="sticky-cta-bar">
+        <button id="btn-phone-epilogue-leave" class="phone-btn full-width" type="button">VOLTAR AO INÍCIO</button>
+      </div>
+    </div>
+  </section>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>

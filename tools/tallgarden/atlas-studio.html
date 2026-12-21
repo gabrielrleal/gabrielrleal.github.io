@@ -1,0 +1,636 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tallgarden — Atlas Studio 1-Bit</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 16px;
+      background: #000000;
+      color: #ffffff;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    header {
+      border: 2px solid #ffffff;
+      padding: 12px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    h1 { margin: 0; font-size: 18px; letter-spacing: 0.1em; }
+    .studio-grid {
+      display: grid;
+      grid-template-columns: 340px 1fr 1fr;
+      gap: 16px;
+      align-items: start;
+    }
+    @media (max-width: 1120px) {
+      .studio-grid { grid-template-columns: 1fr; }
+    }
+    .panel {
+      border: 2px solid #ffffff;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-width: 0;
+    }
+    .panel h2 {
+      margin: 0 0 4px;
+      font-size: 13px;
+      letter-spacing: 0.08em;
+      border-bottom: 1px solid #ffffff;
+      padding-bottom: 6px;
+      text-transform: uppercase;
+    }
+    label {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+    }
+    .row-inline {
+      flex-direction: row;
+      align-items: center;
+      justify-content: space-between;
+    }
+    select, input[type="text"], input[type="number"], button {
+      background: #000000;
+      color: #ffffff;
+      border: 2px solid #ffffff;
+      padding: 8px 10px;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    button {
+      cursor: pointer;
+      text-transform: uppercase;
+    }
+    button.primary, button:focus {
+      background: #ffffff;
+      color: #000000;
+      outline: 2px solid #ffffff;
+      outline-offset: 2px;
+    }
+    .dropzone {
+      border: 2px dashed #ffffff;
+      padding: 18px 12px;
+      text-align: center;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .dropzone.dragover {
+      background: #ffffff;
+      color: #000000;
+    }
+    canvas.preview-iso {
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      border: 1px solid #ffffff;
+      image-rendering: pixelated;
+      background: #000000;
+    }
+    .atlas-preview-wrap {
+      border: 1px solid #ffffff;
+      padding: 8px;
+      overflow: auto;
+      max-height: 360px;
+      background: #000000;
+    }
+    #atlas-canvas {
+      image-rendering: pixelated;
+      transform-origin: top left;
+      display: block;
+    }
+    .status-line {
+      font-size: 11px;
+      margin: 0;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>TALLGARDEN • ATLAS STUDIO 1-BIT (ZERO CDN)</h1>
+      <p id="studio-status" class="status-line">Carregando atlas atual de games/tallgarden/assets/...</p>
+    </div>
+    <div style="display:flex; gap:10px; flex-wrap:wrap;">
+      <button id="btn-export-png" class="primary" type="button">[BAIXAR ATLAS.PNG]</button>
+      <button id="btn-export-json" class="primary" type="button">[BAIXAR ATLAS.JSON]</button>
+    </div>
+  </header>
+
+  <main class="studio-grid">
+    <!-- Coluna 1: Importação e Conversão 1-Bit -->
+    <section class="panel">
+      <h2>1. Importar & Converter PNG</h2>
+      <div id="dropzone" class="dropzone" tabindex="0">
+        ARRASTE UM PNG AQUI OU CLIQUE PARA ESCOLHER<br />
+        <small>(Kenney CC0 ou arte externa)</small>
+        <input id="file-input" type="file" accept="image/png,image/*" hidden />
+      </div>
+
+      <label>
+        CHAVE DO SPRITE (DATA.JS)
+        <select id="key-select"></select>
+      </label>
+
+      <label>
+        OU CHAVE CUSTOMIZADA
+        <input id="custom-key" type="text" placeholder="ex: prop_barril_quebrado" />
+      </label>
+
+      <label>
+        MODO DE CONVERSÃO 1-BIT
+        <select id="mode-select">
+          <option value="clean">TRAÇO LIMPO 1-BIT (RECOMENDADO TV)</option>
+          <option value="bayer">BAYER DITHERING 4×4</option>
+        </select>
+      </label>
+
+      <label>
+        LIMIAR BRANCO/PRETO: <span id="thresh-val">110</span>
+        <input id="thresh-slider" type="range" min="20" max="235" value="110" />
+      </label>
+
+      <label>
+        TAMANHO MÁXIMO (PX): <span id="size-val">26</span>
+        <input id="size-slider" type="range" min="14" max="48" value="26" />
+      </label>
+
+      <label>
+        CONTORNO PRETO EXTERNO SÓLIDO
+        <select id="outline-select">
+          <option value="2" selected>2 PX (ALTO CONTRASTE TV)</option>
+          <option value="1">1 PX</option>
+          <option value="0">DESATIVADO (0 PX)</option>
+        </select>
+      </label>
+
+      <label class="row-inline">
+        <span>PREENCHER CAVIDADES INTERNAS (#000)</span>
+        <input id="fill-cavities" type="checkbox" checked />
+      </label>
+
+      <button id="btn-upsert-sprite" class="primary" type="button">[ADICIONAR / ATUALIZAR NO ATLAS]</button>
+    </section>
+
+    <!-- Coluna 2: Teste em Piso Isométrico Real -->
+    <section class="panel">
+      <h2>2. Teste sobre Piso Isométrico 80/20</h2>
+      <label>
+        BIOMA DE TESTE
+        <select id="biome-select">
+          <option value="interior">INTERIOR (TAVERNA)</option>
+          <option value="cais">CAIS (DOCAS)</option>
+          <option value="ruinas">RUÍNAS (FAROL)</option>
+        </select>
+      </label>
+      <canvas id="iso-test-canvas" class="preview-iso" width="160" height="120"></canvas>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+        <label>ÂNCORA X <input id="anchor-x" type="number" value="12" /></label>
+        <label>ÂNCORA Y <input id="anchor-y" type="number" value="22" /></label>
+      </div>
+      <p id="sprite-metrics" class="status-line">Carregue um PNG ou clique em uma chave do atlas.</p>
+    </section>
+
+    <!-- Coluna 3: Visualização e Manifesto do Atlas -->
+    <section class="panel">
+      <h2>3. Atlas Empacotado (<span id="atlas-count">0</span> Chaves)</h2>
+      <div class="atlas-preview-wrap">
+        <canvas id="atlas-canvas" width="256" height="140"></canvas>
+      </div>
+      <label>
+        PRÉVIA DO MANIFESTO (ATLAS.JSON)
+        <textarea id="manifest-preview" rows="8" readonly style="background:#000;color:#fff;border:1px solid #fff;font-family:inherit;font-size:11px;padding:6px;"></textarea>
+      </label>
+    </section>
+  </main>
+
+  <script type="module">
+    import * as dataMod from '../../games/tallgarden/js/data.js';
+    import {
+      BAYER_4X4,
+      createCleanFloorTile,
+      normalizeAtlasManifest
+    } from '../../games/tallgarden/js/sprites.js';
+
+    const entriesMap = new Map(); // key -> { canvas, w, h, frames, anchorX, anchorY, source }
+    let loadedSourceImg = null;
+    let currentConvertedCanvas = null;
+
+    function collectKnownKeys() {
+      const keys = new Set();
+      Object.values(dataMod.ROLES).forEach(r => keys.add(r.sprite));
+      dataMod.NPC_ARCHETYPES.forEach(n => keys.add(n.sprite));
+      Object.values(dataMod.BIOMES).forEach(b => {
+        keys.add(b.lightSprite);
+        keys.add(b.exitSprite);
+        b.props.forEach(p => keys.add(p.sprite));
+      });
+      ['prop_quebrado', 'fx_fogo', 'fx_fumaca', 'fx_poca', 'icon_alerta', 'icon_oculto', 'icon_fala', 'icon_tabu']
+        .forEach(k => keys.add(k));
+      return Array.from(keys);
+    }
+
+    function populateKeyDropdown() {
+      const sel = document.getElementById('key-select');
+      sel.textContent = '';
+      for (const k of collectKnownKeys()) {
+        const opt = document.createElement('option');
+        opt.value = k;
+        opt.textContent = k;
+        sel.appendChild(opt);
+      }
+    }
+
+    function generateSamplePlaceholder() {
+      const c = document.createElement('canvas');
+      c.width = 24;
+      c.height = 24;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(7, 4, 10, 16);
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(9, 7, 6, 4);
+      return c;
+    }
+
+    function convertImageTo1BitCanvas(img) {
+      const maxDim = Number(document.getElementById('size-slider').value) || 26;
+      const threshold = Number(document.getElementById('thresh-slider').value) || 110;
+      const mode = document.getElementById('mode-select').value;
+      const outlinePx = Number(document.getElementById('outline-select').value) || 0;
+      const fillCavities = document.getElementById('fill-cavities').checked;
+
+      const tmp = document.createElement('canvas');
+      tmp.width = img.width;
+      tmp.height = img.height;
+      const tctx = tmp.getContext('2d');
+      tctx.drawImage(img, 0, 0);
+      const srcData = tctx.getImageData(0, 0, tmp.width, tmp.height).data;
+
+      // Auto-crop pixels opacos
+      let minX = tmp.width, minY = tmp.height, maxX = -1, maxY = -1;
+      for (let y = 0; y < tmp.height; y += 1) {
+        for (let x = 0; x < tmp.width; x += 1) {
+          if (srcData[(y * tmp.width + x) * 4 + 3] >= 150) {
+            if (x < minX) minX = x;
+            if (y < minY) minY = y;
+            if (x > maxX) maxX = x;
+            if (y > maxY) maxY = y;
+          }
+        }
+      }
+      if (maxX < minX) {
+        minX = 0; minY = 0; maxX = tmp.width - 1; maxY = tmp.height - 1;
+      }
+
+      const cw = maxX - minX + 1;
+      const ch = maxY - minY + 1;
+      const scale = Math.min(1, maxDim / Math.max(cw, ch));
+      const dw = Math.max(4, Math.round(cw * scale));
+      const dh = Math.max(4, Math.round(ch * scale));
+
+      const scaled = document.createElement('canvas');
+      scaled.width = dw;
+      scaled.height = dh;
+      const sctx = scaled.getContext('2d');
+      sctx.imageSmoothingEnabled = scale < 0.7;
+      sctx.drawImage(tmp, minX, minY, cw, ch, 0, 0, dw, dh);
+      const pixels = sctx.getImageData(0, 0, dw, dh).data;
+
+      // 0 = transp, 1 = preto, 2 = branco
+      const pad = outlinePx;
+      const gw = dw + pad * 2;
+      const gh = dh + pad * 2;
+      const grid = Array.from({ length: gh }, () => new Uint8Array(gw));
+
+      for (let y = 0; y < dh; y += 1) {
+        for (let x = 0; x < dw; x += 1) {
+          const p = (y * dw + x) * 4;
+          if (pixels[p + 3] < 140) continue;
+          const lum = 0.299 * pixels[p] + 0.587 * pixels[p + 1] + 0.114 * pixels[p + 2];
+          if (mode === 'bayer') {
+            const b = (BAYER_4X4[y & 3][x & 3] / 16) * 255;
+            grid[y + pad][x + pad] = (lum + (b - 128) * 0.55) >= threshold ? 2 : 1;
+          } else {
+            grid[y + pad][x + pad] = lum >= threshold ? 2 : 1;
+          }
+        }
+      }
+
+      if (fillCavities) {
+        const ext = Array.from({ length: gh }, () => new Uint8Array(gw));
+        const q = [];
+        for (let x = 0; x < gw; x += 1) { q.push([x, 0], [x, gh - 1]); ext[0][x] = 1; ext[gh - 1][x] = 1; }
+        for (let y = 1; y < gh - 1; y += 1) { q.push([0, y], [gw - 1, y]); ext[y][0] = 1; ext[y][gw - 1] = 1; }
+        let head = 0;
+        while (head < q.length) {
+          const [cx, cy] = q[head++];
+          for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+            const nx = cx + dx, ny = cy + dy;
+            if (nx >= 0 && ny >= 0 && nx < gw && ny < gh && !ext[ny][nx] && grid[ny][nx] === 0) {
+              ext[ny][nx] = 1;
+              q.push([nx, ny]);
+            }
+          }
+        }
+        for (let y = 0; y < gh; y += 1) {
+          for (let x = 0; x < gw; x += 1) {
+            if (grid[y][x] === 0 && !ext[y][x]) grid[y][x] = 1;
+          }
+        }
+      }
+
+      const finalGrid = grid.map(r => Uint8Array.from(r));
+      if (outlinePx > 0) {
+        for (let y = 0; y < gh; y += 1) {
+          for (let x = 0; x < gw; x += 1) {
+            if (grid[y][x] !== 0) continue;
+            let near = false;
+            for (let dy = -outlinePx; dy <= outlinePx && !near; dy += 1) {
+              for (let dx = -outlinePx; dx <= outlinePx && !near; dx += 1) {
+                if (dx * dx + dy * dy > outlinePx * outlinePx + 1) continue;
+                const ny = y + dy, nx = x + dx;
+                if (ny >= 0 && ny < gh && nx >= 0 && nx < gw && grid[ny][nx] !== 0) near = true;
+              }
+            }
+            if (near) finalGrid[y][x] = 1;
+          }
+        }
+      }
+
+      const out = document.createElement('canvas');
+      out.width = gw;
+      out.height = gh;
+      const octx = out.getContext('2d');
+      const outImg = octx.createImageData(gw, gh);
+      for (let y = 0; y < gh; y += 1) {
+        for (let x = 0; x < gw; x += 1) {
+          const v = finalGrid[y][x];
+          const off = (y * gw + x) * 4;
+          if (v === 2) {
+            outImg.data[off] = 255; outImg.data[off + 1] = 255; outImg.data[off + 2] = 255; outImg.data[off + 3] = 255;
+          } else if (v === 1) {
+            outImg.data[off + 3] = 255;
+          }
+        }
+      }
+      octx.putImageData(outImg, 0, 0);
+      return out;
+    }
+
+    function renderIsoPreview() {
+      const canvas = document.getElementById('iso-test-canvas');
+      const ctx = canvas.getContext('2d');
+      ctx.imageSmoothingEnabled = false;
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      const biome = document.getElementById('biome-select').value;
+      const tw = 40, th = 20;
+      const originX = 80, originY = 44;
+
+      for (let y = 0; y < 3; y += 1) {
+        for (let x = 0; x < 3; x += 1) {
+          const sx = Math.round(originX + (x - y) * (tw / 2));
+          const sy = Math.round(originY + (x + y) * (th / 2));
+          const tile = createCleanFloorTile(biome, (x + y) % 2, tw, th);
+          ctx.drawImage(tile, sx - tw / 2, sy);
+        }
+      }
+
+      if (currentConvertedCanvas) {
+        const ax = Number(document.getElementById('anchor-x').value) || Math.round(currentConvertedCanvas.width / 2);
+        const ay = Number(document.getElementById('anchor-y').value) || (currentConvertedCanvas.height - 2);
+        const centerSx = Math.round(originX + (1 - 1) * (tw / 2));
+        const centerSy = Math.round(originY + (1 + 1) * (th / 2)) + Math.round(th * 0.62);
+        ctx.drawImage(currentConvertedCanvas, centerSx - ax, centerSy - ay);
+        document.getElementById('sprite-metrics').textContent =
+          `Sprite 1-bit: ${currentConvertedCanvas.width}×${currentConvertedCanvas.height}px • Âncora (${ax}, ${ay})`;
+      }
+    }
+
+    function repackAndRenderAtlas() {
+      const pad = 2;
+      const maxW = 256;
+      let cx = pad, cy = pad, rowH = 0, usedW = 32;
+      const placements = [];
+
+      for (const [key, item] of entriesMap.entries()) {
+        const totalW = item.canvas.width;
+        const totalH = item.canvas.height;
+        if (cx + totalW + pad > maxW) {
+          cx = pad;
+          cy += rowH + pad;
+          rowH = 0;
+        }
+        placements.push({ key, ...item, x: cx, y: cy, totalW, totalH });
+        cx += totalW + pad;
+        if (cx > usedW) usedW = cx;
+        if (totalH > rowH) rowH = totalH;
+      }
+
+      const atlasCanvas = document.getElementById('atlas-canvas');
+      atlasCanvas.width = usedW;
+      atlasCanvas.height = Math.max(32, cy + rowH + pad);
+      atlasCanvas.style.width = `${atlasCanvas.width * 2}px`;
+      atlasCanvas.style.height = `${atlasCanvas.height * 2}px`;
+
+      const actx = atlasCanvas.getContext('2d');
+      actx.imageSmoothingEnabled = false;
+      actx.clearRect(0, 0, atlasCanvas.width, atlasCanvas.height);
+
+      const spritesManifest = {};
+      for (const p of placements) {
+        actx.drawImage(p.canvas, p.x, p.y);
+        spritesManifest[p.key] = {
+          x: p.x,
+          y: p.y,
+          w: p.w,
+          h: p.h,
+          frames: p.frames,
+          anchorX: p.anchorX,
+          anchorY: p.anchorY,
+          source: p.source
+        };
+      }
+
+      const manifest = {
+        version: 1,
+        image: './atlas.png',
+        width: atlasCanvas.width,
+        height: atlasCanvas.height,
+        palette: ['#000000', '#FFFFFF', 'transparent'],
+        sprites: spritesManifest
+      };
+
+      document.getElementById('atlas-count').textContent = String(placements.length);
+      document.getElementById('manifest-preview').value = JSON.stringify(manifest, null, 2);
+      return manifest;
+    }
+
+    function refreshConversion() {
+      const src = loadedSourceImg || generateSamplePlaceholder();
+      currentConvertedCanvas = convertImageTo1BitCanvas(src);
+      document.getElementById('anchor-x').value = String(Math.round(currentConvertedCanvas.width / 2));
+      document.getElementById('anchor-y').value = String(currentConvertedCanvas.height - 2);
+      renderIsoPreview();
+    }
+
+    async function loadExistingAtlas() {
+      try {
+        const res = await fetch('../../games/tallgarden/assets/atlas.json');
+        if (!res.ok) throw new Error('Sem atlas inicial');
+        const raw = await res.json();
+        const norm = normalizeAtlasManifest(raw);
+        const img = new Image();
+        img.onload = () => {
+          for (const [key, def] of Object.entries(norm.sprites)) {
+            const c = document.createElement('canvas');
+            c.width = def.w * def.frames;
+            c.height = def.h;
+            const cctx = c.getContext('2d');
+            cctx.imageSmoothingEnabled = false;
+            cctx.drawImage(img, def.x, def.y, def.w * def.frames, def.h, 0, 0, c.width, c.height);
+            entriesMap.set(key, {
+              canvas: c,
+              w: def.w,
+              h: def.h,
+              frames: def.frames,
+              anchorX: def.anchorX,
+              anchorY: def.anchorY,
+              source: def.source || 'atlas'
+            });
+          }
+          repackAndRenderAtlas();
+          // Mostra primeiro sprite do atlas na prévia isométrica
+          const first = entriesMap.get('hero_guerreiro') || entriesMap.values().next().value;
+          if (first) {
+            const single = document.createElement('canvas');
+            single.width = first.w;
+            single.height = first.h;
+            single.getContext('2d').drawImage(first.canvas, 0, 0, first.w, first.h, 0, 0, first.w, first.h);
+            currentConvertedCanvas = single;
+            document.getElementById('anchor-x').value = String(first.anchorX);
+            document.getElementById('anchor-y').value = String(first.anchorY);
+            renderIsoPreview();
+          }
+          document.getElementById('studio-status').textContent =
+            `Atlas carregado: ${entriesMap.size} chaves prontas para edição local.`;
+        };
+        img.src = '../../games/tallgarden/assets/atlas.png';
+      } catch {
+        document.getElementById('studio-status').textContent =
+          'Nenhum atlas prévio encontrado — iniciando novo manifesto 1-bit.';
+        refreshConversion();
+        repackAndRenderAtlas();
+      }
+    }
+
+    function handleFile(file) {
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          loadedSourceImg = img;
+          refreshConversion();
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    populateKeyDropdown();
+    loadExistingAtlas();
+
+    const dropzone = document.getElementById('dropzone');
+    const fileInput = document.getElementById('file-input');
+    dropzone.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', e => handleFile(e.target.files?.[0]));
+    dropzone.addEventListener('dragover', e => { e.preventDefault(); dropzone.classList.add('dragover'); });
+    dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+    dropzone.addEventListener('drop', e => {
+      e.preventDefault();
+      dropzone.classList.remove('dragover');
+      handleFile(e.dataTransfer.files?.[0]);
+    });
+
+    for (const id of ['mode-select', 'outline-select', 'fill-cavities']) {
+      document.getElementById(id).addEventListener('change', refreshConversion);
+    }
+    document.getElementById('thresh-slider').addEventListener('input', e => {
+      document.getElementById('thresh-val').textContent = e.target.value;
+      refreshConversion();
+    });
+    document.getElementById('size-slider').addEventListener('input', e => {
+      document.getElementById('size-val').textContent = e.target.value;
+      refreshConversion();
+    });
+    for (const id of ['biome-select', 'anchor-x', 'anchor-y']) {
+      document.getElementById(id).addEventListener('input', renderIsoPreview);
+    }
+    document.getElementById('key-select').addEventListener('change', e => {
+      const existing = entriesMap.get(e.target.value);
+      if (existing) {
+        const single = document.createElement('canvas');
+        single.width = existing.w;
+        single.height = existing.h;
+        single.getContext('2d').drawImage(existing.canvas, 0, 0, existing.w, existing.h, 0, 0, existing.w, existing.h);
+        currentConvertedCanvas = single;
+        document.getElementById('anchor-x').value = String(existing.anchorX);
+        document.getElementById('anchor-y').value = String(existing.anchorY);
+        renderIsoPreview();
+      }
+    });
+
+    document.getElementById('btn-upsert-sprite').addEventListener('click', () => {
+      if (!currentConvertedCanvas) refreshConversion();
+      const customKey = document.getElementById('custom-key').value.trim();
+      const key = customKey || document.getElementById('key-select').value;
+      if (!key) return;
+      const ax = Number(document.getElementById('anchor-x').value) || Math.round(currentConvertedCanvas.width / 2);
+      const ay = Number(document.getElementById('anchor-y').value) || (currentConvertedCanvas.height - 2);
+      entriesMap.set(key, {
+        canvas: currentConvertedCanvas,
+        w: currentConvertedCanvas.width,
+        h: currentConvertedCanvas.height,
+        frames: 1,
+        anchorX: ax,
+        anchorY: ay,
+        source: 'atlas-studio'
+      });
+      repackAndRenderAtlas();
+      document.getElementById('studio-status').textContent = `Chave "${key}" atualizada no atlas em memória.`;
+    });
+
+    document.getElementById('btn-export-png').addEventListener('click', () => {
+      const c = document.getElementById('atlas-canvas');
+      const a = document.createElement('a');
+      a.download = 'atlas.png';
+      a.href = c.toDataURL('image/png');
+      a.click();
+    });
+
+    document.getElementById('btn-export-json').addEventListener('click', () => {
+      const json = document.getElementById('manifest-preview').value;
+      const blob = new Blob([json + '\n'], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.download = 'atlas.json';
+      a.href = URL.createObjectURL(blob);
+      a.click();
+    });
+  </script>
+</body>
+</html>
