@@ -213,23 +213,173 @@ export const BIOMES = Object.freeze({
 export const BIOME_IDS = Object.freeze(['interior', 'cais', 'ruinas']);
 
 export const NPC_ARCHETYPES = Object.freeze([
-  { id: 'estalajadeiro', label: 'Estalajadeiro', sprite: 'npc_estalajadeiro', hp: 11, stats: { FOR: 0, DES: 0, INT: 1, CAR: 2 } },
-  { id: 'guarda', label: 'Guarda', sprite: 'npc_guarda', hp: 14, stats: { FOR: 2, DES: 1, INT: 0, CAR: 0 } },
-  { id: 'viajante', label: 'Viajante', sprite: 'npc_viajante', hp: 11, stats: { FOR: 0, DES: 2, INT: 1, CAR: 1 } },
-  { id: 'mercador', label: 'Mercador', sprite: 'npc_mercador', hp: 10, stats: { FOR: -1, DES: 0, INT: 2, CAR: 2 } },
-  { id: 'fanatico', label: 'Fanático', sprite: 'npc_fanatico', hp: 12, stats: { FOR: 1, DES: 1, INT: 1, CAR: -1 } },
-  { id: 'estivador', label: 'Estivador', sprite: 'npc_estivador', hp: 13, stats: { FOR: 2, DES: 0, INT: 0, CAR: 0 } }
+  { id: 'estalajadeiro', label: 'Estalajadeiro', labelF: 'Estalajadeira', sprite: 'npc_estalajadeiro', hp: 11, stats: { FOR: 0, DES: 0, INT: 1, CAR: 2 } },
+  { id: 'guarda', label: 'Guarda', labelF: 'Guarda', sprite: 'npc_guarda', hp: 14, stats: { FOR: 2, DES: 1, INT: 0, CAR: 0 } },
+  { id: 'viajante', label: 'Viajante', labelF: 'Viajante', sprite: 'npc_viajante', hp: 11, stats: { FOR: 0, DES: 2, INT: 1, CAR: 1 } },
+  { id: 'mercador', label: 'Mercador', labelF: 'Mercadora', sprite: 'npc_mercador', hp: 10, stats: { FOR: -1, DES: 0, INT: 2, CAR: 2 } },
+  { id: 'fanatico', label: 'Fanático', labelF: 'Fanática', sprite: 'npc_fanatico', hp: 12, stats: { FOR: 1, DES: 1, INT: 1, CAR: -1 } },
+  { id: 'estivador', label: 'Estivador', labelF: 'Estivadora', sprite: 'npc_estivador', hp: 13, stats: { FOR: 2, DES: 0, INT: 0, CAR: 0 } }
 ]);
 
-export const NPC_NAMES = Object.freeze([
-  'Bram', 'Vesper', 'Aldo', 'Nora', 'Tarsis', 'Mirela',
-  'Corvo', 'Silas', 'Hilda', 'Gaspard', 'Odete', 'Lúcio'
+export const NPC_CATALOG = Object.freeze([
+  { name: 'Bram', gender: 'M' },
+  { name: 'Vesper', gender: 'F' },
+  { name: 'Aldo', gender: 'M' },
+  { name: 'Nora', gender: 'F' },
+  { name: 'Tarsis', gender: 'M' },
+  { name: 'Mirela', gender: 'F' },
+  { name: 'Corvo', gender: 'M' },
+  { name: 'Silas', gender: 'M' },
+  { name: 'Hilda', gender: 'F' },
+  { name: 'Gaspard', gender: 'M' },
+  { name: 'Odete', gender: 'F' },
+  { name: 'Lúcio', gender: 'M' }
 ]);
+
+export const NPC_NAMES = Object.freeze(NPC_CATALOG.map(entry => entry.name));
+
+export function getNpcGender(name) {
+  const clean = String(name || '').trim().toLowerCase();
+  const found = NPC_CATALOG.find(n => n.name.toLowerCase() === clean);
+  if (found) return found.gender;
+  return clean.endsWith('a') || clean.endsWith('ete') ? 'F' : 'M';
+}
+
+export function formatNpcDisplayName(archetype, nameOrEntry) {
+  const rawName = typeof nameOrEntry === 'object' && nameOrEntry !== null
+    ? nameOrEntry.name
+    : String(nameOrEntry || 'Errante');
+  const gender = typeof nameOrEntry === 'object' && nameOrEntry?.gender
+    ? nameOrEntry.gender
+    : getNpcGender(rawName);
+  const archObj = typeof archetype === 'string'
+    ? NPC_ARCHETYPES.find(a => a.id === archetype)
+    : archetype;
+  if (!archObj) return rawName;
+  const title = gender === 'F' ? (archObj.labelF || archObj.label) : archObj.label;
+  return `${title} ${rawName}`;
+}
 
 export const NPC_TEMPERAMENTS = Object.freeze(['covarde', 'briguento', 'ganancioso', 'leal']);
 export const NPC_ROLES = Object.freeze(['informante', 'culpado', 'guardiao', 'refem']);
 
 export const BOT_NAMES = Object.freeze(['Lucas', 'Bia', 'Carla', 'Diego']);
+
+const ACT_ROMAN = Object.freeze({ '1': 'Ato I', '2': 'Ato II', '3': 'Ato III' });
+
+const WORLD_MEMORY_PHRASES = Object.freeze({
+  tabu_violado: 'O tabu da facção foi profanado sob a neblina.',
+  informante_ajudado: 'Uma voz furtiva confiou segredos e abriu atalhos ao grupo.',
+  covarde_fugiu: 'Uma testemunha escapou na noite e espalhou o alarme.',
+  elemento_chave_obtido: 'A relíquia central da noite foi tomada pelo grupo.'
+});
+
+export function translateWorldMemoryMark(mark) {
+  const raw = String(mark || '').trim();
+  if (!raw) return '';
+  const key = raw.toLowerCase();
+  if (WORLD_MEMORY_PHRASES[key]) return WORLD_MEMORY_PHRASES[key];
+
+  const fireMatch = key.match(/^incendio_ato_(\d+)$/);
+  if (fireMatch) {
+    return `Chamas e fuligem marcaram o cenário no ${ACT_ROMAN[fireMatch[1]] || `Ato ${fireMatch[1]}`}.`;
+  }
+  const clueMatch = key.match(/^pista_ato_(\d+)$/);
+  if (clueMatch) {
+    return `Um indício oculto foi decifrado no ${ACT_ROMAN[clueMatch[1]] || `Ato ${clueMatch[1]}`}.`;
+  }
+  return `${raw.replace(/_/g, ' ').replace(/^\w/, c => c.toUpperCase())}.`;
+}
+
+export const EPITHET_POOL = Object.freeze([
+  { id: 'fire_1', label: 'Mão das Cinzas', check: (p, st) => (st.firesStarted[p.id] || 0) >= 1 },
+  { id: 'fire_2', label: 'Pavio Curto', check: (p, st) => (st.firesStarted[p.id] || 0) >= 1 },
+  { id: 'env_1', label: 'Maré Bruta', check: (p, st) => st.envKnockouts.has(p.id) },
+  { id: 'peace_1', label: 'Voz de Veludo', check: (p, st) => st.interrogatedPeacefully.has(p.id) },
+  { id: 'save_1', label: 'Luz na Neblina', check: (p, st) => st.alliesSaved.has(p.id) },
+  { id: 'secret_1', label: 'Olho Cifrado', check: (p, st) => st.secretsExamined.has(p.id) },
+  { id: 'done_1', label: 'Mão Oculta', check: p => Boolean(p.secretDone) },
+  { id: 'done_2', label: 'Sombra do Farol', check: p => Boolean(p.secretDone) },
+  { id: 'fail_1', label: 'Passo em Falso', check: (p, st) => (st.critFails[p.id] || 0) >= 1 },
+  { id: 'fail_2', label: 'Vidro Estilhaçado', check: (p, st) => (st.critFails[p.id] || 0) >= 1 },
+  { id: 'fallback_1', label: 'Vigia do Sal', check: () => false },
+  { id: 'fallback_2', label: 'Último Brinde', check: () => false },
+  { id: 'fallback_3', label: 'Eco do Cais', check: () => false },
+  { id: 'fallback_4', label: 'Rastro Frio', check: () => false }
+]);
+
+export function assignUniqueEpithets(players = [], statsTracker = {}) {
+  const safeStats = {
+    firesStarted: statsTracker.firesStarted || {},
+    critFails: statsTracker.critFails || {},
+    envKnockouts: statsTracker.envKnockouts || new Set(),
+    interrogatedPeacefully: statsTracker.interrogatedPeacefully || new Set(),
+    alliesSaved: statsTracker.alliesSaved || new Set(),
+    secretsExamined: statsTracker.secretsExamined || new Set()
+  };
+  const used = new Set();
+  const result = {};
+
+  for (const p of players) {
+    const earned = EPITHET_POOL.find(ep => !used.has(ep.label) && ep.check(p, safeStats));
+    if (earned) {
+      used.add(earned.label);
+      result[p.name] = earned.label;
+      continue;
+    }
+    const hadNotableFeat =
+      (safeStats.firesStarted[p.id] || 0) >= 1 ||
+      (safeStats.critFails[p.id] || 0) >= 1 ||
+      Boolean(p.secretDone);
+    if (hadNotableFeat) {
+      const reserve = EPITHET_POOL.find(ep => !used.has(ep.label));
+      if (reserve) {
+        used.add(reserve.label);
+        result[p.name] = reserve.label;
+      }
+    }
+  }
+  return result;
+}
+
+export function formatDirectorProvocation(troublemakerName, biomeId = 'interior', livingEntities = []) {
+  const intactSprites = new Set(
+    (Array.isArray(livingEntities) ? livingEntities : Object.values(livingEntities || {}))
+      .filter(e => e && e.kind === 'object' && e.hp > 0 && !(Array.isArray(e.tags) && e.tags.includes('quebrado')))
+      .map(e => e.sprite)
+  );
+
+  if (biomeId === 'interior') {
+    if (intactSprites.has('prop_mesa')) {
+      return clampNarration(`${troublemakerName} virou a mesa no salão e partiu para a briga!`);
+    }
+    if (intactSprites.has('prop_barril')) {
+      return clampNarration(`${troublemakerName} socou o barril do balcão e puxou ferro!`);
+    }
+    return clampNarration(`${troublemakerName} fechou a passagem sob as vigas e atacou!`);
+  }
+
+  if (biomeId === 'cais') {
+    if (intactSprites.has('prop_caixote')) {
+      return clampNarration(`${troublemakerName} chutou um caixote nas docas e sacou a lâmina!`);
+    }
+    return clampNarration(`${troublemakerName} bloqueou as pranchas molhadas do píer e avançou!`);
+  }
+
+  // ruinas
+  return clampNarration(`${troublemakerName} ergueu a arma sob as pedras do farol e partiu para cima!`);
+}
+
+export function formatDirectorEscalationNarration(faction, roomName) {
+  return clampNarration(`Passos pesados na neblina: vigias de ${faction} cercam ${roomName}!`);
+}
+
+export function formatDirectorCollapseNarration(targetName, roomName) {
+  if (targetName) {
+    return clampNarration(`O caos incendiou ${targetName} — ${roomName} estremece em chamas!`);
+  }
+  return clampNarration(`O limite ruiu em ${roomName}: trancas cedem no meio da fumaça!`);
+}
 
 export function clampNarration(text, maxLen = 150) {
   const clean = String(text || '').replace(/\s+/g, ' ').trim();
@@ -250,9 +400,12 @@ export function formatTabooNarration(tag, faction) {
 }
 
 export function formatChainNarration(originName, targetName, roomName) {
-  return clampNarration(`${originName} encontrou ${targetName}. ${roomName} tremeu.`);
+  if (!originName || originName === 'Colapso') {
+    return formatDirectorCollapseNarration(targetName, roomName);
+  }
+  return clampNarration(`${originName} atingiu ${targetName} — ${roomName} tremeu com a reação!`);
 }
 
-export function formatActTransitionNarration(mark, nextRoomName) {
-  return clampNarration(`Deixando ${mark} para trás, o grupo entra em ${nextRoomName}.`);
+export function formatActTransitionNarration(prevRoomName, nextRoomName) {
+  return clampNarration(`Deixando ${prevRoomName} para trás, o grupo avança até ${nextRoomName}.`);
 }

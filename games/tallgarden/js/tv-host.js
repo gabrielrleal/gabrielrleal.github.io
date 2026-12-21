@@ -2,7 +2,8 @@
 import {
   PLANNING_SECONDS,
   ROLE_ORDER,
-  ROLES
+  ROLES,
+  translateWorldMemoryMark
 } from './data.js';
 import {
   addPlayer,
@@ -781,7 +782,10 @@ export const TV = {
 
     if (memoryEl) {
       memoryEl.textContent = '';
-      const items = [...ep.history, ...ep.worldMemory.map(m => `MARCA: ${m.toUpperCase()}`)];
+      const translatedMarks = Array.isArray(ep.worldMemoryLog)
+        ? ep.worldMemoryLog
+        : (ep.worldMemory || []).map(translateWorldMemoryMark).filter(Boolean);
+      const items = [...ep.history, ...translatedMarks];
       if (items.length === 0) items.push('Nenhuma marca permanente registrada.');
       for (const line of items) {
         const li = document.createElement('li');

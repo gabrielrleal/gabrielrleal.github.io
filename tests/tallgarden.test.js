@@ -33,11 +33,15 @@ test('Tallgarden: determinismo completo pela mesma seed', async () => {
   assert.deepEqual(ev1, ev2);
 });
 
-test('Tallgarden: fuzz test de 50 seeds (dimensões 8..11, saída, luz e BFS 100%)', async () => {
+test('Tallgarden: fuzz test de 60 seeds (silhuetas por bioma, micro-prefabs, sockets estritos, spawns opostos e BFS 100%)', async () => {
   const procgen = await loadEsm('games/tallgarden/js/procgen.js');
+  const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  const dist = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+  const validSupportSprites = new Set(['prop_altar', 'prop_mesa', 'prop_cofre', 'prop_balcao', 'prop_caixote']);
+  const badGenderPairs = /\b(Mercador|Fanático|Estalajadeiro|Estivador)\s+(Vesper|Nora|Mirela|Hilda|Odete)\b/;
 
-  for (let i = 0; i < 50; i += 1) {
-    const seed = 1000 + i * 173;
+  for (let i = 0; i < 60; i += 1) {
+    const seed = 1000 + i * 149;
     const episode = procgen.generateEpisode(seed);
     assert.equal(episode.biomes.length, 3);
     assert.equal(new Set(episode.biomes).size, 3);
@@ -61,21 +65,158 @@ test('Tallgarden: fuzz test de 50 seeds (dimensões 8..11, saída, luz e BFS 100
       const exit = entities[room.exitId];
       assert.ok(exit && exit.tags.includes('saida'), `seed ${seed} act ${act} sem saída`);
 
-      for (const spawn of room.heroSpawns) {
-        const pathToExit = procgen.findPath(room, entities, spawn, exit, { allowGoalBlocked: true });
-        assert.ok(pathToExit && pathToExit.length >= 1, `seed ${seed} act ${act} BFS sem rota até saída`);
+      // 1. Silhueta & Micro-Prefabs & Sockets de Saída por Bioma
+      const prefabIds = (room.prefabs || []).map(p => p.id);
+      if (biome === 'cais') {
+        assert.ok(room.shape === 'PIER_L' || room.shape === 'PIER_T', `seed ${seed} cais deve ser píer em L ou T`);
+        assert.ok(prefabIds.includes('deposito_do_cais'), `seed ${seed} cais deve conter micro-prefab deposito_do_cais`);
+        let wallCount = 0;
+        for (let y = 0; y < room.height; y += 1) {
+          for (let x = 0; x < room.width; x += 1) {
+            if (room.tiles[y][x] === 'wall') wallCount += 1;
+          }
+        }
+        assert.ok(wallCount <= 3, `seed ${seed} cais não pode ter muralhão fechando tudo (walls=${wallCount})`);
+        // Socket estrito do Barco de Fuga: sobre tile 'water' adjacente ao piso do píer
+        assert.equal(room.tiles[exit.y][exit.x], 'water', `seed ${seed} Barco de Fuga deve estar na água`);
+        const touchesPier = dirs.some(([dx, dy]) => room.tiles[exit.y + dy]?.[exit.x + dx] === 'floor');
+        assert.ok(touchesPier, `seed ${seed} Barco de Fuga deve tocar a borda do píer`);
+      } else if (biome === 'interior') {
+        assert.equal(room.shape, 'L_HALL');
+        assert.ok(room.wallWindows.length >= 2, `seed ${seed} interior deve ter janelas na parede em L`);
+        assert.ok(prefabIds.includes('canto_do_balcao') && prefabIds.includes('mesa_de_jogatina'));
+        assert.equal(room.tiles[exit.y][exit.x], 'exit', `seed ${seed} porta deve estar em vão real da parede`);
+        assert.equal(room.tiles[exit.y][exit.x - 1], 'wall');
+        assert.equal(room.tiles[exit.y][exit.x + 1], 'wall');
+        assert.equal(room.tiles[exit.y + 1][exit.x], 'floor');
+      } else {
+        assert.equal(room.shape, 'IRREGULAR_RUINS');
+        assert.ok(prefabIds.includes('altar_do_farol'));
+        assert.equal(room.tiles[exit.y][exit.x], 'exit', `seed ${seed} escada deve estar em arco/vão aberto da parede`);
+        assert.equal(room.tiles[exit.y][exit.x - 1], 'wall');
+        assert.equal(room.tiles[exit.y][exit.x + 1], 'wall');
+        assert.equal(room.tiles[exit.y + 1][exit.x], 'floor');
       }
 
+      // 2. Socket estrito de Lareira e Tocha: sempre encostadas na parede
+      for (const ent of Object.values(entities)) {
+        if (ent.sprite === 'prop_lareira' || ent.sprite === 'prop_tocha') {
+          const touchesWall = dirs.some(([dx, dy]) => room.tiles[ent.y + dy]?.[ent.x + dx] === 'wall');
+          assert.ok(touchesWall, `seed ${seed} ${ent.name} (${ent.sprite}) deve estar encostada na parede`);
+        }
+        if (ent.kind === 'npc') {
+          assert.doesNotMatch(ent.name, badGenderPairs, `seed ${seed} discordância de gênero em "${ent.name}"`);
+        }
+      }
+
+      // 3. Fluxo espacial (spawns agrupados na entrada e separados da saída) + BFS 100%
+      for (const spawn of room.heroSpawns) {
+        assert.ok(dist(spawn, room.entranceAnchor) <= 4, `seed ${seed} herói fora da zona de entrada`);
+        assert.ok(dist(spawn, exit) >= 5, `seed ${seed} saída muito colada no spawn dos heróis`);
+        const pathToExit = procgen.findPath(room, entities, spawn, exit, { allowGoalBlocked: true });
+        assert.ok(pathToExit && pathToExit.length >= 2, `seed ${seed} act ${act} BFS sem rota até saída`);
+      }
+
+      // 4. Socket estrito do Elemento-Chave no Ato III (apoiado em suporte ou com NPC, nunca solto no chão)
       if (act === 3) {
         const keyEnt = entities[room.keyEntityId];
         assert.ok(keyEnt, `seed ${seed} Ato III sem elementoChave`);
+        if (keyEnt.kind === 'object') {
+          assert.equal(keyEnt.anchorSocket, 'support');
+          const support = entities[keyEnt.supportedBy];
+          assert.ok(support && validSupportSprites.has(support.sprite), `seed ${seed} relíquia deve apoiar em altar/mesa/baú`);
+          assert.equal(keyEnt.x, support.x);
+          assert.equal(keyEnt.y, support.y);
+        } else {
+          assert.equal(keyEnt.anchorSocket, 'npc');
+        }
         for (const spawn of room.heroSpawns) {
           const pathToKey = procgen.findPath(room, entities, spawn, keyEnt, { allowGoalBlocked: true });
-          assert.ok(pathToKey && pathToKey.length >= 1, `seed ${seed} Ato III sem rota até elementoChave`);
+          assert.ok(pathToKey && pathToKey.length >= 2, `seed ${seed} Ato III sem rota até elementoChave`);
         }
       }
     }
   }
+});
+
+test('Tallgarden: provocações por bioma, eventos do Diretor, concordância, epítetos únicos, memória noir e curva de tensão', async () => {
+  const gs = await loadEsm('games/tallgarden/game-state.js');
+  const data = await loadEsm('games/tallgarden/js/data.js');
+
+  // 1. Concordância de gênero nos títulos de NPC
+  assert.equal(data.formatNpcDisplayName('mercador', 'Odete'), 'Mercadora Odete');
+  assert.equal(data.formatNpcDisplayName('fanatico', 'Hilda'), 'Fanática Hilda');
+  assert.equal(data.formatNpcDisplayName('estalajadeiro', 'Mirela'), 'Estalajadeira Mirela');
+  assert.equal(data.formatNpcDisplayName('estivador', 'Nora'), 'Estivadora Nora');
+  assert.equal(data.formatNpcDisplayName('mercador', 'Silas'), 'Mercador Silas');
+  assert.equal(data.formatNpcDisplayName('fanatico', 'Lúcio'), 'Fanático Lúcio');
+
+  // 2. Provocações por bioma: só menciona mesa/barril/caixote se existir entidade intacta
+  const emptyProps = [];
+  assert.doesNotMatch(data.formatDirectorProvocation('Guarda Vesper', 'cais', emptyProps), /mesa|barril|caixote/i);
+  assert.doesNotMatch(data.formatDirectorProvocation('Fanática Hilda', 'ruinas', emptyProps), /mesa|barril|caixote/i);
+  assert.doesNotMatch(data.formatDirectorProvocation('Mercador Silas', 'interior', emptyProps), /mesa|barril|caixote/i);
+
+  const brokenTable = [{ kind: 'object', sprite: 'prop_mesa', hp: 0, tags: ['quebrado'] }];
+  assert.doesNotMatch(data.formatDirectorProvocation('Mercador Silas', 'interior', brokenTable), /mesa/i);
+
+  const intactTable = [{ kind: 'object', sprite: 'prop_mesa', hp: 6, tags: ['fragil'] }];
+  assert.match(data.formatDirectorProvocation('Mercador Silas', 'interior', intactTable), /mesa/i);
+
+  const intactCrate = [{ kind: 'object', sprite: 'prop_caixote', hp: 6, tags: ['fragil'] }];
+  assert.match(data.formatDirectorProvocation('Estivadora Nora', 'cais', intactCrate), /caixote/i);
+
+  // 3. Eventos próprios do Diretor (sem "Colapso encontrou...")
+  const collapseLine = data.formatChainNarration('Colapso', 'Barril de Rum', 'Salão das Vigas');
+  assert.doesNotMatch(collapseLine, /Colapso encontrou/i);
+  assert.match(collapseLine, /Barril de Rum/);
+
+  // 4. Epítetos únicos mesmo quando todos os 4 jogadores disparam os mesmos gatilhos
+  const mockPlayers = [
+    { id: 'p1', name: 'Lucas', secretDone: true },
+    { id: 'p2', name: 'Bia', secretDone: true },
+    { id: 'p3', name: 'Carla', secretDone: true },
+    { id: 'p4', name: 'Diego', secretDone: true }
+  ];
+  const sameFeats = {
+    firesStarted: { p1: 2, p2: 1, p3: 1, p4: 1 },
+    critFails: { p1: 1, p2: 1, p3: 1, p4: 1 },
+    envKnockouts: new Set(),
+    interrogatedPeacefully: new Set(),
+    alliesSaved: new Set(),
+    secretsExamined: new Set()
+  };
+  const epithets = data.assignUniqueEpithets(mockPlayers, sameFeats);
+  const values = Object.values(epithets);
+  assert.equal(values.length, 4);
+  assert.equal(new Set(values).size, 4, `epítetos devem ser únicos no grupo: ${values.join(', ')}`);
+
+  // 5. Tradução noir de worldMemory (zero tokens SNAKE_CASE crus)
+  const rawTokens = ['pista_ato_1', 'informante_ajudado', 'incendio_ato_2', 'covarde_fugiu', 'tabu_violado', 'elemento_chave_obtido'];
+  for (const tok of rawTokens) {
+    const phrase = data.translateWorldMemoryMark(tok);
+    assert.ok(phrase.length > 12);
+    assert.doesNotMatch(phrase, /_/);
+  }
+
+  // 6. Curva de Tensão: turno calmo não estoura 100% no Turno 2
+  const calmState = gs.createGameState(7402);
+  gs.fillWithBots(calmState);
+  gs.startMatch(calmState);
+  calmState.episode.hook = 'PONTO_DE_ENCONTRO';
+  calmState.tension = 8;
+  gs.beginPlanning(calmState);
+  // 2 turnos apenas conversando/escondendo sem quebrar tabu
+  calmState.episode.taboo = 'alcool';
+  for (let t = 0; t < 2; t += 1) {
+    for (const p of calmState.players) {
+      const target = Object.values(calmState.entities).find(e => e.kind === 'npc' && e.hp > 0) || calmState.entities[p.entityId];
+      gs.submitAction(calmState, p.id, { targetId: target.id, verb: 'FALAR' });
+    }
+    gs.resolveTurn(calmState);
+    if (t === 0) gs.advanceActIfReady(calmState);
+  }
+  assert.ok(calmState.tension < 75, `tensão no Turno 2 comum não deve saturar 100% (atual: ${calmState.tension}%)`);
 });
 
 test('Tallgarden: reações sistêmicas (fogo + álcool, tabu e explosão em cruz)', async () => {

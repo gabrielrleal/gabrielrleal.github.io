@@ -8,12 +8,17 @@ import {
   VERBS,
   VERB_LIST,
   BOT_NAMES,
+  assignUniqueEpithets,
   clampNarration,
   formatActTransitionNarration,
   formatChainNarration,
   formatCritFailNarration,
+  formatDirectorCollapseNarration,
+  formatDirectorEscalationNarration,
+  formatDirectorProvocation,
   formatOpeningNarration,
-  formatTabooNarration
+  formatTabooNarration,
+  translateWorldMemoryMark
 } from './js/data.js';
 import {
   createRng,
@@ -155,6 +160,8 @@ export function createGameState(seed = 7402, chronicle = null) {
     history: [],
     actExitUsed: false,
     actObjectiveDone: false,
+    turnNoiseCount: 0,
+    actTabooCount: 0,
     directorFlags: { t30: false, t65: false, t90: false },
     statsTracker: {
       interrogatedPeacefully: new Set(),
@@ -290,6 +297,8 @@ function loadAct(state, actNumber, prevHeroSnapshots = null) {
   state.turnInAct = 1;
   state.actExitUsed = false;
   state.actObjectiveDone = false;
+  state.turnNoiseCount = 0;
+  state.actTabooCount = 0;
   state.pendingActions = {};
   state.directorFlags = { t30: false, t65: false, t90: false };
 
@@ -308,11 +317,11 @@ function loadAct(state, actNumber, prevHeroSnapshots = null) {
   state.entities = entities;
   spawnHeroesIntoAct(state, prevHeroSnapshots);
 
-  // Tensão inicial por gancho ou memória
+  // Tensão inicial calibrada por gancho ou memória (evitando saturar 100% em atos comuns)
   if (actNumber === 1) {
-    state.tension = state.episode.hook === 'IN_MEDIA_RES' ? 35 : 10;
+    state.tension = state.episode.hook === 'IN_MEDIA_RES' ? 22 : 8;
   } else {
-    state.tension = room.smoky ? 25 : 15;
+    state.tension = room.smoky ? 18 : 10;
   }
 }
 
@@ -461,7 +470,8 @@ function triggerTaboo(state, tag, actorPlayerId = null) {
   const factionPresent = getLivingEntities(state, 'npc').some(n => n.faction === state.episode.faction);
   if (!factionPresent) return;
 
-  addTension(state, 25);
+  state.actTabooCount = (state.actTabooCount || 0) + 1;
+  addTension(state, state.actTabooCount === 1 ? 18 : 10);
   state.statsTracker.tabooViolated = true;
   recordMemory(state, 'tabu_violado');
   for (const npc of getLivingEntities(state, 'npc')) {
@@ -473,13 +483,14 @@ function triggerTaboo(state, tag, actorPlayerId = null) {
   const text = formatTabooNarration(tag, state.episode.faction);
   state.lastNarration = text;
   emit(state, { type: 'NARRATION', text });
-  if (actorPlayerId) {
+  if (actorPlayerId && tag === 'fogo') {
     state.statsTracker.firesStarted[actorPlayerId] = (state.statsTracker.firesStarted[actorPlayerId] || 0) + 1;
   }
 }
 
 function triggerNoise(state, actorPlayerId = null) {
-  addTension(state, 20);
+  state.turnNoiseCount = (state.turnNoiseCount || 0) + 1;
+  addTension(state, state.turnNoiseCount === 1 ? 8 : 3);
   triggerTaboo(state, 'barulho', actorPlayerId);
 
   const exit = state.entities[state.room?.exitId];
@@ -491,8 +502,12 @@ function triggerNoise(state, actorPlayerId = null) {
           ignoreEntityIds: [npc.id]
         });
         if (path && path.length > 1) {
-          const stepIdx = Math.min(2, path.length - 1);
-          const dest = path[stepIdx];
+          let stepIdx = Math.min(2, path.length - 1);
+          let dest = path[stepIdx];
+          if (state.room.tiles[dest.y]?.[dest.x] === 'water' && dist(dest, exit) > 0 && stepIdx > 1) {
+            stepIdx -= 1;
+            dest = path[stepIdx];
+          }
           npc.x = dest.x;
           npc.y = dest.y;
           emit(state, { type: 'MOVE', entityId: npc.id, path: path.slice(0, stepIdx + 1) });
@@ -707,7 +722,7 @@ function resolveSingleHeroAction(state, entry, flankTargets) {
 
   // Falha Crítica Física
   if (isCritFail) {
-    addTension(state, 10);
+    addTension(state, 5);
     state.statsTracker.critFails[player.id] = (state.statsTracker.critFails[player.id] || 0) + 1;
 
     if (verbDef.id === 'ATACAR' || verbDef.id === 'ARREMESSAR') {
@@ -1004,19 +1019,48 @@ function resolveEnvironmentAndNpcs(state) {
   }
 }
 
+function findReinforcementSpawnTile(state) {
+  const room = state.room;
+  if (!room) return { x: 2, y: 2 };
+  const occupied = new Set(
+    getLivingEntities(state).map(e => `${e.x},${e.y}`)
+  );
+  const exitGoal = room.exitApproach || state.entities[room.exitId] || { x: room.width - 2, y: 1 };
+  let best = null;
+  let bestScore = Infinity;
+
+  for (let y = 1; y < room.height - 1; y += 1) {
+    for (let x = 1; x < room.width - 1; x += 1) {
+      if (!isTileWalkable(state, x, y)) continue;
+      if (occupied.has(`${x},${y}`)) continue;
+      const d = dist({ x, y }, exitGoal);
+      if (d >= 1 && d < bestScore) {
+        bestScore = d;
+        best = { x, y };
+      }
+    }
+  }
+  return best || room.exitApproach || { x: 2, y: 2 };
+}
+
 function runTensionDirector(state) {
-  addTension(state, 15);
+  addTension(state, 8);
 
   if (state.tension >= 30 && !state.directorFlags.t30) {
     state.directorFlags.t30 = true;
-    const troublemaker = getLivingEntities(state, 'npc').find(n => hasTag(n, 'briguento') || hasTag(n, 'culpado'));
+    const living = getLivingEntities(state);
+    const troublemaker = living.find(
+      n => n.kind === 'npc' && !hasTag(n, 'hostil') && (hasTag(n, 'briguento') || hasTag(n, 'culpado'))
+    ) || living.find(n => n.kind === 'npc' && (hasTag(n, 'briguento') || hasTag(n, 'culpado')));
+
     if (troublemaker) {
       addTag(troublemaker, 'hostil');
       emit(state, { type: 'TAG_ADD', entityId: troublemaker.id, tag: 'hostil' });
       emit(state, { type: 'BANNER', text: 'TENSÃO 30+: PROVOCAÇÃO!' });
-      emit(state, { type: 'NARRATION', text: clampNarration(`${troublemaker.name} virou a mesa e partiu para briga!`) });
+      const provText = formatDirectorProvocation(troublemaker.name, state.room?.biome, living);
+      emit(state, { type: 'NARRATION', text: provText });
     } else {
-      const fragile = getLivingEntities(state, 'object').find(o => hasTag(o, 'fragil') && !hasTag(o, 'quebrado'));
+      const fragile = living.find(o => o.kind === 'object' && hasTag(o, 'fragil') && !hasTag(o, 'quebrado'));
       if (fragile) {
         fragile.hp = 0;
         breakFragileObject(state, fragile);
@@ -1027,12 +1071,12 @@ function runTensionDirector(state) {
   if (state.tension >= 65 && !state.directorFlags.t65) {
     state.directorFlags.t65 = true;
     emit(state, { type: 'BANNER', text: 'TENSÃO 65+: ESCALADA!' });
-    // Reforço da facção ou perigo do bioma
     const id = `npc_reforco_a${state.act}`;
-    const pos = { x: Math.max(1, state.room.width - 3), y: 2 };
+    const pos = findReinforcementSpawnTile(state);
     state.entities[id] = {
       id,
-      name: `Reforço (${state.episode.faction})`,
+      name: `Vigia (${state.episode.faction})`,
+      shortNpcName: 'VIG',
       kind: 'npc',
       archetype: state.episode.factionPreferredNpc || 'guarda',
       sprite: `npc_${state.episode.factionPreferredNpc || 'guarda'}`,
@@ -1047,7 +1091,7 @@ function runTensionDirector(state) {
     };
     emit(state, {
       type: 'NARRATION',
-      text: clampNarration(`Um reforço de ${state.episode.faction} invadiu ${state.room.name}!`)
+      text: formatDirectorEscalationNarration(state.episode.faction, state.room.name)
     });
   }
 
@@ -1061,7 +1105,19 @@ function runTensionDirector(state) {
     }
     const targetObj = getLivingEntities(state, 'object').find(o => hasTag(o, 'inflamavel') && !hasTag(o, 'fogo'));
     if (targetObj) {
+      const hadAlcohol = hasTag(targetObj, 'alcool');
       applyTagReaction(state, targetObj, 'fogo', 'Colapso');
+      if (!hadAlcohol) {
+        emit(state, {
+          type: 'NARRATION',
+          text: formatDirectorCollapseNarration(targetObj.name, state.room.name)
+        });
+      }
+    } else {
+      emit(state, {
+        type: 'NARRATION',
+        text: formatDirectorCollapseNarration('', state.room.name)
+      });
     }
   }
 }
@@ -1069,6 +1125,7 @@ function runTensionDirector(state) {
 export function resolveTurn(state) {
   state.phase = 'RESOLVING';
   state.turnEvents = [];
+  state.turnNoiseCount = 0;
 
   // Preenche ações para bots e humanos que não confirmaram no timer
   for (const player of state.players) {
@@ -1154,16 +1211,7 @@ function evaluateSecretsAndBuildEpilogue(state, defeated) {
   }
 
   const nextSeed = deriveNextSeed(state.seed, state.worldMemory);
-  const epithets = {};
-  for (const p of state.players) {
-    if ((state.statsTracker.firesStarted[p.id] || 0) >= 1) {
-      epithets[p.name] = 'Incendiário';
-    } else if ((state.statsTracker.critFails[p.id] || 0) >= 1) {
-      epithets[p.name] = 'Quebra-Mesas';
-    } else if (p.secretDone) {
-      epithets[p.name] = 'Mão Oculta';
-    }
-  }
+  const epithets = assignUniqueEpithets(state.players, state.statsTracker);
 
   const factionStatus = { ...(state.chronicle?.factionStatus || {}) };
   if (state.statsTracker.tabooViolated) {
@@ -1196,6 +1244,7 @@ function evaluateSecretsAndBuildEpilogue(state, defeated) {
     nextChronicle,
     teaser: clampNarration(teaser, 145),
     worldMemory: [...state.worldMemory],
+    worldMemoryLog: state.worldMemory.map(translateWorldMemoryMark).filter(Boolean),
     history: [...state.history],
     players: state.players.map(p => ({
       id: p.id,
@@ -1227,8 +1276,8 @@ export function advanceActIfReady(state) {
     return { transitioned: false, finished: false };
   }
 
-  const actMark = state.worldMemory[state.worldMemory.length - 1] || state.room.name;
-  state.history.push(`Ato ${state.act} (${state.room.name}): tensão ${state.tension}%.`);
+  const prevRoomName = state.room.name;
+  state.history.push(`Ato ${state.act} (${prevRoomName}): tensão final ${state.tension}%.`);
 
   if (state.act >= TOTAL_ACTS) {
     evaluateSecretsAndBuildEpilogue(state, false);
@@ -1246,7 +1295,7 @@ export function advanceActIfReady(state) {
   state.totalTurns += 1;
   state.phase = 'PLANNING';
 
-  const transText = formatActTransitionNarration(actMark, state.room.name);
+  const transText = formatActTransitionNarration(prevRoomName, state.room.name);
   state.lastNarration = transText;
   emit(state, {
     type: 'ACT_CHANGE',
