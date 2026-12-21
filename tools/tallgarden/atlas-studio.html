@@ -438,10 +438,11 @@
       </label>
 
       <label>
-        MODO DE CONVERSÃO 1-BIT
+        MODO DE CONVERSÃO
         <select id="mode-select">
-          <option value="clean">TRAÇO LIMPO 1-BIT (RECOMENDADO TV)</option>
-          <option value="bayer">BAYER DITHERING 4×4</option>
+          <option value="noir" selected>COLORIDO NOIR TABLETOP (RECOMENDADO TV)</option>
+          <option value="clean">TRAÇO LIMPO 1-BIT (#000 / #FFF)</option>
+          <option value="bayer">BAYER DITHERING 4×4 (1-BIT)</option>
         </select>
       </label>
 
@@ -848,6 +849,55 @@
       const pad = outlinePx;
       const gw = dw + pad * 2;
       const gh = dh + pad * 2;
+
+      if (mode === 'noir') {
+        const out = document.createElement('canvas');
+        out.width = gw;
+        out.height = gh;
+        const octx = out.getContext('2d');
+        const outImg = octx.createImageData(gw, gh);
+        const opaque = Array.from({ length: gh }, () => new Uint8Array(gw));
+
+        for (let y = 0; y < dh; y += 1) {
+          for (let x = 0; x < dw; x += 1) {
+            const p = (y * dw + x) * 4;
+            if (pixels[p + 3] < 135) continue;
+            opaque[y + pad][x + pad] = 1;
+            const off = ((y + pad) * gw + (x + pad)) * 4;
+            outImg.data[off] = pixels[p];
+            outImg.data[off + 1] = pixels[p + 1];
+            outImg.data[off + 2] = pixels[p + 2];
+            outImg.data[off + 3] = 255;
+          }
+        }
+
+        if (outlinePx > 0) {
+          for (let y = 0; y < gh; y += 1) {
+            for (let x = 0; x < gw; x += 1) {
+              if (opaque[y][x]) continue;
+              let near = false;
+              for (let dy = -outlinePx; dy <= outlinePx && !near; dy += 1) {
+                for (let dx = -outlinePx; dx <= outlinePx && !near; dx += 1) {
+                  if (dx * dx + dy * dy > outlinePx * outlinePx + 1) continue;
+                  const ny = y + dy, nx = x + dx;
+                  if (ny >= 0 && ny < gh && nx >= 0 && nx < gw && opaque[ny][nx]) near = true;
+                }
+              }
+              if (near) {
+                const off = (y * gw + x) * 4;
+                outImg.data[off] = 6;
+                outImg.data[off + 1] = 8;
+                outImg.data[off + 2] = 13;
+                outImg.data[off + 3] = 255;
+              }
+            }
+          }
+        }
+
+        octx.putImageData(outImg, 0, 0);
+        return out;
+      }
+
       const grid = Array.from({ length: gh }, () => new Uint8Array(gw));
 
       for (let y = 0; y < dh; y += 1) {
@@ -958,7 +1008,7 @@
 
     function repackAndRenderAtlas() {
       const pad = 2;
-      const maxW = 256;
+      const maxW = 320;
       let cx = pad, cy = pad, rowH = 0, usedW = 32;
       const placements = [];
 

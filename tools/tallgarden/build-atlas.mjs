@@ -1,13 +1,11 @@
 #!/usr/bin/env node
 /**
- * Tallgarden — Empacotador e Conversor 1-Bit de Sprite Atlas (Zero dependências npm)
+ * Tallgarden — Empacotador de Sprite Atlas Noir Tabletop Colorido (Zero dependências npm)
  *
- * Lê apenas o subconjunto necessário dos pacotes CC0 da Kenney em `tools/tallgarden/raw-assets/`
- * (1-Bit Pack + Isometric Miniature Dungeon), converte para paleta 1-bit estrita
- * (#000000, #FFFFFF e transparência) com traço limpo + contorno externo preto sólido de 2px,
- * e gera:
- *   - games/tallgarden/assets/atlas.png
- *   - games/tallgarden/assets/atlas.json
+ * Combina os pacotes CC0 da Kenney em `tools/tallgarden/raw-assets/`
+ * (1-Bit Pack colorido + Isometric Miniature Dungeon) com miniaturas isométricas
+ * artesanais na mesma paleta Noir Tabletop de 21 cores indexadas (PLTE + tRNS),
+ * garantindo 100% de cobertura semântica (52/52 chaves) com contorno #090b10 de 2px.
  */
 
 import fs from 'node:fs';
@@ -16,19 +14,62 @@ import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 
 const __filename = fileURLToPath(import.meta.url);
-const __dirname = dirnameFromPath(__filename);
+const __dirname = path.dirname(__filename);
 const ROOT = path.resolve(__dirname, '../..');
 const RAW_DIR = path.join(ROOT, 'tools/tallgarden/raw-assets');
 const OUT_DIR = path.join(ROOT, 'games/tallgarden/assets');
 const OUT_PNG = path.join(OUT_DIR, 'atlas.png');
 const OUT_JSON = path.join(OUT_DIR, 'atlas.json');
 
-function dirnameFromPath(p) {
-  return path.dirname(p);
+// ============================================================================
+// Paleta Noir Tabletop Unificada (21 entradas: 0 = transparente, 1..20 = cores)
+// ============================================================================
+
+export const NOIR_PALETTE = Object.freeze([
+  [0, 0, 0, 0],         // 0: Transparente
+  [9, 11, 16, 255],     // 1: #090b10 (Contorno Noir Ink)
+  [34, 41, 54, 255],    // 2: #222936 (Sombra Ardósia)
+  [82, 95, 118, 255],   // 3: #525f76 (Pedra Média)
+  [142, 157, 181, 255], // 4: #8e9db5 (Pedra Clara / Aço)
+  [242, 239, 233, 255], // 5: #f2efe9 (Marfim / Brilho)
+  [89, 52, 30, 255],    // 6: #59341e (Carvalho Escuro)
+  [153, 93, 54, 255],   // 7: #995d36 (Madeira Taverna)
+  [207, 142, 85, 255],  // 8: #cf8e55 (Madeira Clara / Corda)
+  [168, 32, 44, 255],   // 9: #a8202c (Carmim Escuro)
+  [235, 77, 75, 255],   // 10: #eb4d4b (Vermelho Alerta / Chama)
+  [240, 138, 36, 255],  // 11: #f08a24 (Âmbar / Fogo / Álcool)
+  [247, 201, 72, 255],  // 12: #f7c948 (Ouro Relíquia / Luz)
+  [27, 73, 101, 255],   // 13: #1b4965 (Azul Marítimo Profundo)
+  [63, 167, 214, 255],  // 14: #3fa7d6 (Azul Água / Líquido)
+  [140, 232, 255, 255], // 15: #8ce8ff (Ciano Brilhante / Água Benta)
+  [30, 111, 80, 255],   // 16: #1e6f50 (Esmeralda Sombra)
+  [72, 199, 142, 255],  // 17: #48c78e (Esmeralda Cura / Saída Aberta)
+  [106, 44, 112, 255],  // 18: #6a2c70 (Ameixa Arcana)
+  [184, 107, 255, 255], // 19: #b86bff (Violeta Mago / Segredo)
+  [230, 184, 156, 255]  // 20: #e6b89c (Pergaminho / Pele)
+]);
+
+function nearestPaletteIndex(r, g, b) {
+  let bestIdx = 2;
+  let bestDist = Infinity;
+  // Evita cair acidentalmente em 1 (contorno puro) exceto para pixels muito escuros
+  if (r < 24 && g < 26 && b < 32) return 1;
+  for (let i = 2; i < NOIR_PALETTE.length; i += 1) {
+    const [pr, pg, pb] = NOIR_PALETTE[i];
+    const dr = r - pr;
+    const dg = g - pg;
+    const db = b - pb;
+    const d = dr * dr * 0.3 + dg * dg * 0.59 + db * db * 0.11;
+    if (d < bestDist) {
+      bestDist = d;
+      bestIdx = i;
+    }
+  }
+  return bestIdx;
 }
 
 // ============================================================================
-// PNG Decoder & Encoder Puro (apenas node:zlib)
+// PNG Decoder & Encoder Indexado 8-bit Puro (apenas node:zlib)
 // ============================================================================
 
 const CRC_TABLE = (() => {
@@ -72,7 +113,6 @@ export function decodePng(buffer) {
   let height = 0;
   let bitDepth = 0;
   let colorType = 0;
-  let interlace = 0;
   let plte = null;
   let trns = null;
   const idats = [];
@@ -88,8 +128,6 @@ export function decodePng(buffer) {
       height = data.readUInt32BE(4);
       bitDepth = data[8];
       colorType = data[9];
-      interlace = data[12];
-      if (interlace !== 0) throw new Error('PNG entrelaçado não suportado');
     } else if (type === 'PLTE') {
       plte = data;
     } else if (type === 'tRNS') {
@@ -128,7 +166,6 @@ export function decodePng(buffer) {
       else if (filter === 2) line[i] = (raw + b) & 0xff;
       else if (filter === 3) line[i] = (raw + ((a + b) >> 1)) & 0xff;
       else if (filter === 4) line[i] = (raw + paethPredictor(a, b, c)) & 0xff;
-      else throw new Error(`Filtro PNG desconhecido: ${filter}`);
     }
     offset += stride;
     prevLine.set(line);
@@ -154,9 +191,7 @@ export function decodePng(buffer) {
         const g = readSample(x, 1);
         const b = readSample(x, 2);
         let a = 255;
-        if (trns && trns.length >= 6) {
-          if (r === trns[1] && g === trns[3] && b === trns[5]) a = 0;
-        }
+        if (trns && trns.length >= 6 && r === trns[1] && g === trns[3] && b === trns[5]) a = 0;
         rgba[dst] = r;
         rgba[dst + 1] = g;
         rgba[dst + 2] = b;
@@ -198,49 +233,32 @@ function makeChunk(type, data) {
   return Buffer.concat([lenBuf, body, crcBuf]);
 }
 
-/**
- * Codifica imagem estritamente 1-bit + transparência como PNG indexado (PLTE 3 cores + tRNS),
- * gerando um arquivo ~4x menor que RGBA 32-bit!
- * Paleta:
- *   0 = Transparente (0, 0, 0, alpha 0)
- *   1 = Preto Puro   (#000000, alpha 255)
- *   2 = Branco Puro  (#FFFFFF, alpha 255)
- */
-export function encodeIndexed1BitPng(width, height, rgba) {
+export function encodeNoirIndexedPng(grid) {
+  const height = grid.length;
+  const width = grid[0].length;
   const sig = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
 
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(width, 0);
   ihdr.writeUInt32BE(height, 4);
-  ihdr[8] = 2; // bitDepth = 2 (suporta até 4 entradas de paleta)
-  ihdr[9] = 3; // colorType = 3 (indexed palette)
-  ihdr[10] = 0;
-  ihdr[11] = 0;
-  ihdr[12] = 0;
+  ihdr[8] = 8; // 8-bit palette index
+  ihdr[9] = 3; // colorType = 3 (indexed)
 
-  const plte = Buffer.from([
-    0, 0, 0,       // 0: transparente
-    0, 0, 0,       // 1: #000000
-    255, 255, 255  // 2: #FFFFFF
-  ]);
-  const trns = Buffer.from([0, 255, 255]);
+  const plte = Buffer.alloc(NOIR_PALETTE.length * 3);
+  const trns = Buffer.alloc(NOIR_PALETTE.length);
+  for (let i = 0; i < NOIR_PALETTE.length; i += 1) {
+    plte[i * 3] = NOIR_PALETTE[i][0];
+    plte[i * 3 + 1] = NOIR_PALETTE[i][1];
+    plte[i * 3 + 2] = NOIR_PALETTE[i][2];
+    trns[i] = NOIR_PALETTE[i][3];
+  }
 
-  const stride = Math.ceil((width * 2) / 8);
-  const raw = Buffer.alloc((stride + 1) * height);
-
+  const raw = Buffer.alloc((width + 1) * height);
   for (let y = 0; y < height; y += 1) {
-    const rowStart = y * (stride + 1);
-    raw[rowStart] = 0; // filtro None (ótimo para blocos planos em deflate nível 9)
+    const rowOff = y * (width + 1);
+    raw[rowOff] = 0;
     for (let x = 0; x < width; x += 1) {
-      const p = (y * width + x) * 4;
-      const a = rgba[p + 3];
-      let idx = 0;
-      if (a >= 128) {
-        idx = rgba[p] >= 128 ? 2 : 1;
-      }
-      const byteIdx = rowStart + 1 + (x >> 2);
-      const shift = 6 - ((x & 3) * 2);
-      raw[byteIdx] |= (idx & 3) << shift;
+      raw[rowOff + 1 + x] = grid[y][x] & 0xff;
     }
   }
 
@@ -256,44 +274,9 @@ export function encodeIndexed1BitPng(width, height, rgba) {
 }
 
 // ============================================================================
-// Processamento 1-Bit Limpo + Contorno Sólido de Silhueta
+// Contorno Sólido #090b10 + Preenchimento de Cavidades + Base de Miniatura
 // ============================================================================
 
-/**
- * Matriz de estados:
- *   0 = transparente
- *   1 = preto (#000000)
- *   2 = branco (#FFFFFF)
- */
-function gridToRgba(grid) {
-  const h = grid.length;
-  const w = grid[0].length;
-  const rgba = new Uint8Array(w * h * 4);
-  for (let y = 0; y < h; y += 1) {
-    for (let x = 0; x < w; x += 1) {
-      const v = grid[y][x];
-      const off = (y * w + x) * 4;
-      if (v === 2) {
-        rgba[off] = 255;
-        rgba[off + 1] = 255;
-        rgba[off + 2] = 255;
-        rgba[off + 3] = 255;
-      } else if (v === 1) {
-        rgba[off] = 0;
-        rgba[off + 1] = 0;
-        rgba[off + 2] = 0;
-        rgba[off + 3] = 255;
-      }
-    }
-  }
-  return { width: w, height: h, rgba };
-}
-
-/**
- * Preenche cavidades internas fechadas com preto (#000000) para evitar que linhas do piso
- * vazem por dentro de olhos/armaduras/detalhes dos sprites 1-bit, e aplica contorno externo
- * preto sólido de `outlinePx` pixels (1 ou 2px).
- */
 export function applySilhouetteOutlineAndFillCavities(srcGrid, outlinePx = 2, fillCavities = true) {
   const sh = srcGrid.length;
   const sw = srcGrid[0].length;
@@ -309,7 +292,6 @@ export function applySilhouetteOutlineAndFillCavities(srcGrid, outlinePx = 2, fi
   }
 
   if (fillCavities) {
-    // Flood-fill a partir da borda externa para descobrir o verdadeiro exterior transparente
     const exterior = Array.from({ length: h }, () => new Uint8Array(w));
     const queue = [];
     for (let x = 0; x < w; x += 1) {
@@ -322,96 +304,116 @@ export function applySilhouetteOutlineAndFillCavities(srcGrid, outlinePx = 2, fi
       exterior[y][0] = 1;
       exterior[y][w - 1] = 1;
     }
-    const dirs4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
     let head = 0;
     while (head < queue.length) {
       const [cx, cy] = queue[head++];
-      for (const [dx, dy] of dirs4) {
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const nx = cx + dx;
         const ny = cy + dy;
-        if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
-        if (exterior[ny][nx] || grid[ny][nx] !== 0) continue;
-        exterior[ny][nx] = 1;
-        queue.push([nx, ny]);
+        if (nx >= 0 && ny >= 0 && nx < w && ny < h && !exterior[ny][nx] && grid[ny][nx] === 0) {
+          exterior[ny][nx] = 1;
+          queue.push([nx, ny]);
+        }
       }
     }
     for (let y = 0; y < h; y += 1) {
       for (let x = 0; x < w; x += 1) {
         if (grid[y][x] === 0 && !exterior[y][x]) {
-          grid[y][x] = 1; // Cavidade interna vira preto sólido
+          grid[y][x] = 1; // Cavidade interna (olhos/viseira) em #090b10
         }
       }
     }
   }
 
-  // Dilatação sólida de `outlinePx` em volta de todo pixel opaco
   const out = grid.map(row => Uint8Array.from(row));
-  for (let y = 0; y < h; y += 1) {
-    for (let x = 0; x < w; x += 1) {
-      if (grid[y][x] !== 0) continue;
-      let near = false;
-      for (let dy = -outlinePx; dy <= outlinePx && !near; dy += 1) {
-        for (let dx = -outlinePx; dx <= outlinePx && !near; dx += 1) {
-          if (dx * dx + dy * dy > outlinePx * outlinePx + 1) continue;
-          const ny = y + dy;
-          const nx = x + dx;
-          if (ny >= 0 && ny < h && nx >= 0 && nx < w && grid[ny][nx] !== 0) {
-            near = true;
+  if (outlinePx > 0) {
+    for (let y = 0; y < h; y += 1) {
+      for (let x = 0; x < w; x += 1) {
+        if (grid[y][x] !== 0) continue;
+        let near = false;
+        for (let dy = -outlinePx; dy <= outlinePx && !near; dy += 1) {
+          for (let dx = -outlinePx; dx <= outlinePx && !near; dx += 1) {
+            if (dx * dx + dy * dy > outlinePx * outlinePx + 1) continue;
+            const ny = y + dy;
+            const nx = x + dx;
+            if (ny >= 0 && ny < h && nx >= 0 && nx < w && grid[ny][nx] !== 0) near = true;
           }
         }
+        if (near) out[y][x] = 1;
       }
-      if (near) out[y][x] = 1;
     }
   }
-
   return out;
 }
 
-function extract1BitPackTile(sheet, col, row, opts = {}) {
-  const outlinePx = opts.outlinePx ?? 2;
-  const fillCavities = opts.fillCavities !== false;
+/**
+ * Extrai personagem 16x16 do 1-Bit Pack e monta uma MINIATURA DE TABULEIRO EM PÉ
+ * (22x26) com paleta própria (cabeça/corpo/detalhe) e pedestal isométrico colorido!
+ */
+function buildTabletopCharacterMiniature(monoSheet, col, row, theme) {
   const ox = col * 16;
   const oy = row * 16;
+  // Canvas bruto 18x21 antes do contorno de 2px -> final 22x25
+  const raw = Array.from({ length: 21 }, () => new Uint8Array(18));
 
-  // Recorta bounding box ativo dentro de 16x16 (mantendo largura/altura consistentes)
-  const raw = Array.from({ length: 16 }, () => new Uint8Array(16));
-  for (let y = 0; y < 16; y += 1) {
-    for (let x = 0; x < 16; x += 1) {
-      const p = ((oy + y) * sheet.width + (ox + x)) * 4;
-      const a = sheet.rgba[p + 3];
-      if (a >= 128) {
-        raw[y][x] = 2; // Branco puro no monochrome-transparent_packed.png
+  // 1) Base/pedestal isométrico sob os pés (y = 16..19, centro x = 8.5)
+  for (let y = 16; y <= 19; y += 1) {
+    const ry = (y - 17.5) / 2.0;
+    for (let x = 2; x <= 15; x += 1) {
+      const rx = (x - 8.5) / 6.5;
+      if (rx * rx + ry * ry <= 1.0) {
+        raw[y][x] = y >= 18 ? theme.baseDark : theme.baseLight;
       }
     }
   }
 
-  return applySilhouetteOutlineAndFillCavities(raw, outlinePx, fillCavities);
+  // 2) Corpo da miniatura (colorido por zona: cabeça/chapéu vs manto/armadura vs arma)
+  for (let y = 0; y < 16; y += 1) {
+    for (let x = 0; x < 16; x += 1) {
+      const p = ((oy + y) * monoSheet.width + (ox + x)) * 4;
+      if (monoSheet.rgba[p + 3] >= 128) {
+        let colorIdx = theme.primary;
+        if (y <= 6 && x >= 4 && x <= 11) {
+          colorIdx = y <= 3 ? theme.headTop : theme.skin;
+        } else if (x >= 12 || x <= 3) {
+          colorIdx = theme.accent;
+        } else if (y >= 11) {
+          colorIdx = theme.secondary;
+        }
+        raw[y + 1][x + 1] = colorIdx;
+      }
+    }
+  }
+
+  const f0 = applySilhouetteOutlineAndFillCavities(raw, 2, true);
+  // Frame 1: leve respiro na figura mantendo o pedestal firme no chão!
+  const raw1 = Array.from({ length: 21 }, () => new Uint8Array(18));
+  for (let y = 16; y <= 19; y += 1) {
+    for (let x = 0; x < 18; x += 1) raw1[y][x] = raw[y][x];
+  }
+  for (let y = 1; y < 17; y += 1) {
+    for (let x = 0; x < 18; x += 1) {
+      if (raw[y][x] !== 0) raw1[y - 1][x] = raw[y][x];
+    }
+  }
+  const f1 = applySilhouetteOutlineAndFillCavities(raw1, 2, true);
+  return [f0, f1];
 }
 
 /**
- * Converte miniatura renderizada do Isometric Miniature Dungeon (256x512) em traço limpo 1-bit:
- * 1) Remove sombra projetada semitransparente (alpha < 185).
- * 2) Recorta bounding box opaca.
- * 3) Redimensiona por amostragem de área para caber em targetMaxW x targetMaxH.
- * 4) Aplica detecção de vincos/bordas + limiar normalizado (zero dithering ruidoso).
- * 5) Aplica contorno preto externo sólido de 2px.
+ * Converte miniatura 3D do Isometric Miniature Dungeon preservando cores reais
+ * quantizadas na paleta Noir Tabletop + vincos escuros nítidos + contorno #090b10 de 2px.
  */
-function convertIsoMiniatureTo1Bit(img, opts = {}) {
-  const maxW = opts.maxW || 26;
+function convertIsoMiniatureColored(img, opts = {}) {
+  const maxW = opts.maxW || 28;
   const maxH = opts.maxH || 28;
-  const alphaCutoff = opts.alphaCutoff || 185;
-  const creaseDelta = opts.creaseDelta ?? 20;
-  const darkCutoff = opts.darkCutoff ?? 86;
+  const alphaCutoff = opts.alphaCutoff || 180;
+  const tintFn = opts.tintFn || null;
 
-  let minX = img.width;
-  let minY = img.height;
-  let maxX = -1;
-  let maxY = -1;
-
+  let minX = img.width, minY = img.height, maxX = -1, maxY = -1;
   for (let y = 0; y < img.height; y += 1) {
     for (let x = 0; x < img.width; x += 1) {
-      const a = img.rgba[(y * img.width + x) * 4 + 3];
-      if (a >= alphaCutoff) {
+      if (img.rgba[(y * img.width + x) * 4 + 3] >= alphaCutoff) {
         if (x < minX) minX = x;
         if (y < minY) minY = y;
         if (x > maxX) maxX = x;
@@ -419,22 +421,15 @@ function convertIsoMiniatureTo1Bit(img, opts = {}) {
       }
     }
   }
-
-  if (maxX < minX || maxY < minY) {
-    return Array.from({ length: 16 }, () => new Uint8Array(16));
-  }
+  if (maxX < minX) return Array.from({ length: 16 }, () => new Uint8Array(16));
 
   const cropW = maxX - minX + 1;
   const cropH = maxY - minY + 1;
   const scale = Math.min(maxW / cropW, maxH / cropH);
-  const dstW = Math.max(8, Math.round(cropW * scale));
-  const dstH = Math.max(8, Math.round(cropH * scale));
+  const dstW = Math.max(10, Math.round(cropW * scale));
+  const dstH = Math.max(10, Math.round(cropH * scale));
 
-  const lum = Array.from({ length: dstH }, () => new Float32Array(dstW));
-  const mask = Array.from({ length: dstH }, () => new Uint8Array(dstW));
-
-  let minLum = 255;
-  let maxLum = 0;
+  const rawGrid = Array.from({ length: dstH }, () => new Uint8Array(dstW));
 
   for (let dy = 0; dy < dstH; dy += 1) {
     const sy0 = minY + Math.floor(dy / scale);
@@ -443,69 +438,27 @@ function convertIsoMiniatureTo1Bit(img, opts = {}) {
       const sx0 = minX + Math.floor(dx / scale);
       const sx1 = Math.min(maxX, minX + Math.max(Math.floor((dx + 1) / scale) - 1, Math.floor(dx / scale)));
 
-      let sumL = 0;
-      let opaqueCount = 0;
-      let totalCount = 0;
-
+      let rSum = 0, gSum = 0, bSum = 0, count = 0, total = 0;
       for (let sy = sy0; sy <= sy1; sy += 1) {
         for (let sx = sx0; sx <= sx1; sx += 1) {
-          totalCount += 1;
+          total += 1;
           const p = (sy * img.width + sx) * 4;
           if (img.rgba[p + 3] >= alphaCutoff) {
-            opaqueCount += 1;
-            sumL += 0.299 * img.rgba[p] + 0.587 * img.rgba[p + 1] + 0.114 * img.rgba[p + 2];
+            count += 1;
+            rSum += img.rgba[p];
+            gSum += img.rgba[p + 1];
+            bSum += img.rgba[p + 2];
           }
         }
       }
-
-      if (opaqueCount >= totalCount * 0.45 && opaqueCount > 0) {
-        const avg = sumL / opaqueCount;
-        mask[dy][dx] = 1;
-        lum[dy][dx] = avg;
-        if (avg < minLum) minLum = avg;
-        if (avg > maxLum) maxLum = avg;
-      }
-    }
-  }
-
-  const span = Math.max(1, maxLum - minLum);
-  const norm = Array.from({ length: dstH }, (_, y) =>
-    Float32Array.from({ length: dstW }, (__, x) =>
-      mask[y][x] ? ((lum[y][x] - minLum) / span) * 255 : 0
-    )
-  );
-
-  const rawGrid = Array.from({ length: dstH }, () => new Uint8Array(dstW));
-  for (let y = 0; y < dstH; y += 1) {
-    for (let x = 0; x < dstW; x += 1) {
-      if (!mask[y][x]) continue;
-
-      // Calcula média local 3x3 dos vizinhos opacos para realçar vincos de tábuas/pedras
-      let nSum = 0;
-      let nCount = 0;
-      let touchesOutside = false;
-      for (let ky = -1; ky <= 1; ky += 1) {
-        for (let kx = -1; kx <= 1; kx += 1) {
-          const ny = y + ky;
-          const nx = x + kx;
-          if (ny < 0 || ny >= dstH || nx < 0 || nx >= dstW || !mask[ny][nx]) {
-            if (Math.abs(kx) + Math.abs(ky) === 1) touchesOutside = true;
-            continue;
-          }
-          nSum += norm[ny][nx];
-          nCount += 1;
-        }
-      }
-      const localAvg = nCount > 0 ? nSum / nCount : norm[y][x];
-      const v = norm[y][x];
-
-      const isCrease = (localAvg - v) > creaseDelta;
-      const isDarkPlane = v < darkCutoff;
-      if (touchesOutside) {
-        // Mantém borda interna da peça branca para destacar contra o contorno preto externo!
-        rawGrid[y][x] = v < darkCutoff * 0.65 ? 1 : 2;
-      } else {
-        rawGrid[y][x] = (isCrease || isDarkPlane) ? 1 : 2;
+      if (count >= total * 0.42 && count > 0) {
+        // Boost de brilho/contraste sutil para leitura em TV
+        let r = Math.min(255, Math.round((rSum / count) * 1.22));
+        let g = Math.min(255, Math.round((gSum / count) * 1.22));
+        let b = Math.min(255, Math.round((bSum / count) * 1.22));
+        let palIdx = nearestPaletteIndex(r, g, b);
+        if (tintFn) palIdx = tintFn(palIdx, dx, dy, dstW, dstH);
+        rawGrid[dy][dx] = palIdx;
       }
     }
   }
@@ -513,16 +466,398 @@ function convertIsoMiniatureTo1Bit(img, opts = {}) {
   return applySilhouetteOutlineAndFillCavities(rawGrid, 2, false);
 }
 
-function makeBobSecondFrame(frame0) {
-  const h = frame0.length;
-  const w = frame0[0].length;
-  const frame1 = Array.from({ length: h }, () => new Uint8Array(w));
-  for (let y = 1; y < h; y += 1) {
+// ============================================================================
+// Desenho Pixel-Art Isométrico Coerente para Peças Semânticas Específicas
+// ============================================================================
+
+const CHAR_MAP_COLOR = {
+  '.': 0,
+  'K': 1,  // Ink
+  's': 2,  // Slate dark
+  'S': 3,  // Stone mid
+  'L': 4,  // Stone light
+  'W': 5,  // Ivory
+  'w': 6,  // Dark oak
+  'o': 7,  // Tavern oak
+  'O': 8,  // Light wood / rope
+  'r': 9,  // Crimson dark
+  'R': 10, // Bright red
+  'A': 11, // Amber orange
+  'G': 12, // Gold
+  'b': 13, // Deep blue
+  'B': 14, // Water azure
+  'C': 15, // Ice cyan
+  'e': 16, // Deep emerald
+  'E': 17, // Bright emerald
+  'p': 18, // Plum
+  'V': 19, // Bright violet
+  'P': 20  // Parchment
+};
+
+function artFromAscii(rows, outlinePx = 2, fillCav = false) {
+  const h = rows.length;
+  const w = rows[0].length;
+  const grid = Array.from({ length: h }, (_, y) => {
+    const arr = new Uint8Array(w);
     for (let x = 0; x < w; x += 1) {
-      frame1[y - 1][x] = frame0[y][x];
+      arr[x] = CHAR_MAP_COLOR[rows[y][x]] || 0;
     }
-  }
-  return frame1;
+    return arr;
+  });
+  return applySilhouetteOutlineAndFillCavities(grid, outlinePx, fillCav);
+}
+
+function makeBoatSprite(unlocked = false) {
+  // Barco isométrico de madeira (30x18 + contorno 2px = 34x22) — escala real de barco de fuga!
+  const lamp = unlocked ? 'C' : 'R';
+  const trim = unlocked ? 'E' : 'O';
+  return [artFromAscii([
+    '......................' + lamp + lamp + '......',
+    '.....................' + lamp + 'WW' + lamp + '.....',
+    '..................OOOO' + trim + trim + 'OO....',
+    '...............OOOOOOOOOOOO...',
+    '............OOOOwwwwwwwwOOOO..',
+    '.........OOOOwwwwwwOOwwwwwwOO.',
+    '......OOOOwwwwwwOOwwwwOOwwwwOO',
+    '....OOOwwwwwwOOwwwwwwwwOOwwwOO',
+    '..OOOwwwwwOOwwwwwwwwwwwwwwwwOO',
+    '.OOwwwwOOOOwwwwwwwwwwwwwwwwOO.',
+    '.OOooooooooooooooooooooooooO..',
+    '..OOOooooooooooooooooooooOO...',
+    '....OOOOwwwwwwwwwwwwwwOOOO....',
+    '.......OOOOOOOOOOOOOOOO.......',
+    '.........bbbbBBBBbbbb.........'
+  ], 2, false)];
+}
+
+function makeLamppostSprite() {
+  // Poste de lamparina alto isométrico (14x30 + contorno = 18x34, 2 frames)
+  const makeFrame = (core, halo) => artFromAscii([
+    '.....SSSS.....',
+    '....SLLLLS....',
+    '...S' + halo + core + core + core + core + halo + 'S...',
+    '...S' + halo + core + 'WW' + core + halo + 'S...',
+    '...S' + halo + core + core + core + core + halo + 'S...',
+    '....SSSSSS....',
+    '......SS......',
+    '......SL......',
+    '......SL......',
+    '......SL......',
+    '......SL......',
+    '......SL......',
+    '......SL......',
+    '......SL......',
+    '......SL......',
+    '......SL......',
+    '......SL......',
+    '.....SLLS.....',
+    '....SSLLSS....',
+    '...SSSLLSSS...',
+    '..SSSSSSSSSS..'
+  ], 2, false);
+  return [makeFrame('G', 'A'), makeFrame('W', 'G')];
+}
+
+function makeFireplaceSprite() {
+  // Lareira de pedra isométrica (22x26 + contorno = 26x30, 2 frames)
+  const makeFrame = (f1, f2) => artFromAscii([
+    '.......SSSSSSSS.......',
+    '......SLLLLLLLLS......',
+    '......SSSSSSSSSS......',
+    '.....SSLLLLLLLLSS.....',
+    '...SSSSLLLLLLLLSSSS...',
+    '..SLLLLSSSSSSSSLLLLS..',
+    '..SLSSSSSSSSSSSSSSLS..',
+    '..SLSSKKKKKKKKKKSSLS..',
+    '..SLSKKK' + f1 + 'KKKK' + f2 + 'KKKSLS..',
+    '..SLSKK' + f1 + 'G' + f1 + 'KK' + f2 + 'G' + f2 + 'KKSLS..',
+    '..SLSK' + f1 + 'GGG' + f2 + f1 + 'GGG' + f2 + 'KSLS..',
+    '..SLSKAGGWGGWGGAKSLS..',
+    '..SLSKwwwwOOwwwwKSLS..',
+    '..SSSSooooooooooSSSS..',
+    '.SLLLLSSSSSSSSSSLLLLS.',
+    '..SSSSSSSSSSSSSSSSSS..'
+  ], 2, false);
+  return [makeFrame('R', 'A'), makeFrame('A', 'R')];
+}
+
+function makeWallTorchSprite() {
+  // Tocha montada em suporte de pedra/ferro (12x22 + contorno = 16x26, 2 frames)
+  const makeFrame = (top, mid) => artFromAscii([
+    '.....' + top + '......',
+    '....' + top + mid + top + '.....',
+    '...' + mid + 'GGG' + mid + '....',
+    '...' + mid + 'GWG' + mid + '....',
+    '....AGA.....',
+    '....ooo.....',
+    '....SSo.....',
+    '...SLLo.....',
+    '...SLSS.....',
+    '...SL.......',
+    '..SSLS......',
+    '..SLLS......',
+    '...SS.......'
+  ], 2, false);
+  return [makeFrame('R', 'A'), makeFrame('A', 'G')];
+}
+
+function makeWaterJugSprite() {
+  // Jarro de Água em cerâmica azul/marfim ([LIQUIDO] inconfundível!)
+  return [artFromAscii([
+    '....WWWW....',
+    '...WCCCCW...',
+    '....BBBB....',
+    '....BWWBWW..',
+    '...BBBBBB.W.',
+    '..BBBBCCCW..',
+    '.BBBBCCBBW..',
+    '.BBBBBBBB...',
+    '.bbbbBBBB...',
+    '..bbbbbb....',
+    '...WWWW.....'
+  ], 2, false)];
+}
+
+function makeWaterBucketSprite() {
+  // Balde de Maré cheio de água azul/ciano brilhante ([LIQUIDO] no Cais)
+  return [artFromAscii([
+    '...SSSSSS...',
+    '..S......S..',
+    '.OOOOOOOOOO.',
+    '.OCCCCCCCCO.',
+    '.OBBBBBBBBO.',
+    '.oooooooooo.',
+    '.oSSSSSSSSo.',
+    '..oooooooo..',
+    '..wwwwwwww..',
+    '..oSSSSSSo..',
+    '...wwwwww...'
+  ], 2, false)];
+}
+
+function makeHolyBasinSprite() {
+  // Pia de Água Benta em pedra esculpida com água ciano luminosa ([LIQUIDO] nas Ruínas)
+  return [artFromAscii([
+    '...LLLLLLLLLL...',
+    '.LLCCCCCCCCCCLL.',
+    '.LCWWCCCCCCWWCL.',
+    '.LLBBBBBBBBBBLL.',
+    '..SSSSSSSSSSSS..',
+    '....SSSSSSSS....',
+    '.....SLLLLS.....',
+    '.....SLLLLS.....',
+    '.....SLLLLS.....',
+    '....SSLLLLSS....',
+    '...SSSLLLLSSS...',
+    '..SSSSSSSSSSSS..'
+  ], 2, false)];
+}
+
+function makeHealingFlaskSprite() {
+  // Frasco do Informante ([CURA] [LIQUIDO] esmeralda luminoso)
+  return [artFromAscii([
+    '....oooo....',
+    '....GGGG....',
+    '.....LL.....',
+    '....LEEL....',
+    '...LEWWEL...',
+    '..LEEEEEEL..',
+    '..LEEWWEEEL.',
+    '..leeeeeeel.',
+    '...leeeeel..',
+    '....LLLLL...'
+  ], 2, false)];
+}
+
+function makeChaliceSprite() {
+  // Cálice Selado (Ouro + rubi sobre almofada)
+  return [artFromAscii([
+    '..GGGGGGGG..',
+    '..GWWGGGGGG.',
+    '..GGRRRRGGG.',
+    '...GGGGGGG..',
+    '....GGGGG...',
+    '.....GGG....',
+    '.....GGG....',
+    '....GGGGG...',
+    '..GGGGGGGGG.',
+    '.rrrrrrrrrrr',
+    '.rGGGGGGGGGr'
+  ], 2, false)];
+}
+
+function makeLighthouseKeySprite() {
+  // Chave do Farol (Grande chave dourada Art Déco)
+  return [artFromAscii([
+    '....GGGGGG....',
+    '...GWWGGGGW...',
+    '...GG....GG...',
+    '...GG....GG...',
+    '....GGGGGG....',
+    '......GG......',
+    '......GG......',
+    '......GGGG....',
+    '......GG......',
+    '......GGGGG...',
+    '......GG......',
+    '.....GGGG.....'
+  ], 2, false)];
+}
+
+function makeCipherDiarySprite() {
+  // Diário Cifrado (Grimório violeta arcano com fecho de ouro)
+  return [artFromAscii([
+    '...VVVVVVVVV..',
+    '..VpppppppppG.',
+    '.VppGGGGGGppG.',
+    '.VppGWWWWGppG.',
+    '.VppGGGGGGppG.',
+    '.VppppppppppW.',
+    '.VpppppppppWW.',
+    '..VVVVVVVVVWW.',
+    '...WWWWWWWWW..'
+  ], 2, false)];
+}
+
+function makeRopeAndLanternSprite() {
+  // Corda enrolada + lanterna acesa de cais
+  return [artFromAscii([
+    '.........SS....',
+    '........SGGS...',
+    '........SGWS...',
+    '..OOOOOO.SS....',
+    '.OOooooOO......',
+    '.OoOOOOoO.OOOO.',
+    '.OoOwwOoOOooooO',
+    '.OOooooOOoOOOOo',
+    '..OOOOOO.OOOOOO'
+  ], 2, false)];
+}
+
+function makeFishingNetsSprite() {
+  // Pilha de redes marítimas verde-esmeralda com boias de cortiça
+  return [artFromAscii([
+    '....OO......OO....',
+    '..OOeeOOOOOOeeOO..',
+    '.OeeeeEeeeeEeeeeO.',
+    '.eeeeEeeOOeeEeeee.',
+    'OeeeEeeeeeeeeEeeeO',
+    'eeeeeeeeeeeeeeeeee',
+    '.eeeeEeeeeeeEeeee.',
+    '..OeeeeeeeeeeeeO..'
+  ], 2, false)];
+}
+
+function makeOilUrnSprite() {
+  // Urna de Óleo de terracota/âmbar ([ALCOOL] nas Ruínas — distinta de barril e de água!)
+  return [artFromAscii([
+    '....GGGGGG....',
+    '.....AAAA.....',
+    '..OO.AAAA.OO..',
+    '.O..AAAAAA..O.',
+    '.O.AAAGGAAA.O.',
+    '..AAARRRRAAA..',
+    '..AAAAAAAAAA..',
+    '...oooooooo...',
+    '....oooooo....',
+    '....GGGGGG....'
+  ], 2, false)];
+}
+
+function makeStatueSprite() {
+  // Estátua Corroída de pedra em plinto isométrico
+  return [artFromAscii([
+    '.....LLLL.....',
+    '....LLSSLL....',
+    '....LSLSLS....',
+    '...SLLLLLLS...',
+    '..SLLLSSLLLS..',
+    '..SLSLLLLSLS..',
+    '...SSLLLLSS...',
+    '....SLLLLS....',
+    '....SLLLLS....',
+    '...SSSSSSSS...',
+    '..SLLLLLLLLS..',
+    '.SSSSSSSSSSSS.'
+  ], 2, false)];
+}
+
+function makeStatusIcons() {
+  return {
+    icon_alerta: [artFromAscii([
+      '.RRRRRRRRR.',
+      'RRRRWWWRRRR',
+      'RRRRWWWRRRR',
+      'RRRRWWWRRRR',
+      'RRRRWWWRRRR',
+      'RRRRRRRRRRR',
+      'RRRRWWWRRRR',
+      '.RRRRRRRRR.',
+      '....RRR....'
+    ], 1, false)],
+    icon_oculto: [artFromAscii([
+      '.VVVVVVVVV.',
+      'VVVWWWWVVVV',
+      'VVWW..WWVVV',
+      'VVVV..WWVVV',
+      'VVVV.WWVVVV',
+      'VVVVVVVVVVV',
+      'VVVV.WWVVVV',
+      '.VVVVVVVVV.',
+      '....VVV....'
+    ], 1, false)],
+    // Balão de conversa "..." dourado (ZERO coração!)
+    icon_fala: [artFromAscii([
+      '.GGGGGGGGGG.',
+      'GGGGGGGGGGGG',
+      'GGKKGKKGKKGG',
+      'GGKKGKKGKKGG',
+      'GGGGGGGGGGGG',
+      '.GGGGGGGGGG.',
+      '...GGG......'
+    ], 1, false)],
+    icon_tabu: [artFromAscii([
+      '..RRRRRRR..',
+      '.RWWWRWWWR.',
+      'RR.WWRWW.RR',
+      'RR..WWW..RR',
+      'RR.WWRWW.RR',
+      '.RWWWRWWWR.',
+      '..RRRRRRR..'
+    ], 1, false)],
+    fx_fogo: [
+      artFromAscii([
+        '....R....',
+        '...RAR...',
+        '..RAGAR..',
+        '.RAGGWAR.',
+        '.RAGWGAR.',
+        '..AGGGA..'
+      ], 1, false),
+      artFromAscii([
+        '.....R...',
+        '...RAAR..',
+        '..RAGGAR.',
+        '.RAGWWAR.',
+        '.RAGGWAR.',
+        '..AGGGA..'
+      ], 1, false)
+    ],
+    fx_poca: [artFromAscii([
+      '...CCCCCCCC...',
+      '.CCBBBBBBBBCC.',
+      'CBBWWBBBBBBBBc',
+      '.CCBBBBBBBBCC.',
+      '...bbbbbbbb...'
+    ], 1, false)],
+    fx_fumaca: [artFromAscii([
+      '...LLLL...',
+      '.LLWWWWLL.',
+      'LWWLLLLSSL',
+      '.LSSSSSSL.',
+      '...SSSS...'
+    ], 1, false)]
+  };
 }
 
 function hstackFrames(frames) {
@@ -541,60 +876,7 @@ function hstackFrames(frames) {
   return { grid: out, frameW: w, frameH: h, frames: frames.length };
 }
 
-// ============================================================================
-// Catálogo de Mapeamento (chaves reais de games/tallgarden/js/data.js)
-// ============================================================================
-
-const CHAR_MAP = [
-  // 4 Heróis
-  { key: 'hero_guerreiro', col: 28, row: 0 },
-  { key: 'hero_ladra', col: 24, row: 0 },
-  { key: 'hero_mago', col: 24, row: 1 },
-  { key: 'hero_clerigo', col: 30, row: 0 },
-  // 6 Arquétipos de NPC
-  { key: 'npc_estalajadeiro', col: 25, row: 0 },
-  { key: 'npc_guarda', col: 29, row: 0 },
-  { key: 'npc_viajante', col: 31, row: 1 },
-  { key: 'npc_mercador', col: 29, row: 2 },
-  { key: 'npc_fanatico', col: 24, row: 2 },
-  { key: 'npc_estivador', col: 25, row: 2 }
-];
-
-const ISO_PROP_MAP = [
-  { key: 'prop_balcao', file: 'tableShort_S.png', maxW: 28, maxH: 24 },
-  { key: 'prop_mesa', file: 'tableRoundItemsChairs_S.png', maxW: 28, maxH: 26 },
-  { key: 'prop_cadeira', file: 'chair_S.png', maxW: 18, maxH: 22 },
-  { key: 'prop_barril', file: 'barrel_S.png', maxW: 18, maxH: 22 },
-  { key: 'prop_tonel', file: 'barrelsStacked_S.png', maxW: 24, maxH: 26 },
-  { key: 'prop_caixote', file: 'woodenCrate_S.png', maxW: 20, maxH: 22 },
-  { key: 'prop_pilar', file: 'stoneColumn_S.png', maxW: 20, maxH: 32 },
-  { key: 'prop_altar', file: 'chestClosed_S.png', maxW: 22, maxH: 22 },
-  { key: 'prop_porta', file: 'stoneWallDoorClosed_S.png', maxW: 26, maxH: 32 },
-  { key: 'prop_escada', file: 'stairsAged_S.png', maxW: 28, maxH: 28 },
-  { key: 'prop_quebrado', file: 'tableChairsBroken_S.png', maxW: 26, maxH: 22 }
-];
-
-const PACK1BIT_PROP_AND_FX_MAP = [
-  // Luzes animadas (2 frames) e barco
-  { key: 'prop_lareira', tiles: [[14, 10], [15, 10]], outlinePx: 2, anchorYOffset: -3 },
-  { key: 'prop_tocha', tiles: [[28, 11], [15, 10]], outlinePx: 2, anchorYOffset: -3 },
-  { key: 'prop_poste', tiles: [[3, 15], [4, 15]], outlinePx: 2, anchorYOffset: -3 },
-  { key: 'prop_barco', tiles: [[9, 19]], outlinePx: 2, anchorYOffset: -2 },
-  // Efeitos e ícones
-  { key: 'fx_fogo', tiles: [[14, 10], [15, 10]], outlinePx: 1, anchorYOffset: -2 },
-  { key: 'fx_fumaca', tiles: [[27, 11]], outlinePx: 1, anchorYOffset: -2 },
-  { key: 'fx_poca', tiles: [[31, 11]], outlinePx: 1, anchorYOffset: -2, fillCavities: false },
-  { key: 'icon_alerta', tiles: [[36, 13]], outlinePx: 1, anchorYOffset: 0, isIcon: true },
-  { key: 'icon_oculto', tiles: [[38, 13]], outlinePx: 1, anchorYOffset: 0, isIcon: true },
-  { key: 'icon_fala', tiles: [[35, 15]], outlinePx: 1, anchorYOffset: 0, isIcon: true },
-  { key: 'icon_tabu', tiles: [[40, 13]], outlinePx: 1, anchorYOffset: 0, isIcon: true }
-];
-
-// ============================================================================
-// Empacotador Shelf Bin-Packer
-// ============================================================================
-
-function packSprites(entries, maxWidth = 256) {
+function packSprites(entries, maxWidth = 320) {
   const pad = 2;
   let curX = pad;
   let curY = pad;
@@ -610,13 +892,7 @@ function packSprites(entries, maxWidth = 256) {
       curY += rowH + pad;
       rowH = 0;
     }
-    placements.push({
-      ...entry,
-      x: curX,
-      y: curY,
-      totalW: w,
-      totalH: h
-    });
+    placements.push({ ...entry, x: curX, y: curY, totalW: w, totalH: h });
     curX += w + pad;
     if (curX > usedW) usedW = curX;
     if (h > rowH) rowH = h;
@@ -655,38 +931,121 @@ export function buildAtlas() {
   const isoDir = path.join(RAW_DIR, 'isometric-miniature-dungeon/Isometric');
 
   if (!fs.existsSync(sheet1BitPath) || !fs.existsSync(isoDir)) {
-    console.warn('[build-atlas] Pacotes brutos não encontrados em tools/tallgarden/raw-assets/.');
-    console.warn('Baixe kenney_1-bit-pack.zip e kenney_isometric-miniature-dungeon.zip do kenney.nl,');
-    console.warn('extraia em tools/tallgarden/raw-assets/ e rode: node tools/tallgarden/build-atlas.mjs');
-    if (!fs.existsSync(OUT_JSON)) {
-      const emptyManifest = { version: 1, image: './atlas.png', sprites: {} };
-      fs.writeFileSync(OUT_JSON, `${JSON.stringify(emptyManifest, null, 2)}\n`, 'utf8');
-    }
+    console.warn('[build-atlas] Pacotes brutos ausentes em tools/tallgarden/raw-assets/. Mantendo atlas atual.');
     return { built: false };
   }
 
-  const sheet1Bit = decodePng(fs.readFileSync(sheet1BitPath));
+  const monoSheet = decodePng(fs.readFileSync(sheet1BitPath));
   const entries = [];
 
-  // 1. Heróis e NPCs (miniaturas em pé ancoradas na base do tile isométrico)
-  for (const ch of CHAR_MAP) {
-    const f0 = extract1BitPackTile(sheet1Bit, ch.col, ch.row, { outlinePx: 2, fillCavities: true });
-    const f1 = makeBobSecondFrame(f0);
-    const stacked = hstackFrames([f0, f1]);
+  // 1. 11 Personagens (4 Heróis + 6 NPCs + Líder Ato III) com pedestal isométrico colorido
+  const charSpecs = [
+    { key: 'hero_guerreiro', col: 28, row: 0, theme: { headTop: 4, skin: 20, primary: 14, secondary: 4, accent: 5, baseLight: 14, baseDark: 13 } },
+    { key: 'hero_ladra', col: 24, row: 0, theme: { headTop: 16, skin: 20, primary: 17, secondary: 16, accent: 5, baseLight: 17, baseDark: 16 } },
+    { key: 'hero_mago', col: 24, row: 1, theme: { headTop: 19, skin: 20, primary: 19, secondary: 18, accent: 12, baseLight: 19, baseDark: 18 } },
+    { key: 'hero_clerigo', col: 30, row: 0, theme: { headTop: 12, skin: 20, primary: 5, secondary: 12, accent: 12, baseLight: 12, baseDark: 8 } },
+    { key: 'npc_estalajadeiro', col: 25, row: 0, theme: { headTop: 20, skin: 20, primary: 8, secondary: 7, accent: 5, baseLight: 8, baseDark: 6 } },
+    { key: 'npc_guarda', col: 29, row: 0, theme: { headTop: 4, skin: 20, primary: 3, secondary: 2, accent: 10, baseLight: 4, baseDark: 2 } },
+    { key: 'npc_viajante', col: 31, row: 1, theme: { headTop: 7, skin: 20, primary: 8, secondary: 6, accent: 12, baseLight: 7, baseDark: 6 } },
+    { key: 'npc_mercador', col: 29, row: 2, theme: { headTop: 18, skin: 20, primary: 12, secondary: 7, accent: 12, baseLight: 12, baseDark: 7 } },
+    { key: 'npc_fanatico', col: 24, row: 2, theme: { headTop: 9, skin: 20, primary: 10, secondary: 9, accent: 11, baseLight: 10, baseDark: 9 } },
+    { key: 'npc_estivador', col: 25, row: 2, theme: { headTop: 8, skin: 20, primary: 13, secondary: 6, accent: 8, baseLight: 13, baseDark: 2 } },
+    { key: 'npc_lider', col: 26, row: 2, theme: { headTop: 12, skin: 20, primary: 10, secondary: 18, accent: 12, baseLight: 10, baseDark: 9 } }
+  ];
+
+  for (const ch of charSpecs) {
+    const frames = buildTabletopCharacterMiniature(monoSheet, ch.col, ch.row, ch.theme);
+    const stacked = hstackFrames(frames);
     entries.push({
       key: ch.key,
       ...stacked,
       anchorX: Math.round(stacked.frameW / 2),
-      anchorY: stacked.frameH - 2,
-      source: 'kenney:1-bit-pack'
+      anchorY: stacked.frameH - 3,
+      source: 'kenney:1-bit-pack+tabletop-color'
     });
   }
 
-  // 2. Móveis e estruturas do Isometric Miniature Dungeon
-  for (const prop of ISO_PROP_MAP) {
-    const imgPath = path.join(isoDir, prop.file);
-    const decoded = decodePng(fs.readFileSync(imgPath));
-    const f0 = convertIsoMiniatureTo1Bit(decoded, prop);
+  // 2. Móveis e estruturas 3D do Isometric Miniature Dungeon na paleta Noir Tabletop
+  const isoSpecs = [
+    { key: 'prop_balcao', file: 'tableShort_S.png', maxW: 30, maxH: 24 },
+    { key: 'prop_mesa', file: 'tableRoundItemsChairs_S.png', maxW: 30, maxH: 28 },
+    { key: 'prop_cadeira', file: 'chair_S.png', maxW: 18, maxH: 22 },
+    {
+      key: 'prop_barril',
+      file: 'barrel_S.png',
+      maxW: 20,
+      maxH: 24,
+      // Cinta vermelha/âmbar de [ALCOOL] para diferenciar de água!
+      tintFn: (idx, x, y, w, h) => (y === Math.floor(h * 0.45) || y === Math.floor(h * 0.72) ? 10 : idx)
+    },
+    {
+      key: 'prop_tonel',
+      file: 'barrelsStacked_S.png',
+      maxW: 26,
+      maxH: 26,
+      tintFn: (idx, x, y, w, h) => (y % 6 === 3 && idx >= 6 && idx <= 8 ? 11 : idx)
+    },
+    { key: 'prop_caixote', file: 'woodenCrate_S.png', maxW: 22, maxH: 24 },
+    { key: 'prop_pilar', file: 'stoneColumn_S.png', maxW: 18, maxH: 32 },
+    {
+      key: 'prop_altar',
+      file: 'chestClosed_S.png',
+      maxW: 24,
+      maxH: 24,
+      tintFn: idx => (idx >= 6 && idx <= 8 ? 12 : idx)
+    },
+    {
+      key: 'prop_cofre',
+      file: 'chestClosed_S.png',
+      maxW: 22,
+      maxH: 22,
+      tintFn: (idx, x, y, w, h) => (idx >= 6 && idx <= 8 ? (y < h * 0.45 ? 4 : 3) : idx)
+    },
+    {
+      key: 'prop_porta',
+      file: 'stoneWallDoorClosed_S.png',
+      maxW: 26,
+      maxH: 32,
+      // Tranca carmim visível
+      tintFn: (idx, x, y, w, h) => (Math.abs(x - w * 0.5) <= 2 && Math.abs(y - h * 0.58) <= 2 ? 10 : idx)
+    },
+    {
+      key: 'prop_porta_aberta',
+      file: 'stoneWallDoorOpen_S.png',
+      maxW: 26,
+      maxH: 32,
+      tintFn: (idx, x, y, w, h) => (idx <= 2 && Math.abs(x - w * 0.5) <= 3 && y > h * 0.35 ? 17 : idx)
+    },
+    { key: 'prop_escada', file: 'stairsAged_S.png', maxW: 28, maxH: 26 },
+    {
+      key: 'prop_escada_aberta',
+      file: 'stairs_S.png',
+      maxW: 28,
+      maxH: 26,
+      tintFn: (idx, x, y, w, h) => (y < 6 && Math.abs(x - w * 0.5) <= 4 ? 17 : idx)
+    },
+    { key: 'prop_quebrado', file: 'tableChairsBroken_S.png', maxW: 28, maxH: 22 },
+    { key: 'prop_caixote_quebrado', file: 'woodenPile_S.png', maxW: 26, maxH: 20 },
+    {
+      key: 'prop_barril_quebrado',
+      file: 'planksBroken_S.png',
+      maxW: 26,
+      maxH: 20,
+      tintFn: (idx, x, y) => ((x + y) % 5 === 0 ? 11 : idx)
+    },
+    {
+      key: 'prop_tonel_quebrado',
+      file: 'woodenPile_S.png',
+      maxW: 26,
+      maxH: 20,
+      tintFn: (idx, x, y) => ((x + y) % 4 === 0 ? 11 : idx)
+    },
+    { key: 'prop_estatua_quebrado', file: 'stoneWallBroken_S.png', maxW: 26, maxH: 22 }
+  ];
+
+  for (const prop of isoSpecs) {
+    const decoded = decodePng(fs.readFileSync(path.join(isoDir, prop.file)));
+    const f0 = convertIsoMiniatureColored(decoded, prop);
     const stacked = hstackFrames([f0]);
     entries.push({
       key: prop.key,
@@ -697,38 +1056,60 @@ export function buildAtlas() {
     });
   }
 
-  // 3. Luzes animadas, barco, efeitos e ícones do 1-Bit Pack
-  for (const item of PACK1BIT_PROP_AND_FX_MAP) {
-    const frames = item.tiles.map(([c, r]) =>
-      extract1BitPackTile(sheet1Bit, c, r, {
-        outlinePx: item.outlinePx ?? 2,
-        fillCavities: item.fillCavities !== false
-      })
-    );
-    const stacked = hstackFrames(frames);
+  // 3. Peças Isométricas Semânticas Dedicadas (100% de cobertura sem sprite emprestado!)
+  const customIsoPieces = [
+    { key: 'prop_barco', frames: makeBoatSprite(false) },
+    { key: 'prop_barco_aberta', frames: makeBoatSprite(true) },
+    { key: 'prop_poste', frames: makeLamppostSprite() },
+    { key: 'prop_lareira', frames: makeFireplaceSprite() },
+    { key: 'prop_tocha', frames: makeWallTorchSprite() },
+    { key: 'prop_jarro', frames: makeWaterJugSprite() },
+    { key: 'prop_balde', frames: makeWaterBucketSprite() },
+    { key: 'prop_pia', frames: makeHolyBasinSprite() },
+    { key: 'prop_frasco', frames: makeHealingFlaskSprite() },
+    { key: 'prop_calice', frames: makeChaliceSprite() },
+    { key: 'prop_chave', frames: makeLighthouseKeySprite() },
+    { key: 'prop_diario', frames: makeCipherDiarySprite() },
+    { key: 'prop_corda', frames: makeRopeAndLanternSprite() },
+    { key: 'prop_redes', frames: makeFishingNetsSprite() },
+    { key: 'prop_urna', frames: makeOilUrnSprite() },
+    { key: 'prop_estatua', frames: makeStatueSprite() }
+  ];
+
+  for (const piece of customIsoPieces) {
+    const stacked = hstackFrames(piece.frames);
     entries.push({
-      key: item.key,
+      key: piece.key,
       ...stacked,
-      anchorX: item.isIcon ? 0 : Math.round(stacked.frameW / 2),
-      anchorY: item.isIcon ? 0 : stacked.frameH + (item.anchorYOffset || 0),
-      source: 'kenney:1-bit-pack'
+      anchorX: Math.round(stacked.frameW / 2),
+      anchorY: stacked.frameH - 3,
+      source: 'tallgarden:noir-isometric'
     });
   }
 
-  // NOTA: Pisos (tile_floor_*) e paredes contínuas (tile_wall_*) permanecem propositalmente
-  // no fallback procedural limpo (regra 80/20: ~88% preto #000000 com juntas finas #FFFFFF)
-  // para evitar poluição visual sob os personagens!
+  // 4. Efeitos e ícones semânticos coloridos
+  const iconsAndFx = makeStatusIcons();
+  for (const [key, frames] of Object.entries(iconsAndFx)) {
+    const isIcon = key.startsWith('icon_');
+    const stacked = hstackFrames(frames);
+    entries.push({
+      key,
+      ...stacked,
+      anchorX: isIcon ? 0 : Math.round(stacked.frameW / 2),
+      anchorY: isIcon ? 0 : stacked.frameH - 2,
+      source: 'tallgarden:noir-icons'
+    });
+  }
 
-  const { masterGrid, atlasW, atlasH, manifestSprites } = packSprites(entries, 256);
-  const { rgba } = gridToRgba(masterGrid);
-  const pngBuffer = encodeIndexed1BitPng(atlasW, atlasH, rgba);
+  const { masterGrid, atlasW, atlasH, manifestSprites } = packSprites(entries, 320);
+  const pngBuffer = encodeNoirIndexedPng(masterGrid);
 
   const manifest = {
-    version: 1,
+    version: 2,
     image: './atlas.png',
     width: atlasW,
     height: atlasH,
-    palette: ['#000000', '#FFFFFF', 'transparent'],
+    style: 'noir-tabletop-color-21',
     sprites: manifestSprites
   };
 
@@ -749,7 +1130,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
   const res = buildAtlas();
   if (res.built) {
     console.log(
-      `✔ Atlas 1-bit gerado: ${res.spriteCount} sprites (${res.atlasW}x${res.atlasH}px) — ` +
+      `✔ Atlas Noir Tabletop gerado: ${res.spriteCount} sprites (${res.atlasW}x${res.atlasH}px) — ` +
       `atlas.png: ${(res.pngBytes / 1024).toFixed(2)} KB | atlas.json: ${(res.jsonBytes / 1024).toFixed(2)} KB`
     );
   }

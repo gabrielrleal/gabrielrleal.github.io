@@ -27,6 +27,8 @@ export const ROLES = Object.freeze({
     id: 'guerreiro',
     name: 'Guerreiro',
     sprite: 'hero_guerreiro',
+    color: '#3fa7d6',
+    summary: '20 PV • FOR +3 • [cortante]',
     maxHp: 20,
     stats: { FOR: 3, DES: 1, INT: 0, CAR: 0 },
     equipTags: ['cortante']
@@ -35,6 +37,8 @@ export const ROLES = Object.freeze({
     id: 'ladra',
     name: 'Ladra',
     sprite: 'hero_ladra',
+    color: '#48c78e',
+    summary: '15 PV • DES +3 • [furtivo]',
     maxHp: 15,
     stats: { FOR: 0, DES: 3, INT: 1, CAR: 1 },
     equipTags: ['furtivo']
@@ -43,6 +47,8 @@ export const ROLES = Object.freeze({
     id: 'mago',
     name: 'Mago',
     sprite: 'hero_mago',
+    color: '#b86bff',
+    summary: '12 PV • INT +3 • [fogo]',
     maxHp: 12,
     stats: { FOR: -1, DES: 1, INT: 3, CAR: 1 },
     equipTags: ['fogo']
@@ -51,6 +57,8 @@ export const ROLES = Object.freeze({
     id: 'clerigo',
     name: 'Clérigo',
     sprite: 'hero_clerigo',
+    color: '#f7c948',
+    summary: '18 PV • CAR +2 • [cura]',
     maxHp: 18,
     stats: { FOR: 1, DES: 0, INT: 1, CAR: 2 },
     equipTags: ['cura', 'liquido']
@@ -223,10 +231,10 @@ export const NPC_ROLES = Object.freeze(['informante', 'culpado', 'guardiao', 're
 
 export const BOT_NAMES = Object.freeze(['Lucas', 'Bia', 'Carla', 'Diego']);
 
-export function clampNarration(text) {
+export function clampNarration(text, maxLen = 150) {
   const clean = String(text || '').replace(/\s+/g, ' ').trim();
-  if (clean.length <= 90) return clean;
-  return `${clean.slice(0, 87).trimEnd()}...`;
+  if (clean.length <= maxLen) return clean;
+  return `${clean.slice(0, maxLen - 3).trimEnd()}...`;
 }
 
 export function formatOpeningNarration(hookText, roomName, faction) {

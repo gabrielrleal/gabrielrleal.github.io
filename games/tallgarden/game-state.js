@@ -446,6 +446,9 @@ export function chooseBotAction(state, player) {
 }
 
 function emit(state, evt) {
+  if (evt?.type === 'NARRATION' && evt.text) {
+    state.lastNarration = evt.text;
+  }
   state.turnEvents.push(evt);
 }
 
@@ -1191,7 +1194,7 @@ function evaluateSecretsAndBuildEpilogue(state, defeated) {
     seed: state.seed,
     nextSeed,
     nextChronicle,
-    teaser: clampNarration(teaser),
+    teaser: clampNarration(teaser, 145),
     worldMemory: [...state.worldMemory],
     history: [...state.history],
     players: state.players.map(p => ({
@@ -1255,9 +1258,27 @@ export function advanceActIfReady(state) {
   return { transitioned: true, finished: false };
 }
 
+export function getActObjectiveText(state) {
+  if (!state || !state.room) return '';
+  const exit = state.entities?.[state.room.exitId];
+  const turnsLeft = Math.max(1, MAX_TURNS_PER_ACT - (state.turnInAct || 1) + 1);
+  if (state.act >= TOTAL_ACTS) {
+    const keyName = state.episode?.keyElementName || 'a Relíquia-Chave';
+    if (!state.actObjectiveDone) {
+      return `META ATO III: Obtenha ${keyName} (USAR/ATACAR) ou resista ${turnsLeft} turno(s).`;
+    }
+    return `META ATO III: ${keyName} obtido(a)! Alcance ${exit?.name || 'a Saída'}.`;
+  }
+  if (exit && hasTag(exit, 'trancada')) {
+    return `META ATO ${state.act}: Destranque ${exit.name} (USAR ou FALAR c/ Informante) ou resista ${turnsLeft} turno(s).`;
+  }
+  return `META ATO ${state.act}: Use ${exit?.name || 'a Saída'} p/ avançar ou resista ${turnsLeft} turno(s).`;
+}
+
 export function getPlayerView(state, playerId) {
   const player = state.players.find(p => p.id === playerId);
   if (!player) return null;
+  const tmpl = getRoleTemplate(player.roleId);
   const hero = state.entities[player.entityId];
   const targets = getLivingEntities(state)
     .filter(e => e.id !== player.entityId || player.roleId === 'clerigo')
@@ -1278,10 +1299,15 @@ export function getPlayerView(state, playerId) {
     act: state.act,
     turn: state.totalTurns,
     roomName: state.room?.name || '',
+    episodeTitle: state.episode?.title || '',
+    hookText: state.episode?.hookText || '',
+    actObjective: getActObjectiveText(state),
     taboo: state.episode?.taboo || '',
     faction: state.episode?.faction || '',
     hp: hero ? hero.hp : 0,
-    maxHp: hero ? hero.maxHp : getRoleTemplate(player.roleId).maxHp,
+    maxHp: hero ? hero.maxHp : tmpl.maxHp,
+    stats: hero ? { ...hero.stats } : { ...tmpl.stats },
+    equipTags: hero ? [...(hero.equipTags || [])] : [...tmpl.equipTags],
     tags: hero ? [...hero.tags] : [],
     secret: player.secret?.text || '',
     secretDone: Boolean(player.secretDone),

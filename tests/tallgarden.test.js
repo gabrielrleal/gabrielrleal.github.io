@@ -170,7 +170,7 @@ test('Tallgarden: simulação completa de 3 atos com 4 bots até EPILOGUE + Seed
   assert.ok(state.epilogue, 'epilogue deve estar preenchido');
   assert.ok(state.epilogue.nextSeed >= 1000 && state.epilogue.nextSeed <= 9999);
   assert.notEqual(state.epilogue.nextSeed, state.seed);
-  assert.ok(state.epilogue.teaser.length > 0 && state.epilogue.teaser.length <= 90);
+  assert.ok(state.epilogue.teaser.length > 0 && state.epilogue.teaser.length <= 150);
 
   // Encadeamento para Episódio 2 (Issue 5)
   const ep2State = gs.createGameState(state.epilogue.nextSeed, state.epilogue.nextChronicle);
@@ -220,11 +220,14 @@ test('Tallgarden: protocolo P2P, segurança XSS, reconexão por nome e isolament
   assert.equal(state.players[0].id, 'peer_1_new');
   assert.equal(state.players[0].connected, true);
 
-  // Isolamento de segredos e tamanho do delta
+  // Isolamento de segredos, atributos para D20/CD no celular e tamanho do delta
   const view1 = gs.getPlayerView(state, 'peer_1_new');
   const view2 = gs.getPlayerView(state, 'peer_2');
   assert.ok(view1.secret && view2.secret);
   assert.notEqual(view1.secret, view2.secret);
+  assert.equal(typeof view1.stats.INT, 'number');
+  assert.ok(Array.isArray(view1.equipTags) && view1.equipTags.includes('fogo'));
+  assert.match(view1.actObjective, /^META ATO /);
   assert.equal(view1.tiles, undefined);
   assert.equal(view1.turnEvents, undefined);
   const jsonBytes = Buffer.byteLength(JSON.stringify(proto.buildTurnPrompt(state, 'peer_1_new')), 'utf8');
@@ -299,40 +302,53 @@ test('Tallgarden: manifesto atlas.json, fallback resiliente e auditor de sprites
   assert.equal(heroRect1.sx, heroRect0.sx + heroRect0.sw);
   assert.equal(sprites.resolveAtlasSpriteRect(norm, 'chave_inexistente', 0), null);
 
-  // Auditor de sprites e Kanban Procedural comparando data.js com atlas.json
+  // Auditor de sprites e Kanban Procedural comparando data.js com atlas.json (100% 52/52 cobertos!)
   const expected = auditor.collectExpectedSpritesFromData(data);
   assert.ok(expected.length >= 45);
 
   const fullReport = auditor.auditSpriteAtlas(expected, rawManifest);
   assert.equal(
     fullReport.interactiveCovered,
-    32,
-    'as 32 peças base CC0 devem estar prontas no atlas.json'
+    52,
+    'todas as 52 peças semânticas dedicadas devem estar prontas no atlas.json'
   );
-  assert.ok(
-    fullReport.borrowedCount >= 12,
-    'deve identificar objetos que ainda emprestam fallbackSprite (ex: prop_jarro -> prop_barril)'
+  assert.equal(
+    fullReport.borrowedCount,
+    0,
+    'zero objetos emprestando fallbackSprite ambíguo no atlas completo'
   );
-  assert.ok(fullReport.fallback.every(f => f.intentionalProcedural), 'apenas pisos/paredes 80/20 ficam sem fallback CC0');
+  assert.ok(fullReport.fallback.every(f => f.intentionalProcedural), 'apenas pisos/paredes procedurais ficam fora do atlas');
 
-  // Kanban de 4 colunas no Atlas Studio (todoP0, todoP1P2, inProgress, done)
-  const kb = auditor.buildProceduralKanban(expected, rawManifest, 'prop_jarro');
+  // Kanban completo (52 prontos, 0 pendentes P0)
+  const kbFull = auditor.buildProceduralKanban(expected, rawManifest, null);
+  assert.equal(kbFull.overall.pct, 100);
+  assert.equal(kbFull.overall.p0Remaining, 0);
+  assert.equal(kbFull.columns.done.length, 52);
+
+  // Simula manifesto parcial para validar as 4 colunas do Kanban (todoP0, todoP1P2, inProgress, done)
+  const partialSprites = { ...rawManifest.sprites };
+  delete partialSprites.prop_jarro;
+  delete partialSprites.prop_balde;
+  delete partialSprites.prop_calice;
+  const partialManifest = { ...rawManifest, sprites: partialSprites };
+
+  const kb = auditor.buildProceduralKanban(expected, partialManifest, 'prop_jarro');
   assert.equal(kb.columns.inProgress.length, 1);
   assert.equal(kb.columns.inProgress[0].key, 'prop_jarro');
   assert.ok(kb.columns.todoP0.some(c => c.key === 'prop_balde' && c.priority === 'P0'));
   assert.ok(kb.columns.todoP1P2.some(c => c.key === 'prop_calice'));
-  assert.equal(kb.columns.done.length, 32);
+  assert.equal(kb.columns.done.length, 49);
 
-  // Ao adicionar prop_jarro ao manifesto, o card migra para done e sobe a prontidão
+  // Ao restaurar prop_jarro ao manifesto, o card migra para done e sobe a prontidão
   const upgradedManifest = {
-    ...rawManifest,
+    ...partialManifest,
     sprites: {
-      ...rawManifest.sprites,
-      prop_jarro: { x: 0, y: 0, w: 20, h: 20, frames: 1, anchorX: 10, anchorY: 18 }
+      ...partialManifest.sprites,
+      prop_jarro: rawManifest.sprites.prop_jarro
     }
   };
   const kbAfter = auditor.buildProceduralKanban(expected, upgradedManifest, null);
-  assert.equal(kbAfter.columns.done.length, 33);
+  assert.equal(kbAfter.columns.done.length, 50);
   assert.ok(kbAfter.overall.done > kb.overall.done);
 
   // Simula atlas vazio para validar detecção de fallback e prompts
@@ -341,4 +357,11 @@ test('Tallgarden: manifesto atlas.json, fallback resiliente e auditor de sprites
   const md = auditor.formatAuditMarkdown(fullReport);
   assert.match(md, /Relatório de Auditoria & Kanban Procedural/);
   assert.match(md, /prop_jarro/);
+
+  // Módulo de áudio procedural seguro em Node (zero acesso DOM no top-level)
+  const sound = await loadEsm('games/tallgarden/js/sound.js');
+  assert.equal(sound.isSoundMuted(), false);
+  assert.equal(sound.toggleSoundMute(), true);
+  assert.equal(sound.isSoundMuted(), true);
+  assert.equal(sound.setSoundMuted(false), false);
 });

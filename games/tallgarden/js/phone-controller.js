@@ -1,10 +1,11 @@
-// Tallgarden — Controlador Mobile 1-Bit (1 mão, confirmação 2 etapas, reconexão por nome, zero import de tv-host)
-import { ROLES, VERB_LIST } from './data.js';
+// Tallgarden — Controlador Mobile Noir Tabletop (filtros de alvo, D20/CD/Tabu nos verbos, INTRO sincronizada, zero import de tv-host)
+import { ROLES, VERBS, VERB_LIST } from './data.js';
 import {
   sanitizeName,
   sanitizeRoomCode,
   translatePeerError
 } from './protocol.js';
+import { playUiTick } from './sound.js';
 
 const PEER_PREFIX = 'tallgarden-sala-';
 const SESSION_NAME_KEY = 'tallgarden_last_name';
@@ -54,6 +55,33 @@ function readSession() {
   }
 }
 
+function isKeyTarget(target) {
+  if (!target) return false;
+  if (target.kind === 'npc') return true;
+  const keyTags = ['saida', 'chave_ato3', 'segredo', 'trancada', 'alcool', 'fogo', 'cura'];
+  return Array.isArray(target.tags) && target.tags.some(t => keyTags.includes(t));
+}
+
+function classifyTagColor(tag) {
+  if (['hostil', 'fogo', 'alcool', 'inflamavel', 'culpado'].includes(tag)) return 'tag-danger';
+  if (['liquido', 'agua', 'molhado', 'escorregadio'].includes(tag)) return 'tag-water';
+  if (['saida', 'cura'].includes(tag)) return 'tag-exit';
+  if (['chave_ato3', 'segredo', 'trancada', 'informante'].includes(tag)) return 'tag-key';
+  return '';
+}
+
+function doesVerbRiskTaboo(verb, view, selectedTarget) {
+  const taboo = view?.taboo;
+  if (!taboo) return false;
+  const equip = view?.equipTags || [];
+  const tTags = selectedTarget?.tags || [];
+  if (taboo === 'furtivo' && verb === 'ESCONDER') return true;
+  if (taboo === 'fogo' && equip.includes('fogo') && ['ATACAR', 'ARREMESSAR', 'USAR'].includes(verb)) return true;
+  if (taboo === 'alcool' && tTags.includes('alcool') && ['ATACAR', 'ARREMESSAR', 'EMPURRAR'].includes(verb)) return true;
+  if (taboo === 'barulho' && tTags.includes('fragil') && ['ATACAR', 'ARREMESSAR', 'EMPURRAR'].includes(verb)) return true;
+  return false;
+}
+
 export const Phone = {
   peer: null,
   conn: null,
@@ -61,10 +89,13 @@ export const Phone = {
   playerName: '',
   selectedRole: 'guerreiro',
   view: null,
+  targetFilter: 'all',
   selectedTargetId: null,
   selectedVerb: null,
   confirmArmed: false,
   secretHidden: false,
+  joined: false,
+  intentionalLeave: false,
   heartbeatTimer: null,
   lastHostSeen: 0,
 
@@ -72,6 +103,11 @@ export const Phone = {
     document.getElementById('screen-landing')?.classList.add('hidden');
     document.getElementById('screen-tv')?.classList.add('hidden');
     document.getElementById('screen-phone')?.classList.remove('hidden');
+
+    this.joined = false;
+    this.intentionalLeave = false;
+    this.showDisconnectBanner(false);
+    this.showError('');
 
     const saved = readSession();
     const roomInput = document.getElementById('input-room-code');
@@ -104,6 +140,15 @@ export const Phone = {
     buttons.forEach(btn => {
       btn.classList.toggle('selected', btn.getAttribute('data-role') === roleId);
     });
+  },
+
+  setTargetFilter(filterId) {
+    this.targetFilter = filterId || 'all';
+    const chips = document.querySelectorAll('#phone-target-filters [data-target-filter]');
+    chips.forEach(chip => {
+      chip.classList.toggle('active', chip.getAttribute('data-target-filter') === this.targetFilter);
+    });
+    this.renderPlayView();
   },
 
   showError(msg) {
@@ -142,6 +187,7 @@ export const Phone = {
 
     this.showError('');
     this.showDisconnectBanner(false);
+    this.intentionalLeave = false;
     this.roomCode = roomCode;
     this.playerName = name;
     saveSession(roomCode, name);
@@ -187,11 +233,22 @@ export const Phone = {
       });
 
       conn.on('close', () => {
-        this.showDisconnectBanner(true, 'A TV encerrou ou perdeu a conexão.');
+        if (this.intentionalLeave) return;
+        if (this.joined) {
+          this.showDisconnectBanner(true, 'A TV encerrou ou perdeu a conexão.');
+        } else {
+          this.showError('Conexão fechada antes de entrar na sala.');
+        }
       });
 
       conn.on('error', err => {
-        this.showDisconnectBanner(true, translatePeerError(err));
+        if (this.intentionalLeave) return;
+        const friendly = translatePeerError(err);
+        if (this.joined) {
+          this.showDisconnectBanner(true, friendly);
+        } else {
+          this.showError(friendly);
+        }
       });
     });
 
@@ -200,8 +257,12 @@ export const Phone = {
         joinBtn.disabled = false;
         joinBtn.textContent = 'ENTRAR NA SALA';
       }
-      this.showError(translatePeerError(err));
-      this.showDisconnectBanner(true, translatePeerError(err));
+      const friendly = translatePeerError(err);
+      if (this.joined) {
+        this.showDisconnectBanner(true, friendly);
+      } else {
+        this.showError(friendly);
+      }
     });
   },
 
@@ -214,7 +275,7 @@ export const Phone = {
       } catch {
         // Ignora
       }
-      if (Date.now() - this.lastHostSeen > 8500) {
+      if (this.joined && Date.now() - this.lastHostSeen > 8500) {
         this.showDisconnectBanner(true, 'Sem resposta da TV há mais de 8s.');
       }
     }, 3000);
@@ -232,7 +293,10 @@ export const Phone = {
 
     if (msg.type === 'host_error') {
       const text = msg.payload?.message || 'Erro na sala.';
-      this.showError(text);
+      if (!this.joined) {
+        this.showError(text);
+        return;
+      }
       const statusBox = document.getElementById('phone-status-box');
       const statusText = document.getElementById('phone-status-text');
       if (statusBox && statusText) {
@@ -243,6 +307,10 @@ export const Phone = {
     }
 
     if (msg.type === 'welcome') {
+      this.joined = true;
+      this.intentionalLeave = false;
+      this.showError('');
+      this.showDisconnectBanner(false);
       const p = msg.payload;
       const roomEl = document.getElementById('phone-lobby-room');
       const youEl = document.getElementById('phone-lobby-you');
@@ -259,18 +327,24 @@ export const Phone = {
       if (!list) return;
       list.textContent = '';
       for (const p of msg.payload?.players || []) {
+        const role = ROLES[p.roleId];
         const li = document.createElement('li');
-        li.textContent = `• ${p.name} (${ROLES[p.roleId]?.name || p.roleId})${p.isBot ? ' [BOT]' : ''}`;
+        li.textContent = `• ${p.name} — ${role?.name || p.roleId} (${role?.summary || ''})${p.isBot ? ' [BOT]' : ''}`;
         list.appendChild(li);
       }
       return;
     }
 
     if (msg.type === 'turn_prompt') {
+      this.joined = true;
+      const prevAct = this.view?.act;
+      const prevTurn = this.view?.turn;
       this.view = msg.payload;
-      this.selectedTargetId = null;
-      this.selectedVerb = null;
-      this.confirmArmed = false;
+      if (prevAct !== this.view.act || prevTurn !== this.view.turn || !this.view.locked) {
+        this.selectedTargetId = null;
+        this.selectedVerb = null;
+        this.confirmArmed = false;
+      }
       this.renderPlayView();
       this.showPanel('play');
       return;
@@ -279,11 +353,11 @@ export const Phone = {
     if (msg.type === 'action_ack') {
       if (this.view) this.view.locked = true;
       this.confirmArmed = false;
-      this.renderConfirmBar();
+      this.renderPlayView();
       const statusBox = document.getElementById('phone-status-box');
       const statusText = document.getElementById('phone-status-text');
       if (statusBox && statusText) {
-        statusText.textContent = `JOGADA TRAVADA: ${msg.payload.verb}. AGUARDANDO A TV...`;
+        statusText.textContent = `✓ JOGADA TRAVADA: ${msg.payload.verb}. OLHE PARA A TV!`;
         statusBox.classList.remove('hidden');
       }
       return;
@@ -322,41 +396,130 @@ export const Phone = {
     const heroHp = document.getElementById('phone-hero-hp');
     const tabooBadge = document.getElementById('phone-taboo-badge');
     const secretText = document.getElementById('phone-secret-text');
+    const actGoal = document.getElementById('phone-act-goal');
+    const introCard = document.getElementById('phone-intro-card');
+    const introTitle = document.getElementById('phone-intro-title');
+    const introHook = document.getElementById('phone-intro-hook');
+    const planningUi = document.getElementById('phone-planning-ui');
     const targetsTitle = document.getElementById('phone-targets-title');
     const targetsList = document.getElementById('phone-targets-list');
     const verbsGrid = document.getElementById('phone-verbs-grid');
     const statusBox = document.getElementById('phone-status-box');
 
-    if (heroTitle) heroTitle.textContent = `${v.name} • ${ROLES[v.roleId]?.name || v.roleId}`;
+    const role = ROLES[v.roleId];
+    if (heroTitle) heroTitle.textContent = `${v.name} • ${role?.name || v.roleId}`;
     if (heroHp) heroHp.textContent = `${v.hp}/${v.maxHp} PV ${makeBlocks(v.hp, v.maxHp, 6)}`;
-    if (tabooBadge) tabooBadge.textContent = `TABU: [${String(v.taboo || '').toUpperCase()}]`;
+    if (tabooBadge) tabooBadge.textContent = `[!] TABU: [${String(v.taboo || '').toUpperCase()}]`;
     if (secretText) secretText.textContent = v.secret || 'Sobreviva aos 3 atos.';
-    if (targetsTitle) targetsTitle.textContent = `1. ALVO NA SALA (ATO ${v.act} • ${v.roomName})`;
+    if (actGoal) {
+      actGoal.textContent = v.actObjective || `ATO ${v.act}/3 • ${v.roomName}`;
+    }
+
+    const isIntro = v.phase === 'INTRO';
+    if (introCard) {
+      introCard.classList.toggle('hidden', !isIntro);
+      if (isIntro) {
+        if (introTitle) introTitle.textContent = v.episodeTitle || 'TALLGARDEN';
+        if (introHook) introHook.textContent = `${v.hookText || ''} Facção na área: ${v.faction || 'Desconhecida'}.`;
+      }
+    }
+    if (planningUi) planningUi.classList.toggle('hidden', isIntro);
     if (statusBox && !v.locked) statusBox.classList.add('hidden');
 
-    if (targetsList) {
+    if (targetsTitle) {
+      targetsTitle.textContent = `1. ALVO NA SALA (ATO ${v.act}/3 • ${v.roomName})`;
+    }
+
+    if (targetsList && !isIntro) {
       targetsList.textContent = '';
-      for (const t of v.targets || []) {
+      const allTargets = v.targets || [];
+      const filtered = allTargets.filter(t => {
+        if (t.id === this.selectedTargetId) return true;
+        if (this.targetFilter === 'key') return isKeyTarget(t);
+        if (this.targetFilter === 'npc') return t.kind === 'npc' || t.kind === 'hero';
+        if (this.targetFilter === 'object') return t.kind === 'object';
+        return true;
+      });
+      const listToShow = filtered.length > 0 ? filtered : allTargets;
+
+      for (const t of listToShow) {
+        const isSel = this.selectedTargetId === t.id;
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = `phone-btn target-btn${this.selectedTargetId === t.id ? ' selected' : ''}`;
+        btn.className = `phone-btn target-btn${isSel ? ' selected' : ''}`;
         btn.setAttribute('data-target-id', t.id);
         btn.disabled = Boolean(v.locked);
-        const tagStr = t.tags?.length ? ` [${t.tags.slice(0, 3).join('] [').toUpperCase()}]` : '';
-        btn.textContent = `${this.selectedTargetId === t.id ? '▶ ' : ''}${t.name}${tagStr}`;
+
+        const topRow = document.createElement('div');
+        topRow.className = 'target-row-top';
+
+        const nameSpan = document.createElement('span');
+        nameSpan.className = 'target-name';
+        nameSpan.textContent = `${isSel ? '▶ ' : ''}${t.name}`;
+
+        const kindSpan = document.createElement('span');
+        kindSpan.className = 'target-kind';
+        const kindLabel = t.kind === 'npc' ? 'NPC' : t.kind === 'hero' ? 'ALIADO' : 'OBJETO';
+        kindSpan.textContent = `${kindLabel} • ${t.hp}/${t.maxHp} PV`;
+
+        topRow.append(nameSpan, kindSpan);
+        btn.appendChild(topRow);
+
+        if (t.tags?.length) {
+          const tagsRow = document.createElement('div');
+          tagsRow.className = 'target-tags';
+          for (const tag of t.tags.slice(0, 4)) {
+            const pill = document.createElement('span');
+            const colorCls = classifyTagColor(tag);
+            pill.className = `tag-pill${colorCls ? ` ${colorCls}` : ''}`;
+            pill.textContent = `[${tag.toUpperCase()}]`;
+            tagsRow.appendChild(pill);
+          }
+          btn.appendChild(tagsRow);
+        }
+
         targetsList.appendChild(btn);
       }
     }
 
-    if (verbsGrid) {
+    const selectedTarget = (v.targets || []).find(t => t.id === this.selectedTargetId) || null;
+    const stats = v.stats || role?.stats || { FOR: 0, DES: 0, INT: 0, CAR: 0 };
+
+    if (verbsGrid && !isIntro) {
       verbsGrid.textContent = '';
       for (const verb of v.verbs || VERB_LIST) {
+        const def = VERBS[verb] || { attr: 'FOR', dc: 11 };
+        const mod = stats[def.attr] ?? 0;
+        const modSign = mod >= 0 ? `+${mod}` : `${mod}`;
+        const tabooRisk = doesVerbRiskTaboo(verb, v, selectedTarget);
+        const isSel = this.selectedVerb === verb;
+
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = `phone-btn${this.selectedVerb === verb ? ' selected' : ''}`;
+        btn.className = `phone-btn verb-btn${isSel ? ' selected' : ''}`;
         btn.setAttribute('data-verb', verb);
         btn.disabled = Boolean(v.locked);
-        btn.textContent = `${this.selectedVerb === verb ? '▶ ' : ''}${verb}`;
+
+        const top = document.createElement('div');
+        top.className = 'verb-top';
+
+        const lbl = document.createElement('span');
+        lbl.className = 'verb-label';
+        lbl.textContent = `${isSel ? '▶ ' : ''}${verb}`;
+        top.appendChild(lbl);
+
+        if (tabooRisk) {
+          const warn = document.createElement('span');
+          warn.className = 'verb-taboo-warn';
+          warn.textContent = '! TABU';
+          top.appendChild(warn);
+        }
+
+        const meta = document.createElement('span');
+        meta.className = 'verb-meta';
+        meta.textContent = `${def.attr} ${modSign} • CD ${def.dc}`;
+
+        btn.append(top, meta);
         verbsGrid.appendChild(btn);
       }
     }
@@ -365,14 +528,20 @@ export const Phone = {
   },
 
   selectTarget(targetId) {
-    if (!this.view || this.view.locked) return;
+    if (!this.view || this.view.locked || this.view.phase === 'INTRO') return;
+    playUiTick();
     this.selectedTargetId = targetId;
     this.confirmArmed = false;
     this.renderPlayView();
+    document.getElementById('phone-verbs-section')?.scrollIntoView({
+      behavior: 'smooth',
+      block: 'nearest'
+    });
   },
 
   selectVerb(verb) {
-    if (!this.view || this.view.locked) return;
+    if (!this.view || this.view.locked || this.view.phase === 'INTRO') return;
+    playUiTick();
     this.selectedVerb = verb;
     this.confirmArmed = false;
     this.renderPlayView();
@@ -382,15 +551,21 @@ export const Phone = {
     const btn = document.getElementById('btn-phone-confirm');
     if (!btn || !this.view) return;
 
+    if (this.view.phase === 'INTRO') {
+      btn.disabled = true;
+      btn.textContent = 'AGUARDANDO ABERTURA NA TV...';
+      return;
+    }
+
     if (this.view.locked) {
       btn.disabled = true;
-      btn.textContent = 'JOGADA CONFIRMADA • AGUARDE TV';
+      btn.textContent = '✓ JOGADA CONFIRMADA • AGUARDE A TV';
       return;
     }
 
     if (!this.selectedTargetId || !this.selectedVerb) {
       btn.disabled = true;
-      btn.textContent = 'ESCOLHA ALVO E VERBO';
+      btn.textContent = !this.selectedTargetId ? '1. TOQUE EM UM ALVO ACIMA' : '2. ESCOLHA O VERBO';
       return;
     }
 
@@ -398,12 +573,13 @@ export const Phone = {
     const targetName = target ? target.name.toUpperCase() : 'ALVO';
     btn.disabled = false;
     btn.textContent = this.confirmArmed
-      ? `TOQUE DE NOVO PARA TRAVAR: ${this.selectedVerb}`
-      : `CONFIRMAR: ${this.selectedVerb} → ${targetName}`;
+      ? `CONFIRMAR E TRAVAR: ${this.selectedVerb} → ${targetName}`
+      : `ENVIAR: ${this.selectedVerb} → ${targetName}`;
   },
 
   handleConfirmClick() {
     if (!this.view || this.view.locked || !this.selectedTargetId || !this.selectedVerb) return;
+    playUiTick();
     if (!this.confirmArmed) {
       this.confirmArmed = true;
       this.renderConfirmBar();
@@ -426,10 +602,14 @@ export const Phone = {
     const box = document.getElementById('phone-secret-box');
     const btn = document.getElementById('btn-toggle-secret');
     if (box) box.classList.toggle('hidden', this.secretHidden);
-    if (btn) btn.textContent = this.secretHidden ? '[MOSTRAR]' : '[OCULTAR]';
+    if (btn) btn.textContent = this.secretHidden ? '[MOSTRAR SEGREDO]' : '[OCULTAR SEGREDO]';
   },
 
   leaveRoom() {
+    this.intentionalLeave = true;
+    this.joined = false;
+    this.showDisconnectBanner(false);
+    this.showError('');
     try {
       this.conn?.send({ type: 'leave', payload: {} });
     } catch {

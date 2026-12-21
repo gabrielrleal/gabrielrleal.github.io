@@ -1,4 +1,4 @@
-// Tallgarden — Host da TV (PeerJS, QR Code em iframe, controle remoto, loop de 3 atos)
+// Tallgarden — Host da TV (PeerJS, QR Code em iframe, controle remoto, narração ao vivo, log e som procedural)
 import {
   PLANNING_SECONDS,
   ROLE_ORDER,
@@ -11,6 +11,7 @@ import {
   beginPlanning,
   createGameState,
   fillWithBots,
+  getActObjectiveText,
   removePlayer,
   resolveTurn,
   startMatch,
@@ -28,6 +29,15 @@ import {
   validateJoinPayload
 } from './protocol.js';
 import { createTallgardenRenderer } from './renderer.js';
+import {
+  playActTransition,
+  playDiceRoll,
+  playExplosion,
+  playHeal,
+  playHit,
+  playTabooAlert,
+  playUiTick
+} from './sound.js';
 
 const PEER_PREFIX = 'tallgarden-sala-';
 const CHRONICLE_KEY = 'tallgarden_chronicle_v1';
@@ -109,6 +119,7 @@ export const TV = {
   planningTimer: null,
   planningLeft: PLANNING_SECONDS,
   introTimer: null,
+  turnLog: [],
 
   generateRoomCode() {
     return String(Math.floor(1000 + Math.random() * 9000));
@@ -122,6 +133,7 @@ export const TV = {
     this.roomCode = this.generateRoomCode();
     this.state = createGameState(seed, chronicle);
     this.state.phase = 'LOBBY';
+    this.turnLog = [];
 
     document.getElementById('screen-landing')?.classList.add('hidden');
     document.getElementById('screen-phone')?.classList.add('hidden');
@@ -133,7 +145,8 @@ export const TV = {
         onAtlasReady: () => {
           if (this.state?.phase === 'LOBBY') this.renderLobby();
           else if (this.state) this.renderHud();
-        }
+        },
+        onEvent: evt => this.handleLiveEvent(evt)
       });
       this.renderer.setState(this.state);
       this.renderer.start();
@@ -152,11 +165,96 @@ export const TV = {
     document.getElementById('tv-epilogue')?.classList.toggle('hidden', which !== 'epilogue');
     document.getElementById('tv-tension-wrap')?.classList.toggle('hidden', which !== 'stage');
     document.getElementById('tv-taboo-badge')?.classList.toggle('hidden', which !== 'stage');
+    document.getElementById('tv-act-goal')?.classList.toggle('hidden', which !== 'stage');
+  },
+
+  pushTurnLog(text, kind = 'normal') {
+    if (!text) return;
+    this.turnLog.push({ text, kind });
+    if (this.turnLog.length > 3) {
+      this.turnLog = this.turnLog.slice(-3);
+    }
+    this.renderTurnLog();
+  },
+
+  renderTurnLog() {
+    const logEl = document.getElementById('tv-turn-log');
+    if (!logEl) return;
+    logEl.textContent = '';
+    for (const item of this.turnLog) {
+      const chip = document.createElement('span');
+      chip.className = `log-chip${item.kind === 'roll' ? ' log-roll' : item.kind === 'alert' ? ' log-alert' : ''}`;
+      chip.textContent = item.text;
+      logEl.appendChild(chip);
+    }
+  },
+
+  handleLiveEvent(evt) {
+    if (!evt || !this.state) return;
+    const narration = document.getElementById('tv-narration');
+
+    if (evt.type === 'ROLL_D20') {
+      playDiceRoll(evt.outcome);
+      const sign = evt.mod >= 0 ? `+${evt.mod}` : `${evt.mod}`;
+      const total = evt.roll + evt.mod;
+      const outTxt = evt.outcome === 'CRIT_SUCCESS'
+        ? 'CRÍTICO!'
+        : evt.outcome === 'CRIT_FAIL'
+          ? 'FALHA CRÍTICA!'
+          : evt.outcome === 'SUCCESS'
+            ? 'SUCESSO'
+            : 'FALHOU';
+      const rollSummary = `${evt.actorName} • ${evt.verb} → ${evt.targetName}: D20 ${evt.roll}${sign}=${total} vs CD ${evt.dc} (${outTxt})`;
+      if (narration) narration.textContent = rollSummary;
+      this.pushTurnLog(`D20 ${evt.actorName}: ${total} vs CD ${evt.dc} (${outTxt})`, evt.outcome === 'CRIT_FAIL' ? 'alert' : 'roll');
+      return;
+    }
+
+    if (evt.type === 'NARRATION' && evt.text) {
+      this.state.lastNarration = evt.text;
+      if (narration) narration.textContent = evt.text;
+      this.pushTurnLog(evt.text, 'normal');
+      return;
+    }
+
+    if (evt.type === 'DAMAGE') {
+      playHit();
+      this.renderHud();
+      return;
+    }
+
+    if (evt.type === 'HEAL') {
+      playHeal();
+      this.renderHud();
+      return;
+    }
+
+    if (evt.type === 'EXPLOSION') {
+      playExplosion();
+      return;
+    }
+
+    if (evt.type === 'TABOO_ALERT') {
+      playTabooAlert();
+      this.pushTurnLog(`[!] TABU VIOLADO: [${String(evt.tag).toUpperCase()}]!`, 'alert');
+      this.renderTopbarAndNarration();
+      return;
+    }
+
+    if (evt.type === 'BANNER' && evt.text) {
+      this.pushTurnLog(evt.text, 'alert');
+      return;
+    }
+
+    if (evt.type === 'TAG_ADD' || evt.type === 'TAG_REMOVE') {
+      this.renderHud();
+    }
   },
 
   async renderQrCode() {
     const box = document.getElementById('tv-qr-box');
     const caption = document.getElementById('tv-qr-caption');
+    const manualUrl = document.getElementById('tv-manual-url');
     if (!box) return;
     box.textContent = '';
 
@@ -164,7 +262,12 @@ export const TV = {
     if (caption) {
       caption.textContent = url.startsWith('http')
         ? 'ESCANEIE NO CELULAR PARA ENTRAR'
-        : `DIGITE NA TV/CELULAR O CÓDIGO #${this.roomCode}`;
+        : `DIGITE NO CELULAR O CÓDIGO #${this.roomCode}`;
+    }
+    if (manualUrl) {
+      manualUrl.textContent = url.startsWith('http')
+        ? `${url.replace(/\?.*$/, '')} • CÓDIGO #${this.roomCode}`
+        : `Abra Tallgarden no celular e digite #${this.roomCode}`;
     }
 
     try {
@@ -173,8 +276,8 @@ export const TV = {
         // eslint-disable-next-line no-new
         new window.QRCode(box, {
           text: url,
-          width: 190,
-          height: 190,
+          width: 182,
+          height: 182,
           colorDark: '#000000',
           colorLight: '#FFFFFF',
           correctLevel: window.QRCode.CorrectLevel?.M || 0
@@ -182,7 +285,7 @@ export const TV = {
         return;
       }
     } catch {
-      // Fallback em texto 1-bit
+      // Fallback em texto
     }
     const fallback = document.createElement('strong');
     fallback.textContent = `SALA #${this.roomCode}`;
@@ -214,7 +317,7 @@ export const TV = {
     }
 
     this.peer.on('open', () => {
-      if (statusEl) statusEl.textContent = `SALA PRONTA • CÓDIGO #${this.roomCode}`;
+      if (statusEl) statusEl.textContent = `SALA ONLINE • CÓDIGO #${this.roomCode}`;
     });
 
     this.peer.on('connection', conn => {
@@ -263,6 +366,7 @@ export const TV = {
         }
         boundPlayerId = res.player.id;
         this.conns.set(boundPlayerId, conn);
+        playUiTick();
         conn.send(buildWelcomeMessage(this.state, res.player));
 
         if (this.state.phase === 'LOBBY') {
@@ -279,6 +383,7 @@ export const TV = {
       if (msg.type === 'leave' && boundPlayerId) {
         removePlayer(this.state, boundPlayerId);
         this.conns.delete(boundPlayerId);
+        boundPlayerId = null;
         if (this.state.phase === 'LOBBY') {
           this.renderLobby();
           this.broadcastLobby();
@@ -301,6 +406,7 @@ export const TV = {
           conn.send(buildHostError('ACTION_ERR', res.error));
           return;
         }
+        playUiTick();
         conn.send(buildActionAck(valid.data.act, valid.data.turn, valid.data.targetId, valid.data.verb));
         this.renderHud();
         if (allActionsReady(this.state)) {
@@ -361,6 +467,7 @@ export const TV = {
 
   rerollSeed() {
     if (!this.state || this.state.phase !== 'LOBBY') return;
+    playUiTick();
     this.state.seed = Math.floor(1000 + Math.random() * 9000);
     this.renderLobby();
     this.broadcastLobby();
@@ -368,6 +475,7 @@ export const TV = {
 
   addBots() {
     if (!this.state || this.state.phase !== 'LOBBY') return;
+    playUiTick();
     fillWithBots(this.state);
     this.renderLobby();
     this.broadcastLobby();
@@ -384,7 +492,7 @@ export const TV = {
     if (badge) badge.textContent = `SALA #${this.roomCode}`;
     if (title) title.textContent = 'TALLGARDEN • LOBBY';
     if (seedLine) seedLine.textContent = `SALA #${this.roomCode} • SEED #${this.state.seed}`;
-    if (startBtn) startBtn.disabled = this.state.players.length === 0;
+    if (startBtn) startBtn.disabled = false;
 
     if (!seatsEl) return;
     seatsEl.textContent = '';
@@ -396,6 +504,7 @@ export const TV = {
 
       const card = document.createElement('div');
       card.className = 'seat-card';
+      card.style.setProperty('--role-color', role.color || '#f7c948');
 
       const left = document.createElement('div');
       left.className = 'seat-left';
@@ -406,18 +515,27 @@ export const TV = {
       const portraitUrl = this.renderer?.atlas.getPortraitDataUrl(role.sprite);
       if (portraitUrl) img.src = portraitUrl;
 
+      const stack = document.createElement('div');
+      stack.className = 'seat-meta-stack';
+
       const nameEl = document.createElement('span');
       nameEl.className = 'seat-name';
       nameEl.textContent = player
         ? `${player.name} • ${role.name}`
         : `ASSENTO ${i + 1} • ${role.name}`;
 
+      const sumEl = document.createElement('span');
+      sumEl.className = 'seat-summary';
+      sumEl.textContent = role.summary || '';
+
+      stack.appendChild(nameEl);
+      stack.appendChild(sumEl);
       left.appendChild(img);
-      left.appendChild(nameEl);
+      left.appendChild(stack);
 
       const status = document.createElement('span');
       status.className = player ? 'badge-inv' : 'deco-pill';
-      status.textContent = player ? (player.isBot ? '[BOT PRONTO]' : '[PRONTO]') : '[LIVRE]';
+      status.textContent = player ? (player.isBot ? '[BOT PRONTO]' : '[CONECTADO]') : '[LIVRE / BOT]';
 
       card.appendChild(left);
       card.appendChild(status);
@@ -429,12 +547,18 @@ export const TV = {
     if (!this.state) return;
     if (this.state.players.length === 0) fillWithBots(this.state);
 
+    playActTransition();
     startMatch(this.state);
+    this.turnLog = [];
+    this.renderTurnLog();
     this.renderer?.setState(this.state);
     this.showTvSubscreen('stage');
     this.renderTopbarAndNarration();
     this.renderHud();
     this.sendPromptsToPhones();
+
+    const timerPill = document.getElementById('tv-timer-pill');
+    if (timerPill) timerPill.classList.add('hidden');
 
     const actionBtn = document.getElementById('btn-tv-action');
     if (actionBtn) {
@@ -448,7 +572,7 @@ export const TV = {
       if (this.state?.phase === 'INTRO') {
         this.enterPlanningPhase();
       }
-    }, 4200);
+    }, 5200);
   },
 
   handleStageActionButton() {
@@ -486,10 +610,10 @@ export const TV = {
       actionBtn.focus();
     }
 
-    // Se todos os jogadores forem bots, permite resolver com 1 clique ou em 2.5s
+    // Com apenas bots, dá 10s confortáveis para o jogador ler o cenário na TV (ou Enter imediato)
     const allBots = this.state.players.every(p => p.isBot);
     if (allBots) {
-      this.planningLeft = 4;
+      this.planningLeft = 10;
       if (timerPill) timerPill.textContent = `${this.planningLeft}s`;
     }
 
@@ -523,10 +647,14 @@ export const TV = {
       const result = advanceActIfReady(this.state);
       this.sendSummariesToPhones();
       if (result.finished || this.state.phase === 'EPILOGUE') {
+        playActTransition();
         this.renderEpilogue();
         return;
       }
       if (result.transitioned) {
+        playActTransition();
+        this.turnLog = [];
+        this.renderTurnLog();
         showToast(`ATO ${this.state.act}: ${this.state.room.name}`);
       }
       this.enterPlanningPhase();
@@ -541,18 +669,26 @@ export const TV = {
 
   renderTopbarAndNarration() {
     const title = document.getElementById('tv-act-title');
+    const tensionWrap = document.getElementById('tv-tension-wrap');
     const tensionBar = document.getElementById('tv-tension-bar');
     const tensionVal = document.getElementById('tv-tension-val');
     const tabooBadge = document.getElementById('tv-taboo-badge');
+    const actGoal = document.getElementById('tv-act-goal');
     const narration = document.getElementById('tv-narration');
 
     if (title && this.state.room) {
-      title.textContent = `ATO ${this.state.act}/3 • ${this.state.room.name} • TURNO ${this.state.turnInAct}`;
+      title.textContent = `ATO ${this.state.act}/3 • ${this.state.room.name} • TURNO ${this.state.turnInAct}/4`;
+    }
+    if (tensionWrap) {
+      tensionWrap.classList.toggle('tension-high', this.state.tension >= 65);
     }
     if (tensionBar) tensionBar.textContent = makeBlocks(this.state.tension, 100, 10);
     if (tensionVal) tensionVal.textContent = `${this.state.tension}%`;
     if (tabooBadge && this.state.episode) {
-      tabooBadge.textContent = `TABU: [${String(this.state.episode.taboo).toUpperCase()}]`;
+      tabooBadge.textContent = `[!] TABU: [${String(this.state.episode.taboo).toUpperCase()}]`;
+    }
+    if (actGoal) {
+      actGoal.textContent = getActObjectiveText(this.state);
     }
     if (narration) {
       narration.textContent = this.state.lastNarration || 'Escolha seu próximo movimento no celular.';
@@ -571,6 +707,7 @@ export const TV = {
 
       const card = document.createElement('div');
       card.className = `hud-card${ready && this.state.phase === 'PLANNING' ? ' hud-ready' : ''}`;
+      card.style.setProperty('--role-color', role.color || '#f7c948');
 
       const img = document.createElement('img');
       img.className = 'hud-portrait';
@@ -585,20 +722,20 @@ export const TV = {
       nameEl.className = 'hud-name';
       nameEl.textContent = `${player.name} • ${role.name}`;
 
-      const hpEl = document.createElement('span');
-      hpEl.className = 'hud-hp';
       const hp = hero ? hero.hp : 0;
       const maxHp = hero ? hero.maxHp : role.maxHp;
+      const hpEl = document.createElement('span');
+      hpEl.className = `hud-hp${hp <= Math.ceil(maxHp * 0.35) ? ' hp-low' : ''}`;
       hpEl.textContent = `PV: ${hp}/${maxHp} ${makeBlocks(hp, maxHp, 6)}`;
 
       const statusEl = document.createElement('span');
       statusEl.className = 'hud-status';
       if (hp <= 0) {
-        statusEl.textContent = 'CAÍDO';
+        statusEl.textContent = '✕ CAÍDO';
       } else if (this.state.phase === 'PLANNING') {
-        statusEl.textContent = ready ? '[PRONTO]' : 'PLANEJANDO...';
+        statusEl.textContent = ready ? '✓ PRONTO' : 'PLANEJANDO...';
       } else {
-        const tagText = hero?.tags?.length ? `[${hero.tags.join('] [')}]` : 'EM CENA';
+        const tagText = hero?.tags?.length ? `[${hero.tags.join('] [').toUpperCase()}]` : 'EM CENA';
         statusEl.textContent = tagText;
       }
 

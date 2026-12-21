@@ -1,9 +1,11 @@
-// Tallgarden — Bootstrap, roteamento ?sala=, controle remoto e integração arcana:close
+// Tallgarden — Bootstrap, modal Como Jogar, som mudo, roteamento ?sala= e integração arcana:close
+import { isSoundMuted, playUiTick, toggleSoundMute } from './sound.js';
 
 let tvPromise = null;
 let phonePromise = null;
 let loadedTV = null;
 let loadedPhone = null;
+let lastFocusBeforeModal = null;
 
 function loadTV() {
   if (!tvPromise) {
@@ -35,6 +37,40 @@ function loadPhone() {
   return phonePromise;
 }
 
+function isHelpModalOpen() {
+  const modal = document.getElementById('modal-how-to-play');
+  return Boolean(modal && !modal.classList.contains('hidden'));
+}
+
+function openHelpModal() {
+  const modal = document.getElementById('modal-how-to-play');
+  if (!modal) return;
+  lastFocusBeforeModal = document.activeElement;
+  modal.classList.remove('hidden');
+  playUiTick();
+  document.getElementById('btn-close-help')?.focus();
+}
+
+function closeHelpModal() {
+  const modal = document.getElementById('modal-how-to-play');
+  if (!modal) return;
+  modal.classList.add('hidden');
+  playUiTick();
+  if (lastFocusBeforeModal && typeof lastFocusBeforeModal.focus === 'function') {
+    lastFocusBeforeModal.focus();
+  } else {
+    document.getElementById('btn-create-room')?.focus();
+  }
+}
+
+function syncMuteButton() {
+  const btn = document.getElementById('btn-tv-mute');
+  if (!btn) return;
+  const muted = isSoundMuted();
+  btn.textContent = muted ? '[SOM: OFF]' : '[SOM: ON]';
+  btn.setAttribute('aria-pressed', muted ? 'true' : 'false');
+}
+
 function closeToCentral() {
   loadedTV?.cleanup?.();
   loadedPhone?.cleanupPeer?.();
@@ -51,15 +87,40 @@ function closeToCentral() {
   document.getElementById('btn-create-room')?.focus();
 }
 
+function notifyParentCloseDeferred() {
+  if (window.parent && window.parent !== window) {
+    const targetOrigin = window.location.origin === 'null' ? '*' : window.location.origin;
+    window.parent.postMessage({ type: 'arcana:close-deferred' }, targetOrigin);
+  }
+}
+
 function setupRemoteNavigation() {
+  window.addEventListener('message', e => {
+    if (e.data?.type === 'arcana:request-close') {
+      if (isHelpModalOpen()) {
+        closeHelpModal();
+        notifyParentCloseDeferred();
+        return;
+      }
+      closeToCentral();
+    }
+  });
+
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape' || e.key === 'BrowserBack' || e.key === 'XF86Back') {
       e.preventDefault();
+      e.stopPropagation();
+      if (isHelpModalOpen()) {
+        closeHelpModal();
+        notifyParentCloseDeferred();
+        return;
+      }
       closeToCentral();
       return;
     }
 
     if (e.key === 'Enter') {
+      if (isHelpModalOpen()) return;
       const active = document.activeElement;
       if (!active || active === document.body) {
         const tvStageVisible = !document.getElementById('tv-stage')?.classList.contains('hidden');
@@ -72,8 +133,11 @@ function setupRemoteNavigation() {
     }
 
     if (['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp'].includes(e.key)) {
+      const scopeRoot = isHelpModalOpen()
+        ? document.getElementById('modal-how-to-play')
+        : document;
       const focusables = Array.from(
-        document.querySelectorAll('button:not(:disabled), input:not(:disabled)')
+        scopeRoot.querySelectorAll('button:not(:disabled), input:not(:disabled)')
       ).filter(el => el.offsetParent !== null);
       if (focusables.length === 0) return;
       const idx = focusables.indexOf(document.activeElement);
@@ -86,11 +150,25 @@ function setupRemoteNavigation() {
 
 window.addEventListener('DOMContentLoaded', () => {
   setupRemoteNavigation();
+  syncMuteButton();
 
   document.getElementById('btn-landing-central')?.addEventListener('click', closeToCentral);
   document.getElementById('btn-tv-central')?.addEventListener('click', closeToCentral);
   document.getElementById('btn-epilogue-central')?.addEventListener('click', closeToCentral);
   document.getElementById('btn-phone-home')?.addEventListener('click', closeToCentral);
+
+  document.getElementById('btn-landing-help')?.addEventListener('click', openHelpModal);
+  document.getElementById('btn-tv-help')?.addEventListener('click', openHelpModal);
+  document.getElementById('btn-close-help')?.addEventListener('click', closeHelpModal);
+  document.getElementById('modal-how-to-play')?.addEventListener('click', e => {
+    if (e.target.id === 'modal-how-to-play') closeHelpModal();
+  });
+
+  document.getElementById('btn-tv-mute')?.addEventListener('click', () => {
+    const muted = toggleSoundMute();
+    syncMuteButton();
+    if (!muted) playUiTick();
+  });
 
   document.getElementById('btn-create-room')?.addEventListener('click', async () => {
     const TV = await loadTV();
@@ -134,6 +212,12 @@ window.addEventListener('DOMContentLoaded', () => {
     if (!btn) return;
     const Phone = await loadPhone();
     Phone.selectRole(btn.getAttribute('data-role'));
+  });
+  document.getElementById('phone-target-filters')?.addEventListener('click', async e => {
+    const chip = e.target.closest('[data-target-filter]');
+    if (!chip) return;
+    const Phone = await loadPhone();
+    Phone.setTargetFilter(chip.getAttribute('data-target-filter'));
   });
   document.getElementById('btn-phone-join')?.addEventListener('click', async () => {
     const Phone = await loadPhone();

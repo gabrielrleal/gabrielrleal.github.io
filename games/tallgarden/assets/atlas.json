@@ -1,117 +1,123 @@
 {
-  "version": 1,
+  "version": 2,
   "image": "./atlas.png",
-  "width": 254,
-  "height": 136,
-  "palette": [
-    "#000000",
-    "#FFFFFF",
-    "transparent"
-  ],
+  "width": 320,
+  "height": 156,
+  "style": "noir-tabletop-color-21",
   "sprites": {
     "hero_guerreiro": {
       "x": 2,
       "y": 2,
-      "w": 20,
-      "h": 20,
+      "w": 22,
+      "h": 25,
       "frames": 2,
-      "anchorX": 10,
-      "anchorY": 18,
-      "source": "kenney:1-bit-pack"
+      "anchorX": 11,
+      "anchorY": 22,
+      "source": "kenney:1-bit-pack+tabletop-color"
     },
     "hero_ladra": {
-      "x": 44,
+      "x": 48,
       "y": 2,
-      "w": 20,
-      "h": 20,
+      "w": 22,
+      "h": 25,
       "frames": 2,
-      "anchorX": 10,
-      "anchorY": 18,
-      "source": "kenney:1-bit-pack"
+      "anchorX": 11,
+      "anchorY": 22,
+      "source": "kenney:1-bit-pack+tabletop-color"
     },
     "hero_mago": {
-      "x": 86,
+      "x": 94,
       "y": 2,
-      "w": 20,
-      "h": 20,
+      "w": 22,
+      "h": 25,
       "frames": 2,
-      "anchorX": 10,
-      "anchorY": 18,
-      "source": "kenney:1-bit-pack"
+      "anchorX": 11,
+      "anchorY": 22,
+      "source": "kenney:1-bit-pack+tabletop-color"
     },
     "hero_clerigo": {
-      "x": 128,
+      "x": 140,
       "y": 2,
-      "w": 20,
-      "h": 20,
+      "w": 22,
+      "h": 25,
       "frames": 2,
-      "anchorX": 10,
-      "anchorY": 18,
-      "source": "kenney:1-bit-pack"
+      "anchorX": 11,
+      "anchorY": 22,
+      "source": "kenney:1-bit-pack+tabletop-color"
     },
     "npc_estalajadeiro": {
-      "x": 170,
+      "x": 186,
       "y": 2,
-      "w": 20,
-      "h": 20,
+      "w": 22,
+      "h": 25,
       "frames": 2,
-      "anchorX": 10,
-      "anchorY": 18,
-      "source": "kenney:1-bit-pack"
+      "anchorX": 11,
+      "anchorY": 22,
+      "source": "kenney:1-bit-pack+tabletop-color"
     },
     "npc_guarda": {
-      "x": 212,
+      "x": 232,
       "y": 2,
-      "w": 20,
-      "h": 20,
+      "w": 22,
+      "h": 25,
       "frames": 2,
-      "anchorX": 10,
-      "anchorY": 18,
-      "source": "kenney:1-bit-pack"
+      "anchorX": 11,
+      "anchorY": 22,
+      "source": "kenney:1-bit-pack+tabletop-color"
     },
     "npc_viajante": {
       "x": 2,
-      "y": 24,
-      "w": 20,
-      "h": 20,
+      "y": 29,
+      "w": 22,
+      "h": 25,
       "frames": 2,
-      "anchorX": 10,
-      "anchorY": 18,
-      "source": "kenney:1-bit-pack"
+      "anchorX": 11,
+      "anchorY": 22,
+      "source": "kenney:1-bit-pack+tabletop-color"
     },
     "npc_mercador": {
-      "x": 44,
-      "y": 24,
-      "w": 20,
-      "h": 20,
+      "x": 48,
+      "y": 29,
+      "w": 22,
+      "h": 25,
       "frames": 2,
-      "anchorX": 10,
-      "anchorY": 18,
-      "source": "kenney:1-bit-pack"
+      "anchorX": 11,
+      "anchorY": 22,
+      "source": "kenney:1-bit-pack+tabletop-color"
     },
     "npc_fanatico": {
-      "x": 86,
-      "y": 24,
-      "w": 20,
-      "h": 20,
+      "x": 94,
+      "y": 29,
+      "w": 22,
+      "h": 25,
       "frames": 2,
-      "anchorX": 10,
-      "anchorY": 18,
-      "source": "kenney:1-bit-pack"
+      "anchorX": 11,
+      "anchorY": 22,
+      "source": "kenney:1-bit-pack+tabletop-color"
     },
     "npc_estivador": {
-      "x": 128,
-      "y": 24,
-      "w": 20,
-      "h": 20,
+      "x": 140,
+      "y": 29,
+      "w": 22,
+      "h": 25,
       "frames": 2,
-      "anchorX": 10,
-      "anchorY": 18,
-      "source": "kenney:1-bit-pack"
+      "anchorX": 11,
+      "anchorY": 22,
+      "source": "kenney:1-bit-pack+tabletop-color"
+    },
+    "npc_lider": {
+      "x": 186,
+      "y": 29,
+      "w": 22,
+      "h": 25,
+      "frames": 2,
+      "anchorX": 11,
+      "anchorY": 22,
+      "source": "kenney:1-bit-pack+tabletop-color"
     },
     "prop_balcao": {
-      "x": 170,
-      "y": 24,
+      "x": 232,
+      "y": 29,
       "w": 31,
       "h": 28,
       "frames": 1,
@@ -120,18 +126,18 @@
       "source": "kenney:isometric-miniature-dungeon"
     },
     "prop_mesa": {
-      "x": 203,
-      "y": 24,
-      "w": 28,
-      "h": 30,
+      "x": 265,
+      "y": 29,
+      "w": 30,
+      "h": 32,
       "frames": 1,
-      "anchorX": 14,
-      "anchorY": 26,
+      "anchorX": 15,
+      "anchorY": 28,
       "source": "kenney:isometric-miniature-dungeon"
     },
     "prop_cadeira": {
-      "x": 233,
-      "y": 24,
+      "x": 297,
+      "y": 29,
       "w": 16,
       "h": 26,
       "frames": 1,
@@ -141,37 +147,37 @@
     },
     "prop_barril": {
       "x": 2,
-      "y": 56,
-      "w": 21,
-      "h": 26,
+      "y": 63,
+      "w": 22,
+      "h": 28,
       "frames": 1,
       "anchorX": 11,
-      "anchorY": 22,
+      "anchorY": 24,
       "source": "kenney:isometric-miniature-dungeon"
     },
     "prop_tonel": {
-      "x": 25,
-      "y": 56,
-      "w": 28,
-      "h": 24,
-      "frames": 1,
-      "anchorX": 14,
-      "anchorY": 20,
-      "source": "kenney:isometric-miniature-dungeon"
-    },
-    "prop_caixote": {
-      "x": 55,
-      "y": 56,
-      "w": 24,
+      "x": 26,
+      "y": 63,
+      "w": 30,
       "h": 26,
       "frames": 1,
-      "anchorX": 12,
+      "anchorX": 15,
       "anchorY": 22,
       "source": "kenney:isometric-miniature-dungeon"
     },
+    "prop_caixote": {
+      "x": 58,
+      "y": 63,
+      "w": 26,
+      "h": 28,
+      "frames": 1,
+      "anchorX": 13,
+      "anchorY": 24,
+      "source": "kenney:isometric-miniature-dungeon"
+    },
     "prop_pilar": {
-      "x": 81,
-      "y": 56,
+      "x": 86,
+      "y": 63,
       "w": 15,
       "h": 36,
       "frames": 1,
@@ -180,8 +186,18 @@
       "source": "kenney:isometric-miniature-dungeon"
     },
     "prop_altar": {
-      "x": 98,
-      "y": 56,
+      "x": 103,
+      "y": 63,
+      "w": 28,
+      "h": 28,
+      "frames": 1,
+      "anchorX": 14,
+      "anchorY": 24,
+      "source": "kenney:isometric-miniature-dungeon"
+    },
+    "prop_cofre": {
+      "x": 133,
+      "y": 63,
       "w": 26,
       "h": 26,
       "frames": 1,
@@ -190,8 +206,8 @@
       "source": "kenney:isometric-miniature-dungeon"
     },
     "prop_porta": {
-      "x": 126,
-      "y": 56,
+      "x": 161,
+      "y": 63,
       "w": 26,
       "h": 36,
       "frames": 1,
@@ -199,9 +215,29 @@
       "anchorY": 32,
       "source": "kenney:isometric-miniature-dungeon"
     },
+    "prop_porta_aberta": {
+      "x": 189,
+      "y": 63,
+      "w": 27,
+      "h": 36,
+      "frames": 1,
+      "anchorX": 14,
+      "anchorY": 32,
+      "source": "kenney:isometric-miniature-dungeon"
+    },
     "prop_escada": {
-      "x": 154,
-      "y": 56,
+      "x": 218,
+      "y": 63,
+      "w": 32,
+      "h": 27,
+      "frames": 1,
+      "anchorX": 16,
+      "anchorY": 23,
+      "source": "kenney:isometric-miniature-dungeon"
+    },
+    "prop_escada_aberta": {
+      "x": 252,
+      "y": 63,
       "w": 32,
       "h": 27,
       "frames": 1,
@@ -210,124 +246,284 @@
       "source": "kenney:isometric-miniature-dungeon"
     },
     "prop_quebrado": {
-      "x": 188,
-      "y": 56,
-      "w": 30,
-      "h": 24,
+      "x": 286,
+      "y": 63,
+      "w": 32,
+      "h": 25,
       "frames": 1,
-      "anchorX": 15,
-      "anchorY": 20,
+      "anchorX": 16,
+      "anchorY": 21,
       "source": "kenney:isometric-miniature-dungeon"
     },
-    "prop_lareira": {
+    "prop_caixote_quebrado": {
       "x": 2,
-      "y": 94,
-      "w": 20,
-      "h": 20,
-      "frames": 2,
-      "anchorX": 10,
-      "anchorY": 17,
-      "source": "kenney:1-bit-pack"
+      "y": 101,
+      "w": 30,
+      "h": 23,
+      "frames": 1,
+      "anchorX": 15,
+      "anchorY": 19,
+      "source": "kenney:isometric-miniature-dungeon"
     },
-    "prop_tocha": {
-      "x": 44,
-      "y": 94,
-      "w": 20,
-      "h": 20,
-      "frames": 2,
-      "anchorX": 10,
-      "anchorY": 17,
-      "source": "kenney:1-bit-pack"
+    "prop_barril_quebrado": {
+      "x": 34,
+      "y": 101,
+      "w": 30,
+      "h": 17,
+      "frames": 1,
+      "anchorX": 15,
+      "anchorY": 13,
+      "source": "kenney:isometric-miniature-dungeon"
     },
-    "prop_poste": {
-      "x": 86,
-      "y": 94,
-      "w": 20,
-      "h": 20,
-      "frames": 2,
+    "prop_tonel_quebrado": {
+      "x": 66,
+      "y": 101,
+      "w": 30,
+      "h": 23,
+      "frames": 1,
+      "anchorX": 15,
+      "anchorY": 19,
+      "source": "kenney:isometric-miniature-dungeon"
+    },
+    "prop_estatua_quebrado": {
+      "x": 98,
+      "y": 101,
+      "w": 19,
+      "h": 26,
+      "frames": 1,
       "anchorX": 10,
-      "anchorY": 17,
-      "source": "kenney:1-bit-pack"
+      "anchorY": 22,
+      "source": "kenney:isometric-miniature-dungeon"
     },
     "prop_barco": {
-      "x": 128,
-      "y": 94,
-      "w": 20,
-      "h": 20,
+      "x": 119,
+      "y": 101,
+      "w": 34,
+      "h": 19,
       "frames": 1,
-      "anchorX": 10,
-      "anchorY": 18,
-      "source": "kenney:1-bit-pack"
+      "anchorX": 17,
+      "anchorY": 16,
+      "source": "tallgarden:noir-isometric"
     },
-    "fx_fogo": {
-      "x": 150,
-      "y": 94,
+    "prop_barco_aberta": {
+      "x": 155,
+      "y": 101,
+      "w": 34,
+      "h": 19,
+      "frames": 1,
+      "anchorX": 17,
+      "anchorY": 16,
+      "source": "tallgarden:noir-isometric"
+    },
+    "prop_poste": {
+      "x": 191,
+      "y": 101,
       "w": 18,
-      "h": 18,
+      "h": 25,
       "frames": 2,
       "anchorX": 9,
-      "anchorY": 16,
-      "source": "kenney:1-bit-pack"
+      "anchorY": 22,
+      "source": "tallgarden:noir-isometric"
     },
-    "fx_fumaca": {
-      "x": 188,
-      "y": 94,
+    "prop_lareira": {
+      "x": 229,
+      "y": 101,
+      "w": 26,
+      "h": 20,
+      "frames": 2,
+      "anchorX": 13,
+      "anchorY": 17,
+      "source": "tallgarden:noir-isometric"
+    },
+    "prop_tocha": {
+      "x": 283,
+      "y": 101,
+      "w": 16,
+      "h": 17,
+      "frames": 2,
+      "anchorX": 8,
+      "anchorY": 14,
+      "source": "tallgarden:noir-isometric"
+    },
+    "prop_jarro": {
+      "x": 2,
+      "y": 129,
+      "w": 16,
+      "h": 15,
+      "frames": 1,
+      "anchorX": 8,
+      "anchorY": 12,
+      "source": "tallgarden:noir-isometric"
+    },
+    "prop_balde": {
+      "x": 20,
+      "y": 129,
+      "w": 16,
+      "h": 15,
+      "frames": 1,
+      "anchorX": 8,
+      "anchorY": 12,
+      "source": "tallgarden:noir-isometric"
+    },
+    "prop_pia": {
+      "x": 38,
+      "y": 129,
+      "w": 20,
+      "h": 16,
+      "frames": 1,
+      "anchorX": 10,
+      "anchorY": 13,
+      "source": "tallgarden:noir-isometric"
+    },
+    "prop_frasco": {
+      "x": 60,
+      "y": 129,
+      "w": 16,
+      "h": 14,
+      "frames": 1,
+      "anchorX": 8,
+      "anchorY": 11,
+      "source": "tallgarden:noir-isometric"
+    },
+    "prop_calice": {
+      "x": 78,
+      "y": 129,
+      "w": 16,
+      "h": 15,
+      "frames": 1,
+      "anchorX": 8,
+      "anchorY": 12,
+      "source": "tallgarden:noir-isometric"
+    },
+    "prop_chave": {
+      "x": 96,
+      "y": 129,
       "w": 18,
-      "h": 18,
+      "h": 16,
       "frames": 1,
       "anchorX": 9,
-      "anchorY": 16,
-      "source": "kenney:1-bit-pack"
+      "anchorY": 13,
+      "source": "tallgarden:noir-isometric"
     },
-    "fx_poca": {
-      "x": 208,
-      "y": 94,
+    "prop_diario": {
+      "x": 116,
+      "y": 129,
       "w": 18,
-      "h": 18,
+      "h": 13,
       "frames": 1,
       "anchorX": 9,
-      "anchorY": 16,
-      "source": "kenney:1-bit-pack"
+      "anchorY": 10,
+      "source": "tallgarden:noir-isometric"
+    },
+    "prop_corda": {
+      "x": 136,
+      "y": 129,
+      "w": 19,
+      "h": 13,
+      "frames": 1,
+      "anchorX": 10,
+      "anchorY": 10,
+      "source": "tallgarden:noir-isometric"
+    },
+    "prop_redes": {
+      "x": 157,
+      "y": 129,
+      "w": 22,
+      "h": 12,
+      "frames": 1,
+      "anchorX": 11,
+      "anchorY": 9,
+      "source": "tallgarden:noir-isometric"
+    },
+    "prop_urna": {
+      "x": 181,
+      "y": 129,
+      "w": 18,
+      "h": 14,
+      "frames": 1,
+      "anchorX": 9,
+      "anchorY": 11,
+      "source": "tallgarden:noir-isometric"
+    },
+    "prop_estatua": {
+      "x": 201,
+      "y": 129,
+      "w": 18,
+      "h": 16,
+      "frames": 1,
+      "anchorX": 9,
+      "anchorY": 13,
+      "source": "tallgarden:noir-isometric"
     },
     "icon_alerta": {
-      "x": 228,
-      "y": 94,
-      "w": 18,
-      "h": 18,
+      "x": 221,
+      "y": 129,
+      "w": 13,
+      "h": 11,
       "frames": 1,
       "anchorX": 0,
       "anchorY": 0,
-      "source": "kenney:1-bit-pack"
+      "source": "tallgarden:noir-icons"
     },
     "icon_oculto": {
-      "x": 2,
-      "y": 116,
-      "w": 18,
-      "h": 18,
+      "x": 236,
+      "y": 129,
+      "w": 13,
+      "h": 11,
       "frames": 1,
       "anchorX": 0,
       "anchorY": 0,
-      "source": "kenney:1-bit-pack"
+      "source": "tallgarden:noir-icons"
     },
     "icon_fala": {
-      "x": 22,
-      "y": 116,
-      "w": 18,
-      "h": 18,
+      "x": 251,
+      "y": 129,
+      "w": 14,
+      "h": 9,
       "frames": 1,
       "anchorX": 0,
       "anchorY": 0,
-      "source": "kenney:1-bit-pack"
+      "source": "tallgarden:noir-icons"
     },
     "icon_tabu": {
-      "x": 42,
-      "y": 116,
-      "w": 18,
-      "h": 18,
+      "x": 267,
+      "y": 129,
+      "w": 13,
+      "h": 9,
       "frames": 1,
       "anchorX": 0,
       "anchorY": 0,
-      "source": "kenney:1-bit-pack"
+      "source": "tallgarden:noir-icons"
+    },
+    "fx_fogo": {
+      "x": 282,
+      "y": 129,
+      "w": 11,
+      "h": 8,
+      "frames": 2,
+      "anchorX": 6,
+      "anchorY": 6,
+      "source": "tallgarden:noir-icons"
+    },
+    "fx_poca": {
+      "x": 2,
+      "y": 147,
+      "w": 16,
+      "h": 7,
+      "frames": 1,
+      "anchorX": 8,
+      "anchorY": 5,
+      "source": "tallgarden:noir-icons"
+    },
+    "fx_fumaca": {
+      "x": 20,
+      "y": 147,
+      "w": 12,
+      "h": 7,
+      "frames": 1,
+      "anchorX": 6,
+      "anchorY": 5,
+      "source": "tallgarden:noir-icons"
     }
   }
 }

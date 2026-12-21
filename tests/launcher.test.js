@@ -21,4 +21,6 @@ test('launcher suporta toggle de tela cheia, oculta botão quando indisponível 
   assert.match(js, /document\.fullscreenEnabled/);
   assert.match(js, /exitFullscreen/);
   assert.match(js, /fullscreenchange/);
+  assert.match(js, /lastOpenedGameId/);
+  assert.match(js, /data-game-id/);
 });

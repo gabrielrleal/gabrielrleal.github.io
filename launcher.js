@@ -14,8 +14,11 @@ function isValidGame(game) {
     && typeof game.enabled === 'boolean';
 }
 
+let lastOpenedGameId = null;
+
 function openGame(game) {
   if (!isValidGame(game)) return;
+  lastOpenedGameId = game.id;
   frame.src = game.path;
   launcher.classList.add('hidden');
   stage.classList.remove('hidden');
@@ -29,8 +32,10 @@ function closeGame() {
   stage.classList.add('hidden');
   launcher.classList.remove('hidden');
   history.replaceState({}, '', location.pathname);
-  const card = document.querySelector('.game-card');
-  card?.focus();
+  const targetCard =
+    (lastOpenedGameId && document.querySelector(`.game-card[data-game-id="${lastOpenedGameId}"]`)) ||
+    document.querySelector('.game-card');
+  targetCard?.focus();
 }
 
 function renderGames(games) {
@@ -50,6 +55,7 @@ function renderGames(games) {
     const card = document.createElement('button');
     card.type = 'button';
     card.className = 'game-card';
+    card.dataset.gameId = game.id;
 
     const icon = document.createElement('span');
     icon.className = 'game-card__icon';
@@ -137,16 +143,53 @@ const BACK_KEYS = new Set(['Escape', 'BrowserBack', 'XF86Back']);
 let pendingCloseTimer = null;
 
 function handleLauncherArrows(key) {
-  const focusables = Array.from(document.querySelectorAll('#fullscreen-button, .game-card'))
+  const cards = Array.from(document.querySelectorAll('.game-card'))
     .filter(el => el.offsetParent !== null);
+  const fsVisible = fullscreenBtn && fullscreenBtn.offsetParent !== null;
+  const focusables = fsVisible ? [fullscreenBtn, ...cards] : cards;
   if (!focusables.length) return;
 
-  const currentIndex = focusables.indexOf(document.activeElement);
-  if (currentIndex === -1) {
-    focusables[0].focus();
+  const active = document.activeElement;
+  if (focusables.indexOf(active) === -1) {
+    (cards[0] || focusables[0]).focus();
     return;
   }
 
+  // Navegação espacial 2D nas setas verticais (ArrowUp / ArrowDown)
+  if ((key === 'ArrowDown' || key === 'ArrowUp') && cards.length > 1) {
+    if (active === fullscreenBtn && key === 'ArrowDown') {
+      cards[0].focus();
+      return;
+    }
+    const cardIdx = cards.indexOf(active);
+    if (cardIdx !== -1) {
+      const activeRect = active.getBoundingClientRect();
+      const activeCenterX = activeRect.left + activeRect.width / 2;
+      const candidates = cards.filter(c => {
+        if (c === active) return false;
+        const r = c.getBoundingClientRect();
+        return key === 'ArrowDown' ? r.top > activeRect.top + 20 : r.top < activeRect.top - 20;
+      });
+      if (candidates.length > 0) {
+        candidates.sort((a, b) => {
+          const ra = a.getBoundingClientRect();
+          const rb = b.getBoundingClientRect();
+          const dyA = Math.abs(ra.top - activeRect.top);
+          const dyB = Math.abs(rb.top - activeRect.top);
+          if (Math.abs(dyA - dyB) > 24) return dyA - dyB;
+          return Math.abs(ra.left + ra.width / 2 - activeCenterX) - Math.abs(rb.left + rb.width / 2 - activeCenterX);
+        });
+        candidates[0].focus();
+        return;
+      }
+      if (key === 'ArrowUp' && fsVisible) {
+        fullscreenBtn.focus();
+        return;
+      }
+    }
+  }
+
+  const currentIndex = focusables.indexOf(active);
   const delta = (key === 'ArrowRight' || key === 'ArrowDown') ? 1 : -1;
   const nextIndex = (currentIndex + delta + focusables.length) % focusables.length;
   focusables[nextIndex].focus();
