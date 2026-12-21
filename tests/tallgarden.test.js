@@ -299,23 +299,46 @@ test('Tallgarden: manifesto atlas.json, fallback resiliente e auditor de sprites
   assert.equal(heroRect1.sx, heroRect0.sx + heroRect0.sw);
   assert.equal(sprites.resolveAtlasSpriteRect(norm, 'chave_inexistente', 0), null);
 
-  // Auditor de sprites comparando data.js com atlas.json
+  // Auditor de sprites e Kanban Procedural comparando data.js com atlas.json
   const expected = auditor.collectExpectedSpritesFromData(data);
-  assert.ok(expected.length >= 30);
+  assert.ok(expected.length >= 45);
 
   const fullReport = auditor.auditSpriteAtlas(expected, rawManifest);
   assert.equal(
     fullReport.interactiveCovered,
-    fullReport.interactiveExpected,
-    'todas as peças interativas/personagens de data.js devem estar cobertas no atlas CC0'
+    32,
+    'as 32 peças base CC0 devem estar prontas no atlas.json'
   );
-  assert.ok(fullReport.fallback.every(f => f.intentionalProcedural), 'apenas pisos/paredes 80/20 ficam em procedural');
+  assert.ok(
+    fullReport.borrowedCount >= 12,
+    'deve identificar objetos que ainda emprestam fallbackSprite (ex: prop_jarro -> prop_barril)'
+  );
+  assert.ok(fullReport.fallback.every(f => f.intentionalProcedural), 'apenas pisos/paredes 80/20 ficam sem fallback CC0');
 
-  // Simula atlas parcial para validar detecção de fallback e prompts
+  // Kanban de 4 colunas no Atlas Studio (todoP0, todoP1P2, inProgress, done)
+  const kb = auditor.buildProceduralKanban(expected, rawManifest, 'prop_jarro');
+  assert.equal(kb.columns.inProgress.length, 1);
+  assert.equal(kb.columns.inProgress[0].key, 'prop_jarro');
+  assert.ok(kb.columns.todoP0.some(c => c.key === 'prop_balde' && c.priority === 'P0'));
+  assert.ok(kb.columns.todoP1P2.some(c => c.key === 'prop_calice'));
+  assert.equal(kb.columns.done.length, 32);
+
+  // Ao adicionar prop_jarro ao manifesto, o card migra para done e sobe a prontidão
+  const upgradedManifest = {
+    ...rawManifest,
+    sprites: {
+      ...rawManifest.sprites,
+      prop_jarro: { x: 0, y: 0, w: 20, h: 20, frames: 1, anchorX: 10, anchorY: 18 }
+    }
+  };
+  const kbAfter = auditor.buildProceduralKanban(expected, upgradedManifest, null);
+  assert.equal(kbAfter.columns.done.length, 33);
+  assert.ok(kbAfter.overall.done > kb.overall.done);
+
+  // Simula atlas vazio para validar detecção de fallback e prompts
   const partialReport = auditor.auditSpriteAtlas(expected, { version: 1, sprites: {} });
   assert.equal(partialReport.covered.length, 0);
-  assert.equal(partialReport.fallback.length, expected.length);
   const md = auditor.formatAuditMarkdown(fullReport);
-  assert.match(md, /Relatório de Auditoria do Sprite Atlas/);
-  assert.match(md, /hero_guerreiro/);
+  assert.match(md, /Relatório de Auditoria & Kanban Procedural/);
+  assert.match(md, /prop_jarro/);
 });

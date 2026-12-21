@@ -614,8 +614,18 @@ export function createSpriteAtlas(options = {}) {
   }
 
   return {
-    get(key, frame = 0) {
-      return cache.get(`${key}_${frame % 2}`) || cache.get(`${key}_0`) || cache.get(key) || null;
+    get(key, frame = 0, fallbackKey = null) {
+      const f = frame % 2;
+      if (manifest.sprites[key]) {
+        return cache.get(`${key}_${f}`) || cache.get(`${key}_0`) || null;
+      }
+      if (fallbackKey) {
+        return cache.get(`${fallbackKey}_${f}`) || cache.get(`${fallbackKey}_0`) || null;
+      }
+      return cache.get(`${key}_${f}`) || cache.get(`${key}_0`) || cache.get(key) || null;
+    },
+    hasAtlasSprite(key) {
+      return Boolean(manifest?.sprites?.[key]);
     },
     getTile(kind, biome, variant = 0, tileW = 40, tileH = 20) {
       const k = `${kind}_${biome}_${variant}_${tileW}x${tileH}`;

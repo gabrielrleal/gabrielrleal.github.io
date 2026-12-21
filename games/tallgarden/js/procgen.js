@@ -241,10 +241,10 @@ export function generateRoom(seed, biomeId, actIndex, worldMemory = [], partyRol
     }
   }
 
-  // Saída garantida em tile válido
+  // Saída garantida em tile arquitetonicamente coerente (junto à água no cais, junto à parede nos demais)
   let exitPos;
   if (biome.id === 'cais') {
-    exitPos = { x: width - 2, y: 1 };
+    exitPos = { x: width - 2, y: 2 };
   } else {
     exitPos = { x: width - 2, y: 1 };
   }
@@ -259,6 +259,9 @@ export function generateRoom(seed, biomeId, actIndex, worldMemory = [], partyRol
     if (tiles[y][x] !== 'floor') return false;
     return !occupied.has(`${x},${y}`);
   };
+
+  const hasAdjacentTileType = (x, y, targetType) =>
+    DIRS.some(([dx, dy]) => tiles[y + dy]?.[x + dx] === targetType);
 
   const claimFreeTile = (minX = 1, maxX = width - 2, minY = 1, maxY = height - 2) => {
     for (let attempt = 0; attempt < 40; attempt += 1) {
@@ -280,8 +283,47 @@ export function generateRoom(seed, biomeId, actIndex, worldMemory = [], partyRol
     return { x: 2, y: 2 };
   };
 
-  // Fonte fixa de luz do bioma
-  const lightPos = claimFreeTile(1, Math.max(2, Math.floor(width / 2)), 1, 2);
+  // Posiciona objeto respeitando sua âncora espacial no cenário (parede, borda d'água, centro ou perto de mesa)
+  const claimPlacedTile = (placement = 'any') => {
+    const candidates = [];
+    for (let y = 1; y < height - 1; y += 1) {
+      for (let x = 1; x < width - 1; x += 1) {
+        if (!isFree(x, y)) continue;
+        // Evita colar imediatamente na saída para não congestionar a porta
+        if (Math.abs(x - exitPos.x) + Math.abs(y - exitPos.y) <= 1) continue;
+
+        if (placement === 'wall' && hasAdjacentTileType(x, y, 'wall')) {
+          candidates.push({ x, y });
+        } else if (placement === 'water_edge' && hasAdjacentTileType(x, y, 'water')) {
+          candidates.push({ x, y });
+        } else if (
+          placement === 'center' &&
+          x >= 2 &&
+          x <= width - 3 &&
+          y >= 2 &&
+          y <= height - 3
+        ) {
+          candidates.push({ x, y });
+        } else if (placement === 'near_table') {
+          const nearTable = Object.values(entities).some(
+            e =>
+              (e.sprite === 'prop_mesa' || e.sprite === 'prop_balcao') &&
+              Math.abs(e.x - x) + Math.abs(e.y - y) === 1
+          );
+          if (nearTable) candidates.push({ x, y });
+        }
+      }
+    }
+    if (candidates.length > 0) {
+      const chosen = rng.pick(candidates);
+      occupied.add(`${chosen.x},${chosen.y}`);
+      return chosen;
+    }
+    return claimFreeTile(1, width - 2, 1, height - 2);
+  };
+
+  // Fonte fixa de luz do bioma (ancorada na parede para lareira/tocha ou borda do píer para poste)
+  const lightPos = claimPlacedTile(biome.lightPlacement || 'wall');
   lights.push({ x: lightPos.x, y: lightPos.y, size: 'large' });
   const lightId = `obj_luz_a${act}`;
   entities[lightId] = {
@@ -327,12 +369,13 @@ export function generateRoom(seed, biomeId, actIndex, worldMemory = [], partyRol
     heroSpawns.push(pos);
   }
 
-  // Objetos do bioma (4 a 6 objetos)
+  // Objetos do bioma (4 a 6 objetos) — ordena mesas antes de near_table para cadeiras/jarros acharem a mesa
   const propCount = rng.int(4, 6);
-  const propPool = rng.shuffle(biome.props);
-  for (let i = 0; i < propCount; i += 1) {
-    const tmpl = propPool[i % propPool.length];
-    const pos = claimFreeTile(1, width - 2, 1, height - 2);
+  const shuffledProps = rng.shuffle(biome.props).slice(0, propCount);
+  shuffledProps.sort((a, b) => (a.placement === 'near_table' ? 1 : 0) - (b.placement === 'near_table' ? 1 : 0));
+  for (let i = 0; i < shuffledProps.length; i += 1) {
+    const tmpl = shuffledProps[i];
+    const pos = claimPlacedTile(tmpl.placement || 'any');
     const id = `obj_${act}_${i + 1}`;
     const tags = [...tmpl.tags];
     if (act === 1 && i === 0 && episode?.hook === 'IN_MEDIA_RES' && tags.includes('inflamavel') && !tags.includes('fogo')) {
@@ -343,9 +386,11 @@ export function generateRoom(seed, biomeId, actIndex, worldMemory = [], partyRol
     }
     entities[id] = {
       id,
-      name: i >= propPool.length ? `${tmpl.name} II` : tmpl.name,
+      name: tmpl.name,
       kind: 'object',
       sprite: tmpl.sprite,
+      fallbackSprite: tmpl.fallbackSprite || null,
+      placement: tmpl.placement || 'any',
       x: pos.x,
       y: pos.y,
       hp: tmpl.hp,
@@ -364,7 +409,8 @@ export function generateRoom(seed, biomeId, actIndex, worldMemory = [], partyRol
       id: bonusId,
       name: 'Frasco do Informante',
       kind: 'object',
-      sprite: 'prop_barril',
+      sprite: 'prop_frasco',
+      fallbackSprite: 'prop_barril',
       x: bonusPos.x,
       y: bonusPos.y,
       hp: 4,
@@ -379,13 +425,14 @@ export function generateRoom(seed, biomeId, actIndex, worldMemory = [], partyRol
   let keyEntityId = null;
   if (act === 3 && episode?.keyElement) {
     const ke = episode.keyElement;
-    const pos = claimFreeTile(Math.max(2, Math.floor(width / 2)), width - 2, 1, Math.max(2, height - 3));
+    const pos = claimPlacedTile(ke.placement || 'center');
     keyEntityId = ke.kind === 'npc' ? `npc_chave_a${act}` : `obj_chave_a${act}`;
     entities[keyEntityId] = {
       id: keyEntityId,
       name: ke.name,
       kind: ke.kind,
       sprite: ke.sprite,
+      fallbackSprite: ke.fallbackSprite || null,
       x: pos.x,
       y: pos.y,
       hp: ke.kind === 'npc' ? 16 : 12,

@@ -3,12 +3,13 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Tallgarden — Atlas Studio 1-Bit</title>
+  <title>Tallgarden — Atlas Studio & Kanban Procedural 1-Bit</title>
   <style>
     *, *::before, *::after { box-sizing: border-box; }
+    [hidden] { display: none !important; }
     body {
       margin: 0;
-      padding: 16px;
+      padding: 14px 16px 28px;
       background: #000000;
       color: #ffffff;
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -21,13 +22,244 @@
       align-items: center;
       flex-wrap: wrap;
       gap: 12px;
-      margin-bottom: 16px;
+      margin-bottom: 14px;
     }
-    h1 { margin: 0; font-size: 18px; letter-spacing: 0.1em; }
+    h1 { margin: 0; font-size: 17px; letter-spacing: 0.08em; text-transform: uppercase; }
+    .status-line { font-size: 11px; margin: 3px 0 0; }
+
+    select, input[type="text"], input[type="number"], button {
+      background: #000000;
+      color: #ffffff;
+      border: 2px solid #ffffff;
+      padding: 7px 10px;
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 800;
+    }
+    button {
+      cursor: pointer;
+      text-transform: uppercase;
+    }
+    button.primary, button.active, button:focus {
+      background: #ffffff;
+      color: #000000;
+      outline: 2px solid #ffffff;
+      outline-offset: 2px;
+    }
+
+    /* Barra de Prontidão Procedural por Bioma */
+    .readiness-section {
+      border: 2px solid #ffffff;
+      padding: 12px 14px;
+      margin-bottom: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .readiness-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .readiness-meters {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 8px;
+    }
+    @media (max-width: 1150px) {
+      .readiness-meters { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+    .meter-card {
+      border: 1px solid #ffffff;
+      padding: 7px 9px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+    }
+    .meter-title {
+      font-size: 10px;
+      font-weight: 800;
+      text-transform: uppercase;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .meter-bar-track {
+      height: 8px;
+      border: 1px solid #ffffff;
+      background: #000000;
+      width: 100%;
+    }
+    .meter-bar-fill {
+      height: 100%;
+      background: #ffffff;
+    }
+    .meter-meta {
+      font-size: 10px;
+      display: flex;
+      justify-content: space-between;
+    }
+
+    .rules-drawer {
+      border-top: 1px dashed #ffffff;
+      padding-top: 8px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 8px;
+      font-size: 10px;
+    }
+    .rule-item {
+      border: 1px solid #ffffff;
+      padding: 6px 8px;
+      line-height: 1.35;
+    }
+    .badge-inv {
+      display: inline-block;
+      background: #ffffff;
+      color: #000000;
+      padding: 1px 5px;
+      font-size: 10px;
+      font-weight: 800;
+      text-transform: uppercase;
+    }
+    .badge-out {
+      display: inline-block;
+      border: 1px solid #ffffff;
+      padding: 1px 5px;
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+    }
+
+    /* Quadro Kanban 4 Colunas */
+    .kanban-section {
+      border: 2px solid #ffffff;
+      padding: 12px 14px;
+      margin-bottom: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .kanban-toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      border-bottom: 1px solid #ffffff;
+      padding-bottom: 8px;
+    }
+    .filter-pills {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .kanban-board {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      align-items: start;
+    }
+    @media (max-width: 1120px) {
+      .kanban-board { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    .kanban-col {
+      border: 1px solid #ffffff;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      max-height: 330px;
+    }
+    .kanban-col-header {
+      background: #ffffff;
+      color: #000000;
+      padding: 6px 8px;
+      font-size: 11px;
+      font-weight: 800;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      text-transform: uppercase;
+    }
+    .kanban-col-body {
+      padding: 8px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .k-card {
+      border: 1px solid #ffffff;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      background: #000000;
+    }
+    .k-card.active-card {
+      border: 2px solid #ffffff;
+      outline: 1px solid #ffffff;
+      outline-offset: -4px;
+    }
+    .k-card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+    }
+    .k-card-main {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    .k-thumb {
+      width: 34px;
+      height: 34px;
+      border: 1px solid #ffffff;
+      image-rendering: pixelated;
+      flex-shrink: 0;
+      background: #000000;
+    }
+    .k-title {
+      font-size: 11px;
+      font-weight: 800;
+      margin: 0;
+    }
+    .k-key {
+      font-size: 10px;
+      margin: 0;
+      opacity: 0.9;
+    }
+    .k-why {
+      font-size: 10px;
+      line-height: 1.3;
+      margin: 0;
+    }
+    .k-meta-line {
+      font-size: 9px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+    .k-actions {
+      display: flex;
+      gap: 6px;
+      margin-top: 2px;
+    }
+    .k-actions button {
+      flex: 1;
+      padding: 4px 6px;
+      font-size: 10px;
+    }
+
+    /* Bancada 3 Colunas */
     .studio-grid {
       display: grid;
       grid-template-columns: 340px 1fr 1fr;
-      gap: 16px;
+      gap: 14px;
       align-items: start;
     }
     @media (max-width: 1120px) {
@@ -35,14 +267,14 @@
     }
     .panel {
       border: 2px solid #ffffff;
-      padding: 14px;
+      padding: 12px 14px;
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 9px;
       min-width: 0;
     }
     .panel h2 {
-      margin: 0 0 4px;
+      margin: 0 0 2px;
       font-size: 13px;
       letter-spacing: 0.08em;
       border-bottom: 1px solid #ffffff;
@@ -62,35 +294,25 @@
       align-items: center;
       justify-content: space-between;
     }
-    select, input[type="text"], input[type="number"], button {
-      background: #000000;
-      color: #ffffff;
-      border: 2px solid #ffffff;
-      padding: 8px 10px;
-      font-family: inherit;
-      font-size: 12px;
-      font-weight: 700;
-    }
-    button {
-      cursor: pointer;
-      text-transform: uppercase;
-    }
-    button.primary, button:focus {
-      background: #ffffff;
-      color: #000000;
-      outline: 2px solid #ffffff;
-      outline-offset: 2px;
-    }
     .dropzone {
       border: 2px dashed #ffffff;
-      padding: 18px 12px;
+      padding: 14px 10px;
       text-align: center;
-      font-size: 12px;
+      font-size: 11px;
       cursor: pointer;
     }
     .dropzone.dragover {
       background: #ffffff;
       color: #000000;
+    }
+    .active-brief-box {
+      border: 1px dashed #ffffff;
+      padding: 8px;
+      font-size: 10px;
+      line-height: 1.35;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
     }
     canvas.preview-iso {
       width: 100%;
@@ -103,7 +325,7 @@
       border: 1px solid #ffffff;
       padding: 8px;
       overflow: auto;
-      max-height: 360px;
+      max-height: 320px;
       background: #000000;
     }
     #atlas-canvas {
@@ -111,42 +333,108 @@
       transform-origin: top left;
       display: block;
     }
-    .status-line {
-      font-size: 11px;
-      margin: 0;
-    }
   </style>
 </head>
 <body>
   <header>
     <div>
-      <h1>TALLGARDEN • ATLAS STUDIO 1-BIT (ZERO CDN)</h1>
-      <p id="studio-status" class="status-line">Carregando atlas atual de games/tallgarden/assets/...</p>
+      <h1>TALLGARDEN • ATLAS STUDIO & KANBAN PROCEDURAL 1-BIT</h1>
+      <p id="studio-status" class="status-line">Carregando atlas e auditando coerência procedural dos 3 biomas...</p>
     </div>
-    <div style="display:flex; gap:10px; flex-wrap:wrap;">
+    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+      <button id="btn-toggle-rules" type="button">[REGRAS DO PROCGEN: VER]</button>
       <button id="btn-export-png" class="primary" type="button">[BAIXAR ATLAS.PNG]</button>
       <button id="btn-export-json" class="primary" type="button">[BAIXAR ATLAS.JSON]</button>
     </div>
   </header>
 
-  <main class="studio-grid">
+  <!-- SEÇÃO 1: PRONTIDÃO PROCEDURAL POR BIOMA -->
+  <section class="readiness-section" aria-label="Prontidão de Cenários Procedurais">
+    <div class="readiness-top">
+      <div>
+        <strong id="overall-readiness-title" style="font-size:13px;">PRONTIDÃO PROCEDURAL: --%</strong>
+        <span id="overall-p0-badge" class="badge-inv" style="margin-left:8px;">-- P0 PENDENTES</span>
+      </div>
+      <small style="font-size:11px;">Clique em qualquer card pendente no Kanban para carregar a chave, o bioma, o tamanho ideal e o prompt 1-bit na bancada.</small>
+    </div>
+    <div id="readiness-meters" class="readiness-meters"></div>
+    <div id="rules-drawer" class="rules-drawer" hidden></div>
+  </section>
+
+  <!-- SEÇÃO 2: QUADRO KANBAN DE COERÊNCIA PROCEDURAL -->
+  <section class="kanban-section" aria-label="Kanban de Assets Procedurais">
+    <div class="kanban-toolbar">
+      <strong style="font-size:12px; letter-spacing:0.06em;">KANBAN DE CENÁRIOS PROCEDURAIS (DATA.JS × ATLAS.JSON)</strong>
+      <div id="kanban-filters" class="filter-pills">
+        <button type="button" class="active" data-filter="all">[TODOS]</button>
+        <button type="button" data-filter="interior">[INTERIOR]</button>
+        <button type="button" data-filter="cais">[CAIS]</button>
+        <button type="button" data-filter="ruinas">[RUÍNAS]</button>
+        <button type="button" data-filter="ato3">[ATO III & MEMÓRIA]</button>
+        <button type="button" data-filter="elenco">[ELENCO & FX]</button>
+      </div>
+    </div>
+
+    <div class="kanban-board">
+      <div class="kanban-col">
+        <div class="kanban-col-header">
+          <span>1. P0 • CLAREZA DE TAGS</span>
+          <span id="count-p0">0</span>
+        </div>
+        <div id="col-todo-p0" class="kanban-col-body"></div>
+      </div>
+
+      <div class="kanban-col">
+        <div class="kanban-col-header">
+          <span>2. P1/P2 • BIOMAS & ESTADOS</span>
+          <span id="count-p1p2">0</span>
+        </div>
+        <div id="col-todo-p1p2" class="kanban-col-body"></div>
+      </div>
+
+      <div class="kanban-col">
+        <div class="kanban-col-header">
+          <span>3. EM EDIÇÃO NA BANCADA</span>
+          <span id="count-wip">0</span>
+        </div>
+        <div id="col-in-progress" class="kanban-col-body"></div>
+      </div>
+
+      <div class="kanban-col">
+        <div class="kanban-col-header">
+          <span>4. PRONTO NO ATLAS (✓)</span>
+          <span id="count-done">0</span>
+        </div>
+        <div id="col-done" class="kanban-col-body"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SEÇÃO 3: BANCADA DE CONVERSÃO & EMPACOTAMENTO -->
+  <main id="workbench-anchor" class="studio-grid">
     <!-- Coluna 1: Importação e Conversão 1-Bit -->
     <section class="panel">
-      <h2>1. Importar & Converter PNG</h2>
+      <h2>Bancada • 1. Converter PNG p/ 1-Bit</h2>
+
+      <div id="active-card-brief" class="active-brief-box">
+        <strong>NENHUM CARD SELECIONADO</strong>
+        <span>Selecione um card do Kanban acima ou escolha uma chave abaixo.</span>
+      </div>
+
       <div id="dropzone" class="dropzone" tabindex="0">
         ARRASTE UM PNG AQUI OU CLIQUE PARA ESCOLHER<br />
-        <small>(Kenney CC0 ou arte externa)</small>
+        <small>(Kenney CC0 ou arte gerada pelo prompt do card)</small>
         <input id="file-input" type="file" accept="image/png,image/*" hidden />
       </div>
 
       <label>
-        CHAVE DO SPRITE (DATA.JS)
+        CHAVE DO SPRITE ALVO
         <select id="key-select"></select>
       </label>
 
       <label>
         OU CHAVE CUSTOMIZADA
-        <input id="custom-key" type="text" placeholder="ex: prop_barril_quebrado" />
+        <input id="custom-key" type="text" placeholder="ex: prop_jarro" />
       </label>
 
       <label>
@@ -181,14 +469,14 @@
         <input id="fill-cavities" type="checkbox" checked />
       </label>
 
-      <button id="btn-upsert-sprite" class="primary" type="button">[ADICIONAR / ATUALIZAR NO ATLAS]</button>
+      <button id="btn-upsert-sprite" class="primary" type="button">[SALVAR NO ATLAS → MOVER P/ PRONTO]</button>
     </section>
 
     <!-- Coluna 2: Teste em Piso Isométrico Real -->
     <section class="panel">
-      <h2>2. Teste sobre Piso Isométrico 80/20</h2>
+      <h2>Bancada • 2. Teste no Piso do Bioma</h2>
       <label>
-        BIOMA DE TESTE
+        BIOMA DE TESTE (PISO 80/20 REAL)
         <select id="biome-select">
           <option value="interior">INTERIOR (TAVERNA)</option>
           <option value="cais">CAIS (DOCAS)</option>
@@ -200,12 +488,12 @@
         <label>ÂNCORA X <input id="anchor-x" type="number" value="12" /></label>
         <label>ÂNCORA Y <input id="anchor-y" type="number" value="22" /></label>
       </div>
-      <p id="sprite-metrics" class="status-line">Carregue um PNG ou clique em uma chave do atlas.</p>
+      <p id="sprite-metrics" class="status-line">Carregue um PNG ou selecione um card do Kanban.</p>
     </section>
 
     <!-- Coluna 3: Visualização e Manifesto do Atlas -->
     <section class="panel">
-      <h2>3. Atlas Empacotado (<span id="atlas-count">0</span> Chaves)</h2>
+      <h2>Bancada • 3. Atlas Atual (<span id="atlas-count">0</span> Chaves)</h2>
       <div class="atlas-preview-wrap">
         <canvas id="atlas-canvas" width="256" height="140"></canvas>
       </div>
@@ -223,45 +511,294 @@
       createCleanFloorTile,
       normalizeAtlasManifest
     } from '../../games/tallgarden/js/sprites.js';
+    import {
+      buildProceduralKanban,
+      collectExpectedSpritesFromData
+    } from './audit-sprites.mjs';
 
+    const expectedSpecs = collectExpectedSpritesFromData(dataMod);
     const entriesMap = new Map(); // key -> { canvas, w, h, frames, anchorX, anchorY, source }
+    let currentManifest = { version: 1, image: './atlas.png', sprites: {} };
+    let activeEditKey = 'prop_jarro';
+    let activeBiomeFilter = 'all';
     let loadedSourceImg = null;
     let currentConvertedCanvas = null;
-
-    function collectKnownKeys() {
-      const keys = new Set();
-      Object.values(dataMod.ROLES).forEach(r => keys.add(r.sprite));
-      dataMod.NPC_ARCHETYPES.forEach(n => keys.add(n.sprite));
-      Object.values(dataMod.BIOMES).forEach(b => {
-        keys.add(b.lightSprite);
-        keys.add(b.exitSprite);
-        b.props.forEach(p => keys.add(p.sprite));
-      });
-      ['prop_quebrado', 'fx_fogo', 'fx_fumaca', 'fx_poca', 'icon_alerta', 'icon_oculto', 'icon_fala', 'icon_tabu']
-        .forEach(k => keys.add(k));
-      return Array.from(keys);
-    }
 
     function populateKeyDropdown() {
       const sel = document.getElementById('key-select');
       sel.textContent = '';
-      for (const k of collectKnownKeys()) {
+      for (const spec of expectedSpecs) {
+        if (spec.intentionalProcedural) continue;
         const opt = document.createElement('option');
-        opt.value = k;
-        opt.textContent = k;
+        opt.value = spec.key;
+        opt.textContent = `${spec.key} — ${spec.label}`;
         sel.appendChild(opt);
+      }
+    }
+
+    function drawThumbCanvas(key, fallbackKey = null) {
+      const c = document.createElement('canvas');
+      c.width = 32;
+      c.height = 32;
+      c.className = 'k-thumb';
+      const ctx = c.getContext('2d');
+      ctx.imageSmoothingEnabled = false;
+
+      const entry = entriesMap.get(key) || (fallbackKey ? entriesMap.get(fallbackKey) : null);
+      if (entry) {
+        const dx = Math.round((32 - entry.w) / 2);
+        const dy = Math.round((32 - entry.h) / 2);
+        ctx.drawImage(entry.canvas, 0, 0, entry.w, entry.h, dx, dy, entry.w, entry.h);
+      } else {
+        ctx.strokeStyle = '#ffffff';
+        ctx.setLineDash([2, 2]);
+        ctx.strokeRect(4.5, 4.5, 23, 23);
+      }
+      return c;
+    }
+
+    function matchesFilter(card) {
+      if (activeBiomeFilter === 'all') return true;
+      if (activeBiomeFilter === 'elenco') {
+        return card.biomeGroup === 'elenco' || card.biomeGroup === 'sistemico';
+      }
+      return card.biomeGroup === activeBiomeFilter;
+    }
+
+    function copyPromptText(text, btn) {
+      if (navigator.clipboard?.writeText) {
+        navigator.clipboard.writeText(text).then(() => {
+          const prev = btn.textContent;
+          btn.textContent = '[COPIADO ✓]';
+          setTimeout(() => { btn.textContent = prev; }, 1200);
+        });
+      }
+    }
+
+    function selectCardForWorkbench(card, scrollToBench = false) {
+      activeEditKey = card.key;
+      const sel = document.getElementById('key-select');
+      if (Array.from(sel.options).some(o => o.value === card.key)) {
+        sel.value = card.key;
+        document.getElementById('custom-key').value = '';
+      } else {
+        document.getElementById('custom-key').value = card.key;
+      }
+
+      document.getElementById('biome-select').value = card.biomeFloor || 'interior';
+      const maxRecommended = Math.max(16, Math.min(48, Math.max(card.recommendedW, card.recommendedH)));
+      document.getElementById('size-slider').value = String(maxRecommended);
+      document.getElementById('size-val').textContent = String(maxRecommended);
+
+      // Mostra no piso o sprite atual (dedicado ou emprestado) até que o usuário arraste um novo PNG
+      const sourceEntry = entriesMap.get(card.key) || (card.borrowedFrom ? entriesMap.get(card.borrowedFrom) : null);
+      if (sourceEntry && !loadedSourceImg) {
+        const single = document.createElement('canvas');
+        single.width = sourceEntry.w;
+        single.height = sourceEntry.h;
+        single.getContext('2d').drawImage(sourceEntry.canvas, 0, 0, sourceEntry.w, sourceEntry.h, 0, 0, sourceEntry.w, sourceEntry.h);
+        currentConvertedCanvas = single;
+        document.getElementById('anchor-x').value = String(sourceEntry.anchorX);
+        document.getElementById('anchor-y').value = String(sourceEntry.anchorY);
+      } else if (loadedSourceImg) {
+        refreshConversion();
+      }
+
+      renderActiveBrief(card);
+      renderIsoPreview();
+      renderKanban();
+
+      if (scrollToBench) {
+        document.getElementById('workbench-anchor')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+    }
+
+    function renderActiveBrief(card) {
+      const box = document.getElementById('active-card-brief');
+      if (!box || !card) return;
+      box.textContent = '';
+
+      const title = document.createElement('strong');
+      title.textContent = `[${card.priority}] ${card.label} (${card.key})`;
+
+      const why = document.createElement('span');
+      why.textContent = card.whyItMatters;
+
+      const meta = document.createElement('span');
+      const tagStr = card.tags.length ? `Tags: [${card.tags.join('] [').toUpperCase()}] • ` : '';
+      meta.textContent = `${tagStr}Posição no procgen: ${card.placementLabel} • Ideal: ${card.recommendedSize}px`;
+
+      const copyBtn = document.createElement('button');
+      copyBtn.type = 'button';
+      copyBtn.textContent = '[COPIAR PROMPT 1-BIT DESTA PEÇA]';
+      copyBtn.addEventListener('click', () => copyPromptText(card.prompt, copyBtn));
+
+      box.append(title, why, meta, copyBtn);
+    }
+
+    function createKanbanCardElement(card) {
+      const el = document.createElement('article');
+      el.className = `k-card${card.key === activeEditKey ? ' active-card' : ''}`;
+
+      const top = document.createElement('div');
+      top.className = 'k-card-top';
+
+      const prio = document.createElement('span');
+      prio.className = card.isCovered ? 'badge-out' : 'badge-inv';
+      prio.textContent = card.isCovered ? `✓ ${card.biomeGroup}` : `${card.priority} • ${card.biomeGroup}`;
+
+      const sizeBadge = document.createElement('span');
+      sizeBadge.className = 'badge-out';
+      sizeBadge.textContent = card.atlasEntry
+        ? `${card.atlasEntry.w}×${card.atlasEntry.h}px`
+        : `IDEAL ${card.recommendedSize}`;
+      top.append(prio, sizeBadge);
+
+      const main = document.createElement('div');
+      main.className = 'k-card-main';
+      main.appendChild(drawThumbCanvas(card.key, card.borrowedFrom));
+
+      const info = document.createElement('div');
+      info.style.minWidth = '0';
+      const title = document.createElement('p');
+      title.className = 'k-title';
+      title.textContent = card.label;
+      const keyLine = document.createElement('p');
+      keyLine.className = 'k-key';
+      keyLine.textContent = card.isCovered
+        ? `${card.key}`
+        : `${card.key} (usa ${card.borrowedFrom || 'fallback'})`;
+      info.append(title, keyLine);
+      main.appendChild(info);
+
+      const why = document.createElement('p');
+      why.className = 'k-why';
+      why.textContent = card.whyItMatters;
+
+      const metaLine = document.createElement('div');
+      metaLine.className = 'k-meta-line';
+      const loc = document.createElement('span');
+      loc.className = 'badge-out';
+      loc.textContent = card.placementLabel;
+      metaLine.appendChild(loc);
+      for (const t of card.tags.slice(0, 3)) {
+        const tb = document.createElement('span');
+        tb.className = 'badge-out';
+        tb.textContent = `[${t}]`;
+        metaLine.appendChild(tb);
+      }
+
+      const actions = document.createElement('div');
+      actions.className = 'k-actions';
+
+      const editBtn = document.createElement('button');
+      editBtn.type = 'button';
+      editBtn.className = card.key === activeEditKey ? 'active' : '';
+      editBtn.textContent = card.isCovered ? 'SUBSTITUIR' : 'CRIAR NA BANCADA';
+      editBtn.addEventListener('click', () => selectCardForWorkbench(card, true));
+
+      const promptBtn = document.createElement('button');
+      promptBtn.type = 'button';
+      promptBtn.textContent = 'PROMPT';
+      promptBtn.addEventListener('click', () => copyPromptText(card.prompt, promptBtn));
+
+      actions.append(editBtn, promptBtn);
+      el.append(top, main, why, metaLine, actions);
+      return el;
+    }
+
+    function renderKanban() {
+      const kb = buildProceduralKanban(expectedSpecs, currentManifest, activeEditKey);
+
+      document.getElementById('overall-readiness-title').textContent =
+        `PRONTIDÃO PROCEDURAL: ${kb.overall.pct}% (${kb.overall.done}/${kb.overall.total} SPRITES DEDICADOS)`;
+      const p0Badge = document.getElementById('overall-p0-badge');
+      p0Badge.textContent = kb.overall.p0Remaining === 0
+        ? '✓ ZERO AMBIGUIDADES P0!'
+        : `${kb.overall.p0Remaining} P0 PENDENTES (CLAREZA DE TAGS)`;
+
+      // Medidores por bioma/camada
+      const metersEl = document.getElementById('readiness-meters');
+      metersEl.textContent = '';
+      for (const g of Object.values(kb.groups)) {
+        const m = document.createElement('div');
+        m.className = 'meter-card';
+        const t = document.createElement('span');
+        t.className = 'meter-title';
+        t.textContent = g.label;
+        const track = document.createElement('div');
+        track.className = 'meter-bar-track';
+        const fill = document.createElement('div');
+        fill.className = 'meter-bar-fill';
+        fill.style.width = `${g.pct}%`;
+        track.appendChild(fill);
+        const meta = document.createElement('div');
+        meta.className = 'meter-meta';
+        const leftSpan = document.createElement('span');
+        leftSpan.textContent = `${g.done}/${g.total} (${g.pct}%)`;
+        const rightSpan = document.createElement('span');
+        rightSpan.textContent = g.p0Left > 0 ? `${g.p0Left} P0` : 'OK';
+        meta.append(leftSpan, rightSpan);
+        m.append(t, track, meta);
+        metersEl.appendChild(m);
+      }
+
+      // Gaveta de regras espaciais do procgen.js
+      const rulesEl = document.getElementById('rules-drawer');
+      rulesEl.textContent = '';
+      for (const r of kb.spatialRules) {
+        const div = document.createElement('div');
+        div.className = 'rule-item';
+        const st = document.createElement('span');
+        st.className = r.status === 'active' ? 'badge-inv' : 'badge-out';
+        st.textContent = r.status === 'active' ? '✔ ATIVA NO PROCGEN' : '⚠ AGUARDANDO SPRITES P0';
+        const br = document.createElement('strong');
+        br.style.display = 'block';
+        br.style.margin = '4px 0 2px';
+        br.textContent = r.title;
+        const det = document.createElement('span');
+        det.textContent = r.detail;
+        div.append(st, br, det);
+        rulesEl.appendChild(div);
+      }
+
+      const fillCol = (colId, countId, list) => {
+        const filtered = list.filter(matchesFilter);
+        document.getElementById(countId).textContent = String(filtered.length);
+        const container = document.getElementById(colId);
+        container.textContent = '';
+        if (filtered.length === 0) {
+          const empty = document.createElement('small');
+          empty.textContent = 'Nenhum item neste filtro.';
+          container.appendChild(empty);
+          return;
+        }
+        for (const card of filtered) {
+          container.appendChild(createKanbanCardElement(card));
+        }
+      };
+
+      fillCol('col-todo-p0', 'count-p0', kb.columns.todoP0);
+      fillCol('col-todo-p1p2', 'count-p1p2', kb.columns.todoP1P2);
+      fillCol('col-in-progress', 'count-wip', kb.columns.inProgress);
+      fillCol('col-done', 'count-done', kb.columns.done);
+
+      if (kb.columns.inProgress[0]) {
+        renderActiveBrief(kb.columns.inProgress[0]);
       }
     }
 
     function generateSamplePlaceholder() {
       const c = document.createElement('canvas');
-      c.width = 24;
-      c.height = 24;
+      c.width = 20;
+      c.height = 22;
       const ctx = c.getContext('2d');
       ctx.fillStyle = '#FFFFFF';
-      ctx.fillRect(7, 4, 10, 16);
+      ctx.fillRect(6, 3, 8, 3);
+      ctx.fillRect(8, 6, 4, 3);
+      ctx.fillRect(5, 9, 10, 9);
       ctx.fillStyle = '#000000';
-      ctx.fillRect(9, 7, 6, 4);
+      ctx.fillRect(7, 12, 6, 2);
       return c;
     }
 
@@ -279,7 +816,6 @@
       tctx.drawImage(img, 0, 0);
       const srcData = tctx.getImageData(0, 0, tmp.width, tmp.height).data;
 
-      // Auto-crop pixels opacos
       let minX = tmp.width, minY = tmp.height, maxX = -1, maxY = -1;
       for (let y = 0; y < tmp.height; y += 1) {
         for (let x = 0; x < tmp.width; x += 1) {
@@ -309,7 +845,6 @@
       sctx.drawImage(tmp, minX, minY, cw, ch, 0, 0, dw, dh);
       const pixels = sctx.getImageData(0, 0, dw, dh).data;
 
-      // 0 = transp, 1 = preto, 2 = branco
       const pad = outlinePx;
       const gw = dw + pad * 2;
       const gh = dh + pad * 2;
@@ -466,7 +1001,7 @@
         };
       }
 
-      const manifest = {
+      currentManifest = {
         version: 1,
         image: './atlas.png',
         width: atlasCanvas.width,
@@ -476,8 +1011,9 @@
       };
 
       document.getElementById('atlas-count').textContent = String(placements.length);
-      document.getElementById('manifest-preview').value = JSON.stringify(manifest, null, 2);
-      return manifest;
+      document.getElementById('manifest-preview').value = JSON.stringify(currentManifest, null, 2);
+      renderKanban();
+      return currentManifest;
     }
 
     function refreshConversion() {
@@ -514,20 +1050,14 @@
             });
           }
           repackAndRenderAtlas();
-          // Mostra primeiro sprite do atlas na prévia isométrica
-          const first = entriesMap.get('hero_guerreiro') || entriesMap.values().next().value;
-          if (first) {
-            const single = document.createElement('canvas');
-            single.width = first.w;
-            single.height = first.h;
-            single.getContext('2d').drawImage(first.canvas, 0, 0, first.w, first.h, 0, 0, first.w, first.h);
-            currentConvertedCanvas = single;
-            document.getElementById('anchor-x').value = String(first.anchorX);
-            document.getElementById('anchor-y').value = String(first.anchorY);
-            renderIsoPreview();
+          // Seleciona automaticamente o primeiro card P0 pendente na bancada!
+          const kb = buildProceduralKanban(expectedSpecs, currentManifest, null);
+          const firstTodo = kb.columns.todoP0[0] || kb.columns.todoP1P2[0] || kb.columns.done[0];
+          if (firstTodo) {
+            selectCardForWorkbench(firstTodo, false);
           }
           document.getElementById('studio-status').textContent =
-            `Atlas carregado: ${entriesMap.size} chaves prontas para edição local.`;
+            `Atlas carregado (${entriesMap.size} chaves) • Kanban sincronizado com data.js e procgen.js.`;
         };
         img.src = '../../games/tallgarden/assets/atlas.png';
       } catch {
@@ -554,6 +1084,21 @@
 
     populateKeyDropdown();
     loadExistingAtlas();
+
+    document.getElementById('btn-toggle-rules').addEventListener('click', e => {
+      const drawer = document.getElementById('rules-drawer');
+      drawer.hidden = !drawer.hidden;
+      e.currentTarget.classList.toggle('active', !drawer.hidden);
+      e.currentTarget.textContent = drawer.hidden ? '[REGRAS DO PROCGEN: VER]' : '[REGRAS DO PROCGEN: OCULTAR]';
+    });
+
+    document.getElementById('kanban-filters').addEventListener('click', e => {
+      const btn = e.target.closest('[data-filter]');
+      if (!btn) return;
+      activeBiomeFilter = btn.getAttribute('data-filter');
+      document.querySelectorAll('#kanban-filters button').forEach(b => b.classList.toggle('active', b === btn));
+      renderKanban();
+    });
 
     const dropzone = document.getElementById('dropzone');
     const fileInput = document.getElementById('file-input');
@@ -582,17 +1127,14 @@
       document.getElementById(id).addEventListener('input', renderIsoPreview);
     }
     document.getElementById('key-select').addEventListener('change', e => {
-      const existing = entriesMap.get(e.target.value);
-      if (existing) {
-        const single = document.createElement('canvas');
-        single.width = existing.w;
-        single.height = existing.h;
-        single.getContext('2d').drawImage(existing.canvas, 0, 0, existing.w, existing.h, 0, 0, existing.w, existing.h);
-        currentConvertedCanvas = single;
-        document.getElementById('anchor-x').value = String(existing.anchorX);
-        document.getElementById('anchor-y').value = String(existing.anchorY);
-        renderIsoPreview();
-      }
+      const spec = expectedSpecs.find(s => s.key === e.target.value);
+      if (spec) selectCardForWorkbench(
+        buildProceduralKanban(expectedSpecs, currentManifest, null).columns.todoP0.concat(
+          buildProceduralKanban(expectedSpecs, currentManifest, null).columns.todoP1P2,
+          buildProceduralKanban(expectedSpecs, currentManifest, null).columns.done
+        ).find(c => c.key === spec.key) || spec,
+        false
+      );
     });
 
     document.getElementById('btn-upsert-sprite').addEventListener('click', () => {
@@ -611,8 +1153,15 @@
         anchorY: ay,
         source: 'atlas-studio'
       });
+      loadedSourceImg = null;
+      // Avança automaticamente para o próximo card pendente do Kanban!
+      activeEditKey = null;
       repackAndRenderAtlas();
-      document.getElementById('studio-status').textContent = `Chave "${key}" atualizada no atlas em memória.`;
+      const nextKb = buildProceduralKanban(expectedSpecs, currentManifest, null);
+      const nextTodo = nextKb.columns.todoP0[0] || nextKb.columns.todoP1P2[0];
+      if (nextTodo) selectCardForWorkbench(nextTodo, false);
+      document.getElementById('studio-status').textContent =
+        `✔ "${key}" salvo no atlas e movido para PRONTO NO ATLAS! Baixe atlas.png + atlas.json para persistir.`;
     });
 
     document.getElementById('btn-export-png').addEventListener('click', () => {

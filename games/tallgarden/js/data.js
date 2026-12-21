@@ -114,10 +114,10 @@ export const CONFLICTS = Object.freeze([
 ]);
 
 export const KEY_ELEMENTS = Object.freeze([
-  { name: 'Cálice Selado', kind: 'object', sprite: 'prop_altar', tags: ['segredo', 'fragil'] },
-  { name: 'Chave do Farol', kind: 'object', sprite: 'prop_altar', tags: ['segredo', 'arremessavel'] },
-  { name: 'Diário Cifrado', kind: 'object', sprite: 'prop_altar', tags: ['segredo', 'inflamavel'] },
-  { name: 'Líder Infiltrado', kind: 'npc', sprite: 'npc_viajante', tags: ['culpado', 'briguento'] }
+  { name: 'Cálice Selado', kind: 'object', sprite: 'prop_calice', fallbackSprite: 'prop_altar', placement: 'center', tags: ['segredo', 'fragil'] },
+  { name: 'Chave do Farol', kind: 'object', sprite: 'prop_chave', fallbackSprite: 'prop_altar', placement: 'center', tags: ['segredo', 'arremessavel'] },
+  { name: 'Diário Cifrado', kind: 'object', sprite: 'prop_diario', fallbackSprite: 'prop_altar', placement: 'center', tags: ['segredo', 'inflamavel'] },
+  { name: 'Líder Infiltrado', kind: 'npc', sprite: 'npc_lider', fallbackSprite: 'npc_viajante', placement: 'center', tags: ['culpado', 'briguento'] }
 ]);
 
 export const TABOOS = Object.freeze(['fogo', 'barulho', 'alcool', 'furtivo']);
@@ -151,15 +151,17 @@ export const BIOMES = Object.freeze({
     names: ['Taverna do Corvo', 'Estalagem do Cais Baixo', 'Armazém da Neblina', 'Salão das Vigas'],
     exitName: 'Porta dos Fundos',
     exitSprite: 'prop_porta',
+    exitPlacement: 'wall',
     lightName: 'Lareira Acesa',
     lightSprite: 'prop_lareira',
+    lightPlacement: 'wall',
     props: [
-      { name: 'Balcão de Carvalho', sprite: 'prop_balcao', hp: 14, blocks: true, tags: ['cobertura', 'inflamavel'] },
-      { name: 'Mesa de Madeira', sprite: 'prop_mesa', hp: 6, blocks: true, tags: ['fragil', 'inflamavel', 'cobertura'] },
-      { name: 'Cadeira Velha', sprite: 'prop_cadeira', hp: 4, blocks: false, tags: ['fragil', 'arremessavel', 'inflamavel'] },
-      { name: 'Barril de Rum', sprite: 'prop_barril', hp: 5, blocks: true, tags: ['alcool', 'fragil', 'inflamavel'] },
-      { name: 'Jarro de Água', sprite: 'prop_barril', hp: 4, blocks: false, tags: ['liquido', 'fragil', 'arremessavel'] },
-      { name: 'Cofre Oculto', sprite: 'prop_altar', hp: 10, blocks: true, tags: ['segredo', 'trancada'] }
+      { name: 'Balcão de Carvalho', sprite: 'prop_balcao', placement: 'wall', hp: 14, blocks: true, tags: ['cobertura', 'inflamavel'] },
+      { name: 'Mesa de Madeira', sprite: 'prop_mesa', placement: 'center', hp: 6, blocks: true, tags: ['fragil', 'inflamavel', 'cobertura'] },
+      { name: 'Cadeira Velha', sprite: 'prop_cadeira', placement: 'near_table', hp: 4, blocks: false, tags: ['fragil', 'arremessavel', 'inflamavel'] },
+      { name: 'Barril de Rum', sprite: 'prop_barril', placement: 'wall', hp: 5, blocks: true, tags: ['alcool', 'fragil', 'inflamavel'] },
+      { name: 'Jarro de Água', sprite: 'prop_jarro', fallbackSprite: 'prop_barril', placement: 'near_table', hp: 4, blocks: false, tags: ['liquido', 'fragil', 'arremessavel'] },
+      { name: 'Cofre Oculto', sprite: 'prop_cofre', fallbackSprite: 'prop_altar', placement: 'wall', hp: 10, blocks: true, tags: ['segredo', 'trancada'] }
     ]
   },
   cais: {
@@ -168,14 +170,16 @@ export const BIOMES = Object.freeze({
     names: ['Docas do Farol', 'Píer da Maré Alta', 'Mercado Noturno do Cais', 'Trapiche do Sal'],
     exitName: 'Barco de Fuga',
     exitSprite: 'prop_barco',
+    exitPlacement: 'water_edge',
     lightName: 'Poste de Lamparina',
     lightSprite: 'prop_poste',
+    lightPlacement: 'water_edge',
     props: [
-      { name: 'Caixote de Carga', sprite: 'prop_caixote', hp: 6, blocks: true, tags: ['fragil', 'cobertura', 'inflamavel'] },
-      { name: 'Tonel de Óleo', sprite: 'prop_tonel', hp: 5, blocks: true, tags: ['alcool', 'fragil', 'inflamavel'] },
-      { name: 'Balde de Maré', sprite: 'prop_barril', hp: 4, blocks: false, tags: ['liquido', 'arremessavel', 'fragil'] },
-      { name: 'Corda e Lanterna', sprite: 'prop_caixote', hp: 5, blocks: false, tags: ['segredo', 'arremessavel'] },
-      { name: 'Pilha de Redes', sprite: 'prop_caixote', hp: 7, blocks: true, tags: ['cobertura', 'inflamavel'] }
+      { name: 'Caixote de Carga', sprite: 'prop_caixote', placement: 'any', hp: 6, blocks: true, tags: ['fragil', 'cobertura', 'inflamavel'] },
+      { name: 'Tonel de Óleo', sprite: 'prop_tonel', placement: 'wall', hp: 5, blocks: true, tags: ['alcool', 'fragil', 'inflamavel'] },
+      { name: 'Balde de Maré', sprite: 'prop_balde', fallbackSprite: 'prop_barril', placement: 'water_edge', hp: 4, blocks: false, tags: ['liquido', 'arremessavel', 'fragil'] },
+      { name: 'Corda e Lanterna', sprite: 'prop_corda', fallbackSprite: 'prop_caixote', placement: 'water_edge', hp: 5, blocks: false, tags: ['segredo', 'arremessavel'] },
+      { name: 'Pilha de Redes', sprite: 'prop_redes', fallbackSprite: 'prop_caixote', placement: 'water_edge', hp: 7, blocks: true, tags: ['cobertura', 'inflamavel'] }
     ]
   },
   ruinas: {
@@ -184,14 +188,16 @@ export const BIOMES = Object.freeze({
     names: ['Base do Farol Antigo', 'Cripta da Cinza', 'Pátio Abandonado', 'Claustro de Pedra'],
     exitName: 'Escadaria de Pedra',
     exitSprite: 'prop_escada',
+    exitPlacement: 'wall',
     lightName: 'Tocha de Parede',
     lightSprite: 'prop_tocha',
+    lightPlacement: 'wall',
     props: [
-      { name: 'Pilar Rachado', sprite: 'prop_pilar', hp: 16, blocks: true, tags: ['cobertura'] },
-      { name: 'Altar Selado', sprite: 'prop_altar', hp: 12, blocks: true, tags: ['segredo', 'cobertura'] },
-      { name: 'Urna de Óleo', sprite: 'prop_barril', hp: 4, blocks: false, tags: ['alcool', 'fragil', 'arremessavel'] },
-      { name: 'Pia de Água Benta', sprite: 'prop_barril', hp: 8, blocks: true, tags: ['liquido', 'cobertura'] },
-      { name: 'Estátua Corroída', sprite: 'prop_pilar', hp: 8, blocks: true, tags: ['fragil', 'cobertura'] }
+      { name: 'Pilar Rachado', sprite: 'prop_pilar', placement: 'center', hp: 16, blocks: true, tags: ['cobertura'] },
+      { name: 'Altar Selado', sprite: 'prop_altar', placement: 'center', hp: 12, blocks: true, tags: ['segredo', 'cobertura'] },
+      { name: 'Urna de Óleo', sprite: 'prop_urna', fallbackSprite: 'prop_barril', placement: 'wall', hp: 4, blocks: false, tags: ['alcool', 'fragil', 'arremessavel'] },
+      { name: 'Pia de Água Benta', sprite: 'prop_pia', fallbackSprite: 'prop_barril', placement: 'center', hp: 8, blocks: true, tags: ['liquido', 'cobertura'] },
+      { name: 'Estátua Corroída', sprite: 'prop_estatua', fallbackSprite: 'prop_pilar', placement: 'wall', hp: 8, blocks: true, tags: ['fragil', 'cobertura'] }
     ]
   }
 });

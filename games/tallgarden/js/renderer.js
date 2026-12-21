@@ -564,8 +564,17 @@ export function createTallgardenRenderer(canvas, opts = {}) {
         }
       }
 
-      const sprKey = ent.kind === 'object' && ent.tags?.includes('quebrado') ? 'prop_quebrado' : ent.sprite;
-      const spr = atlas.get(sprKey, frame);
+      let spr = null;
+      if (ent.kind === 'object' && ent.tags?.includes('quebrado')) {
+        spr =
+          (atlas.hasAtlasSprite(`${ent.sprite}_quebrado`) && atlas.get(`${ent.sprite}_quebrado`, frame)) ||
+          (ent.fallbackSprite && atlas.hasAtlasSprite(`${ent.fallbackSprite}_quebrado`) && atlas.get(`${ent.fallbackSprite}_quebrado`, frame)) ||
+          atlas.get('prop_quebrado', frame);
+      } else if (ent.tags?.includes('saida') && !ent.tags?.includes('trancada') && atlas.hasAtlasSprite(`${ent.sprite}_aberta`)) {
+        spr = atlas.get(`${ent.sprite}_aberta`, frame);
+      } else {
+        spr = atlas.get(ent.sprite, frame, ent.fallbackSprite || null);
+      }
       let spriteTopY = footY - 18;
       if (spr) {
         const anchorX = spr._anchorX ?? Math.round(spr.width / 2);
