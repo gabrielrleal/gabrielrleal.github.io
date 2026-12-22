@@ -7,6 +7,47 @@ Com estética minimalista de livro ilustrado, o jogo transforma cada partida em 
 
 ---
 
+## 📸 Capturas de Tela
+
+| Tela Inicial (Landing) | Lobby na TV (1280×720) | Controle no Celular (390×844) |
+| :---: | :---: | :---: |
+| ![Tela Inicial](docs/print-landing.png) | ![Lobby na TV](docs/print-tv-lobby.png) | ![Controle no Celular](docs/print-phone.png) |
+
+### Fluxo de Gameplay na TV
+
+| Apresentação do Elenco (`intro_cast`) | Cena e Visitante (`scene_setup`) | Escolha / Reação (`scene_choose`) |
+| :---: | :---: | :---: |
+| ![Apresentação do Elenco](docs/print-gameplay-intro.png) | ![Cena e Visitante](docs/print-gameplay-scene.png) | ![Escolha de Reação](docs/print-gameplay-choose.png) |
+
+| Revelação e Desfecho (`scene_reveal`) | Fim de Capítulo (`chapter_end`) |
+| :---: | :---: |
+| ![Revelação e Desfecho](docs/print-gameplay-reveal.png) | ![Fim de Capítulo](docs/print-gameplay-chapter-end.png) |
+
+---
+
+## ⚙️ Parametrização (`js/config.js`)
+
+Todos os limites de partida, prefixo de rede e tempos de leitura na TV ficam centralizados em `games/masmorra-do-caos/js/config.js` (`GAME_CONFIG`):
+
+| Parâmetro | Padrão | Descrição |
+| :--- | :--- | :--- |
+| `minPlayers` | `2` | Mínimo de jogadores para iniciar a partida |
+| `maxPlayers` | `6` | Máximo de jogadores suportados na sala |
+| `climaxChapter` | `4` | Capítulo em que o clímax da história é ativado |
+| `peerPrefix` | `'arcana-euv-'` | Prefixo usado na criação da sala PeerJS |
+| `roomCodeLength` | `4` | Quantidade de caracteres do código da sala |
+| `timers.introTitleMs` | `4000` | Tempo de exibição do título de abertura (ms) |
+| `timers.introCastStepMs` | `2000` | Intervalo entre a apresentação de cada personagem (ms) |
+| `timers.introCastDoneMs` | `3500` | Pausa após apresentar todo o elenco (ms) |
+| `timers.sceneSetupMs` | `7000` | Tempo de leitura da narração inicial da cena (ms) |
+| `timers.sceneChooseSeconds` | `30` | Tempo limite para escolha no celular (segundos) |
+| `timers.sceneChooseBotsOnlyMs` | `2500` | Tempo de espera quando há apenas bots na sala (ms) |
+| `timers.sceneRevealMs` | `5500` | Tempo de leitura do desfecho da cena (ms) |
+| `timers.chapterEndVoteMs` | `25000` | Tempo automático da votação de destino no celular (ms) |
+| `timers.countdownTickWarningSeconds` | `5` | Segundos finais em que o som de contagem toca |
+
+---
+
 ## 🎮 Como Jogar
 
 1. **Lobby na TV:** abra o jogo em modo TV. Escaneie o QR Code (ou digite o código de 4 letras) no celular para entrar, ou clique em **🤖 Completar com Bots** para testar solo. Mínimo de **2** e máximo de **6** pessoas.
@@ -26,6 +67,7 @@ games/masmorra-do-caos/
 ├── game-state.js           # Máquina de estados (StoryState) e histórico da campanha
 ├── js/
 │   ├── main.js             # Roteamento de telas, eventos DOM e navegação por controle remoto
+│   ├── config.js           # Parâmetros centralizados (jogadores, sala e tempos de leitura)
 │   ├── tv-host.js          # Controlador da TV, timers de ritmo, PeerJS host e renderização
 │   ├── phone-controller.js # Controle P2P no celular (entrada, 1 toque, reconexão e cópia)
 │   ├── protocol.js         # Validação/sanitização de mensagens e buildStateDelta()

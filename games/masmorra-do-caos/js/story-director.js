@@ -167,12 +167,95 @@ export function createDirectorState() {
   return {
     metrics: { chaos: 0, fame: 0, heat: 0 },
     relationships: {},
+    playerRelations: {}, // `${idA}|${idB}` -> { type: 'ally'|'rival', reason, placeName, chapter }
+    socialEvents: [],
     seenIntruderIds: [],
     usedArchetypes: [],
     lastCallbackChapter: -10,
     spotlightCounts: {}, // playerId -> vezes que protagonizou desfecho
     contrastIndex: 0
   };
+}
+
+function relationKey(idA, idB) {
+  return idA < idB ? `${idA}|${idB}` : `${idB}|${idA}`;
+}
+
+export function resolveSocialConflict({
+  leadBeat,
+  allyBeat = null,
+  contrastBeat = null,
+  director,
+  place,
+  chapterNumber
+}) {
+  if (!director.playerRelations) director.playerRelations = {};
+  if (!director.socialEvents) director.socialEvents = [];
+
+  if (allyBeat && leadBeat && allyBeat.playerId !== leadBeat.playerId) {
+    const key = relationKey(leadBeat.playerId, allyBeat.playerId);
+    director.playerRelations[key] = {
+      type: 'ally',
+      reason: 'aliança',
+      placeName: place.shortName,
+      chapter: chapterNumber,
+      names: [leadBeat.name, allyBeat.name]
+    };
+  }
+
+  if (!contrastBeat || !leadBeat || contrastBeat.playerId === leadBeat.playerId) {
+    return '';
+  }
+
+  const key = relationKey(leadBeat.playerId, contrastBeat.playerId);
+  const prevRel = director.playerRelations[key];
+  const callbackPrefix =
+    prevRel && prevRel.chapter < chapterNumber
+      ? ` (ressentimento desde ${prevRel.placeName}!)`
+      : '';
+
+  const vLead = leadBeat.vibe;
+  const vCon = contrastBeat.vibe;
+  let line = '';
+  let relType = null;
+  let reason = '';
+
+  if ((vLead === 'caos' && vCon === 'charme') || (vLead === 'charme' && vCon === 'caos')) {
+    const chaosName = vLead === 'caos' ? leadBeat.name : contrastBeat.name;
+    const charmName = vLead === 'charme' ? leadBeat.name : contrastBeat.name;
+    relType = 'rival';
+    reason = 'traição';
+    line = ` Mas ${chaosName} estragou o charme de ${charmName} na hora H${callbackPrefix}!`;
+  } else if (vCon === 'fuga' || vLead === 'fuga') {
+    const runner = vCon === 'fuga' ? contrastBeat.name : leadBeat.name;
+    const leftBehind = vCon === 'fuga' ? leadBeat.name : contrastBeat.name;
+    relType = 'rival';
+    reason = 'abandono';
+    line = ` Enquanto isso, ${runner} deu no pé e deixou ${leftBehind} segurando a bomba${callbackPrefix}!`;
+  } else if (vLead !== vCon) {
+    relType = 'rival';
+    reason = 'atrito';
+    line = ` ${contrastBeat.name} tentou ir para o outro lado e quase atrapalhou ${leadBeat.name}${callbackPrefix}.`;
+  }
+
+  if (relType) {
+    director.playerRelations[key] = {
+      type: relType,
+      reason,
+      placeName: place.shortName,
+      chapter: chapterNumber,
+      names: [leadBeat.name, contrastBeat.name]
+    };
+    director.socialEvents.push({
+      chapter: chapterNumber,
+      type: relType,
+      reason,
+      actorA: leadBeat.name,
+      actorB: contrastBeat.name
+    });
+  }
+
+  return line;
 }
 
 export function pickSceneArchetype(director, chapterNumber, rng = Math.random) {
@@ -417,6 +500,15 @@ export function resolveDirectedOutcome({
               ? 'crown'
               : null;
 
+  const socialLine = resolveSocialConflict({
+    leadBeat,
+    allyBeat,
+    contrastBeat,
+    director,
+    place,
+    chapterNumber
+  });
+
   if (forcedPlaceId === 'masmorra') {
     return {
       vibe: 'caos',
@@ -465,8 +557,9 @@ export function resolveDirectedOutcome({
     rng
   );
 
-  // Contraste sempre cita a AÇÃO REAL da minoria e alterna o conector sem repetir!
-  if (contrastBeat && contrastBeat.vibe !== dominantVibe && contrastBeat.actionPast) {
+  if (socialLine) {
+    ending = `${ending}${socialLine}`;
+  } else if (contrastBeat && contrastBeat.vibe !== dominantVibe && contrastBeat.actionPast) {
     const tpl = CONTRAST_CONNECTORS[director.contrastIndex % CONTRAST_CONNECTORS.length];
     director.contrastIndex += 1;
     const extra = tpl

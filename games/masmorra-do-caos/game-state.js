@@ -13,9 +13,11 @@ import {
   resolveDirectedOutcome
 } from './js/story-director.js';
 
-const MAX_PLAYERS = 6;
-const MIN_PLAYERS = 2;
-export const CLIMAX_CHAPTER = 4;
+import { GAME_CONFIG } from './js/config.js';
+
+const MAX_PLAYERS = GAME_CONFIG.maxPlayers;
+const MIN_PLAYERS = GAME_CONFIG.minPlayers;
+export const CLIMAX_CHAPTER = GAME_CONFIG.climaxChapter;
 
 function pickRandom(list, rng) {
   if (!Array.isArray(list) || list.length === 0) return null;
@@ -524,6 +526,24 @@ export class StoryState {
         awards.push({ title: fallbackTitles[fbIdx % fallbackTitles.length], player: p.name, detail: 'presença VIP' });
         fbIdx += 1;
       }
+    }
+
+    const socialEvents = this.director?.socialEvents || [];
+    const betrayal = socialEvents.find(e => e.reason === 'traição');
+    if (betrayal) {
+      awards.push({
+        title: '🗡️ Maior Traição',
+        player: betrayal.actorB,
+        detail: `estragou o plano de ${betrayal.actorA}`
+      });
+    }
+    const abandon = socialEvents.find(e => e.reason === 'abandono');
+    if (abandon) {
+      awards.push({
+        title: '🏃 Rei do Abandono',
+        player: abandon.actorB,
+        detail: `deixou ${abandon.actorA} na mão`
+      });
     }
 
     this.awards = awards;

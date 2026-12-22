@@ -477,6 +477,57 @@ export function renderSceneSvg(snapshot) {
         .join('')
     : '';
 
+function renderStorybookBg(artType) {
+  const skyByType = {
+    taverna: '#F5E6D3',
+    mercado: '#E8F3EE',
+    porto: '#DCEEF8',
+    navio: '#D4E9F7',
+    ponte: '#E4F0E8',
+    praca: '#F6ECD9',
+    banquete: '#F7E4EA',
+    masmorra: '#E3E0EC',
+    porao: '#EAE3DA'
+  };
+  const bg = skyByType[artType] || '#F4EDE0';
+
+  if (artType === 'taverna' || artType === 'porao') {
+    return `
+      <rect x="40" y="24" width="880" height="352" fill="${bg}"/>
+      <rect x="40" y="270" width="880" height="106" fill="#DEC7A8"/>
+      <rect x="80" y="60" width="120" height="130" rx="60" fill="#FFF7E8" stroke="#C9AE8C" stroke-width="3"/>
+      <line x1="140" y1="60" x2="140" y2="190" stroke="#C9AE8C" stroke-width="2.5"/>
+      <line x1="80" y1="125" x2="200" y2="125" stroke="#C9AE8C" stroke-width="2.5"/>
+      <ellipse cx="790" cy="240" rx="46" ry="54" fill="#C99B6B" stroke="#8C6239" stroke-width="3"/>
+      <line x1="746" y1="225" x2="834" y2="225" stroke="#8C6239" stroke-width="3"/>
+      <line x1="746" y1="255" x2="834" y2="255" stroke="#8C6239" stroke-width="3"/>
+    `;
+  }
+  if (artType === 'porto' || artType === 'navio') {
+    return `
+      <rect x="40" y="24" width="880" height="352" fill="${bg}"/>
+      <circle cx="770" cy="92" r="36" fill="#FFE699"/>
+      <path d="M40 245 Q180 225 320 245 T600 245 T920 245 L920 376 L40 376 Z" fill="#9FD3EE"/>
+      <path d="M40 275 Q190 258 340 275 T640 275 T920 275 L920 376 L40 376 Z" fill="#7EC0E4"/>
+      <rect x="40" y="300" width="880" height="76" fill="#D9B99B"/>
+    `;
+  }
+  if (artType === 'banquete' || artType === 'masmorra') {
+    return `
+      <rect x="40" y="24" width="880" height="352" fill="${bg}"/>
+      <rect x="40" y="275" width="880" height="101" fill="${artType === 'masmorra' ? '#C9C4D6' : '#EED1DA'}"/>
+      <path d="M120 275 L120 120 A60 60 0 0 1 240 120 L240 275 Z" fill="#FFF8F2" opacity="0.55"/>
+      <path d="M700 275 L700 120 A60 60 0 0 1 820 120 L820 275 Z" fill="#FFF8F2" opacity="0.55"/>
+    `;
+  }
+  return `
+    <rect x="40" y="24" width="880" height="352" fill="${bg}"/>
+    <circle cx="150" cy="95" r="34" fill="#FFE8A3"/>
+    <path d="M40 270 Q240 205 460 255 T920 240 L920 376 L40 376 Z" fill="#CBE4C8"/>
+    <rect x="40" y="285" width="880" height="91" fill="#E8DCC8"/>
+  `;
+}
+
   return `<svg viewBox="0 0 960 400" class="story-svg" role="img" aria-label="${escapeHtml(place.name || 'Cena')}">
     <defs>
       <clipPath id="stageClip">
@@ -484,13 +535,8 @@ export function renderSceneSvg(snapshot) {
       </clipPath>
     </defs>
     <g clip-path="url(#stageClip)">
-      <!-- Fallback creme + Cenário Pintado em JPEG 960x400 leve -->
-      <rect x="40" y="24" width="880" height="352" fill="#F4EDE0"/>
-      ${
-        hasPaintedAsset
-          ? `<image href="./assets/scenes/${escapeHtml(artType)}.jpg" x="40" y="24" width="880" height="352" preserveAspectRatio="xMidYMid slice"/>`
-          : renderFallbackLinelessBg(artType)
-      }
+      <!-- Cenário ilustrado em SVG estilo livro infantil -->
+      ${renderStorybookBg(artType)}
       ${renderWeatherAndWorldOverlay(weather, showWantedPoster)}
       ${renderSceneEffectsOverlay(snapshot.sceneEffect)}
     </g>

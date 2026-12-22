@@ -1,4 +1,5 @@
 import { StoryState } from '../game-state.js';
+import { GAME_CONFIG } from './config.js';
 import { downloadChroniclePng } from './chronicle-card.js';
 import { renderAvatarSvg, renderCastSvg, renderSceneSvg } from './illustrations.js';
 import { buildStateDelta, validateClientMessage } from './protocol.js';
@@ -11,12 +12,12 @@ import {
   showToast
 } from './utils.js';
 
-const PEER_PREFIX = 'arcana-euv-';
+const PEER_PREFIX = GAME_CONFIG.peerPrefix;
 
 function randomRoomCode() {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   let out = '';
-  for (let i = 0; i < 4; i += 1) {
+  for (let i = 0; i < GAME_CONFIG.roomCodeLength; i += 1) {
     out += chars[Math.floor(Math.random() * chars.length)];
   }
   return out;
@@ -365,51 +366,51 @@ export const TV = {
     this.clearTimers();
     if (this.paused) return;
 
+    const { timers } = GAME_CONFIG;
     const p = this.state.phase;
     if (p === 'intro_title') {
-      this.stepTimer = setTimeout(() => this.advanceStep(), 2400);
+      this.stepTimer = setTimeout(() => this.advanceStep(), timers.introTitleMs);
       return;
     }
     if (p === 'intro_cast') {
       const done = this.state.castRevealIndex >= this.state.players.length;
-      this.stepTimer = setTimeout(() => this.advanceStep(), done ? 2000 : 1200);
+      this.stepTimer = setTimeout(() => this.advanceStep(), done ? timers.introCastDoneMs : timers.introCastStepMs);
       return;
     }
     if (p === 'scene_setup') {
-      this.stepTimer = setTimeout(() => this.advanceStep(), 3800);
+      this.stepTimer = setTimeout(() => this.advanceStep(), timers.sceneSetupMs);
       return;
     }
     if (p === 'scene_choose') {
       const humans = this.state.players.filter(pl => !pl.isBot && pl.connected !== false);
       if (humans.length === 0) {
-        this.stepTimer = setTimeout(() => this.advanceStep(), 1800);
+        this.stepTimer = setTimeout(() => this.advanceStep(), timers.sceneChooseBotsOnlyMs);
         return;
       }
-      this.secondsLeft = 20;
+      this.secondsLeft = timers.sceneChooseSeconds;
       this.updateTimerLabel();
       this.countdownInterval = setInterval(() => {
         this.secondsLeft = Math.max(0, this.secondsLeft - 1);
-        if (this.secondsLeft > 0 && this.secondsLeft <= 5) Sound.tick();
+        if (this.secondsLeft > 0 && this.secondsLeft <= timers.countdownTickWarningSeconds) Sound.tick();
         this.updateTimerLabel();
       }, 1000);
-      this.chooseTimer = setTimeout(() => this.advanceStep(), 20000);
+      this.chooseTimer = setTimeout(() => this.advanceStep(), timers.sceneChooseSeconds * 1000);
       return;
     }
     if (p === 'scene_reveal') {
-      this.stepTimer = setTimeout(() => this.advanceStep(), 2400);
+      this.stepTimer = setTimeout(() => this.advanceStep(), timers.sceneRevealMs);
       return;
     }
     if (p === 'chapter_end') {
       const humans = this.state.players.filter(pl => !pl.isBot && pl.connected !== false);
       if (humans.length > 0) {
-        // Timer automático de 15s na votação pelo celular (zero dependência de controle remoto!)
         this.chooseTimer = setTimeout(() => {
           this.state.resolveNextVote();
           Sound.pageTurn();
           this.broadcastState();
           this.renderAll();
           this.scheduleNextAutoStep();
-        }, 15000);
+        }, timers.chapterEndVoteMs);
       }
     }
   },
@@ -452,6 +453,14 @@ export const TV = {
       const showGoal = Boolean(snap.nightGoal && snap.phase !== 'lobby' && snap.phase !== 'intro_title' && snap.phase !== 'chronicle');
       goalEl.textContent = showGoal ? `🎯 ${snap.nightGoal}` : '';
       goalEl.classList.toggle('hidden', !showGoal);
+    }
+
+    const metricsEl = document.getElementById('tv-world-metrics');
+    if (metricsEl) {
+      const m = this.state.director?.metrics;
+      const showMetrics = Boolean(m && snap.phase !== 'lobby' && snap.phase !== 'intro_title' && snap.phase !== 'chronicle' && (m.chaos > 0 || m.fame > 0 || m.heat > 0));
+      metricsEl.textContent = showMetrics ? `🔥 Caos ${m.chaos} · ⭐ Fama ${m.fame} · 🚨 Suspeita ${m.heat}` : '';
+      metricsEl.classList.toggle('hidden', !showMetrics);
     }
 
     const tvScreen = document.getElementById('screen-tv');
