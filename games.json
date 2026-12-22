@@ -30,13 +30,5 @@
     "icon": "🪄",
     "path": "./games/magos-do-caderno/index.html",
     "enabled": true
-  },
-  {
-    "id": "tallgarden",
-    "title": "Tallgarden",
-    "description": "RPG noir 1-bit procedural em 3 atos. Cada partida gera novos cenários, segredos e caos sistêmico.",
-    "icon": "🕯️",
-    "path": "./games/tallgarden/index.html",
-    "enabled": true
   }
 ]
