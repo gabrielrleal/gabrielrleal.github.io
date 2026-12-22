@@ -81,6 +81,46 @@ function makeBlocks(current, max, slots = 6) {
   return `[${'■'.repeat(filled)}${'□'.repeat(slots - filled)}]`;
 }
 
+function normalizeLogText(str) {
+  return String(str || '').replace(/\s+/g, ' ').trim().toLowerCase();
+}
+
+export function buildVisibleLogChips(turnLog = [], activeHeadline = '', activeBannerText = '') {
+  const normHeadline = normalizeLogText(activeHeadline);
+  const normBanner = normalizeLogText(activeBannerText);
+  const bannerIsTaboo = normBanner.includes('tabu');
+  const seen = new Set();
+  const filtered = [];
+
+  for (let i = turnLog.length - 1; i >= 0; i -= 1) {
+    const item = turnLog[i];
+    if (!item || !item.text) continue;
+    const norm = normalizeLogText(item.text);
+    if (!norm || seen.has(norm)) continue;
+    // Não duplica no último chip a manchete já exibida logo acima
+    if (normHeadline && norm === normHeadline) continue;
+    // Não duplica o banner central [!] TABU VIOLADO enquanto ele está ativo na tela
+    if (bannerIsTaboo && norm.includes('tabu violado')) continue;
+    if (normBanner && norm === normBanner) continue;
+
+    seen.add(norm);
+    filtered.push(item);
+    if (filtered.length >= 3) break;
+  }
+
+  return filtered.reverse();
+}
+
+export function areAllPlayersReady(state) {
+  if (!state || !Array.isArray(state.players) || state.players.length === 0) return false;
+  return state.players.every(p => p.isBot || !p.connected || Boolean(state.pendingActions?.[p.id]));
+}
+
+export function formatPlanningTimerLabel(secondsLeft, allReady = false) {
+  const sec = Math.max(0, Math.ceil(Number(secondsLeft) || 0));
+  return allReady ? `RESOLVENDO EM ${sec}s` : `${sec}s`;
+}
+
 function showToast(msg) {
   const el = document.getElementById('tg-toast');
   if (!el) return;
@@ -147,7 +187,7 @@ export const TV = {
           if (this.state?.phase === 'LOBBY') this.renderLobby();
           else if (this.state) this.renderHud();
         },
-        onEvent: evt => this.handleLiveEvent(evt)
+        onEvent: (evt, meta) => this.handleLiveEvent(evt, meta)
       });
       this.renderer.setState(this.state);
       this.renderer.start();
@@ -169,20 +209,24 @@ export const TV = {
     document.getElementById('tv-act-goal')?.classList.toggle('hidden', which !== 'stage');
   },
 
-  pushTurnLog(text, kind = 'normal') {
+  pushTurnLog(text, kind = 'normal', activeBannerOverride = '') {
     if (!text) return;
     this.turnLog.push({ text, kind });
-    if (this.turnLog.length > 3) {
-      this.turnLog = this.turnLog.slice(-3);
+    if (this.turnLog.length > 8) {
+      this.turnLog = this.turnLog.slice(-8);
     }
-    this.renderTurnLog();
+    this.renderTurnLog(activeBannerOverride);
   },
 
-  renderTurnLog() {
+  renderTurnLog(activeBannerOverride = '') {
     const logEl = document.getElementById('tv-turn-log');
     if (!logEl) return;
+    const headline = document.getElementById('tv-narration')?.textContent || '';
+    const activeBanner = activeBannerOverride || this.renderer?.getActiveBannerText?.() || '';
+    const visible = buildVisibleLogChips(this.turnLog, headline, activeBanner);
+
     logEl.textContent = '';
-    for (const item of this.turnLog) {
+    for (const item of visible) {
       const chip = document.createElement('span');
       chip.className = `log-chip${item.kind === 'roll' ? ' log-roll' : item.kind === 'alert' ? ' log-alert' : ''}`;
       chip.textContent = item.text;
@@ -190,9 +234,10 @@ export const TV = {
     }
   },
 
-  handleLiveEvent(evt) {
+  handleLiveEvent(evt, meta = {}) {
     if (!evt || !this.state) return;
     const narration = document.getElementById('tv-narration');
+    const activeBanner = meta?.activeBannerText || '';
 
     if (evt.type === 'ROLL_D20') {
       playDiceRoll(evt.outcome);
@@ -207,14 +252,14 @@ export const TV = {
             : 'FALHOU';
       const rollSummary = `${evt.actorName} • ${evt.verb} → ${evt.targetName}: D20 ${evt.roll}${sign}=${total} vs CD ${evt.dc} (${outTxt})`;
       if (narration) narration.textContent = rollSummary;
-      this.pushTurnLog(`D20 ${evt.actorName}: ${total} vs CD ${evt.dc} (${outTxt})`, evt.outcome === 'CRIT_FAIL' ? 'alert' : 'roll');
+      this.pushTurnLog(`D20 ${evt.actorName}: ${total} vs CD ${evt.dc} (${outTxt})`, evt.outcome === 'CRIT_FAIL' ? 'alert' : 'roll', activeBanner);
       return;
     }
 
     if (evt.type === 'NARRATION' && evt.text) {
       this.state.lastNarration = evt.text;
       if (narration) narration.textContent = evt.text;
-      this.pushTurnLog(evt.text, 'normal');
+      this.pushTurnLog(evt.text, 'normal', activeBanner);
       return;
     }
 
@@ -237,13 +282,13 @@ export const TV = {
 
     if (evt.type === 'TABOO_ALERT') {
       playTabooAlert();
-      this.pushTurnLog(`[!] TABU VIOLADO: [${String(evt.tag).toUpperCase()}]!`, 'alert');
       this.renderTopbarAndNarration();
+      this.pushTurnLog(`[!] TABU VIOLADO: [${String(evt.tag).toUpperCase()}]!`, 'alert', activeBanner);
       return;
     }
 
     if (evt.type === 'BANNER' && evt.text) {
-      this.pushTurnLog(evt.text, 'alert');
+      this.pushTurnLog(evt.text, 'alert', activeBanner);
       return;
     }
 
@@ -601,9 +646,20 @@ export const TV = {
 
     const timerPill = document.getElementById('tv-timer-pill');
     const actionBtn = document.getElementById('btn-tv-action');
+    // Com apenas bots, dá 10s confortáveis para o jogador ler o cenário na TV (ou Enter imediato)
+    const allBots = this.state.players.every(p => p.isBot);
+    if (allBots) {
+      this.planningLeft = 10;
+    }
+
+    const syncTimerText = () => {
+      if (!timerPill) return;
+      timerPill.textContent = formatPlanningTimerLabel(this.planningLeft, areAllPlayersReady(this.state));
+    };
+
     if (timerPill) {
       timerPill.classList.remove('hidden');
-      timerPill.textContent = `${this.planningLeft}s`;
+      syncTimerText();
     }
     if (actionBtn) {
       actionBtn.textContent = '[▶ RESOLVER TURNO]';
@@ -611,16 +667,9 @@ export const TV = {
       actionBtn.focus();
     }
 
-    // Com apenas bots, dá 10s confortáveis para o jogador ler o cenário na TV (ou Enter imediato)
-    const allBots = this.state.players.every(p => p.isBot);
-    if (allBots) {
-      this.planningLeft = 10;
-      if (timerPill) timerPill.textContent = `${this.planningLeft}s`;
-    }
-
     this.planningTimer = setInterval(() => {
       this.planningLeft -= 1;
-      if (timerPill) timerPill.textContent = `${Math.max(0, this.planningLeft)}s`;
+      syncTimerText();
       if (this.planningLeft <= 0) {
         this.executeTurnResolution();
       }
@@ -694,6 +743,7 @@ export const TV = {
     if (narration) {
       narration.textContent = this.state.lastNarration || 'Escolha seu próximo movimento no celular.';
     }
+    this.renderTurnLog();
   },
 
   renderHud() {

@@ -506,3 +506,113 @@ test('Tallgarden: manifesto atlas.json, fallback resiliente e auditor de sprites
   assert.equal(sound.isSoundMuted(), true);
   assert.equal(sound.setSoundMuted(false), false);
 });
+
+test('Tallgarden Parte 2: etiquetas com badge separado (! NÊM, sem !CAIS), leader lines, HP crítico, chips sem duplicação e timer TV', async () => {
+  const renderer = await loadEsm('games/tallgarden/js/renderer.js');
+  const tvHost = await loadEsm('games/tallgarden/js/tv-host.js');
+
+  // 1. Zoom dinâmico (~+30% em salas 8x8 -> tileW = 52 vs base 40)
+  const m8 = renderer.getRoomMetrics({ width: 8, height: 8, biome: 'interior' });
+  const m9 = renderer.getRoomMetrics({ width: 9, height: 9, biome: 'cais' });
+  assert.equal(m8.tileW, 52);
+  assert.equal(m9.tileW, 48);
+
+  // 2. Formatação de etiquetas: badge separado das letras (evita !BRAM parecer IBRAM) e sem truncar em palavras do cenário (!CAIS)
+  const nemesisLbl = renderer.formatEntityCanvasLabel({
+    kind: 'npc',
+    name: 'Sobrevivente do Cais (Nêmesis)',
+    hp: 14,
+    maxHp: 14,
+    tags: ['hostil']
+  });
+  assert.equal(nemesisLbl.badge, '!');
+  assert.equal(nemesisLbl.text, 'NÊM');
+  assert.doesNotMatch(nemesisLbl.text, /^!|CAIS/);
+
+  const guardLbl = renderer.formatEntityCanvasLabel({
+    kind: 'npc',
+    name: 'Guarda Bram',
+    hp: 14,
+    maxHp: 14,
+    tags: ['hostil']
+  });
+  assert.equal(guardLbl.badge, '!');
+  assert.equal(guardLbl.text, 'BRAM');
+
+  const reinfLbl = renderer.formatEntityCanvasLabel({
+    kind: 'npc',
+    name: 'Reforço (Guarda do Sal)',
+    hp: 13,
+    maxHp: 13,
+    tags: ['hostil']
+  });
+  assert.equal(reinfLbl.badge, '!');
+  assert.equal(reinfLbl.text, 'REF');
+
+  const leaderLbl = renderer.formatEntityCanvasLabel({
+    kind: 'npc',
+    name: 'Líder Infiltrado',
+    hp: 16,
+    maxHp: 16,
+    tags: ['hostil', 'chave_ato3']
+  });
+  assert.equal(leaderLbl.badge, '!');
+  assert.equal(leaderLbl.text, 'LÍD');
+
+  // 3. Sinal de HP crítico (<= 30%, ex: Diego 4/18)
+  const critHero = renderer.formatEntityCanvasLabel({
+    kind: 'hero',
+    shortName: 'Diego',
+    roleId: 'clerigo',
+    hp: 4,
+    maxHp: 18,
+    tags: []
+  });
+  assert.equal(critHero.criticalHp, true);
+  assert.equal(critHero.badge, '+');
+  assert.equal(critHero.text, 'DIE');
+  assert.equal(critHero.borderColor, '#eb4d4b');
+
+  // 4. Resolução de colisão 2D com leader line quando etiqueta é deslocada
+  const placed = renderer.layoutCanvasLabels([
+    { sx: 200, topY: 120, w: 28, h: 10, text: 'LUC', borderColor: '#3fa7d6', textColor: '#f2efe9' },
+    { sx: 202, topY: 120, w: 28, h: 10, text: 'DIE', borderColor: '#f7c948', textColor: '#f2efe9' }
+  ]);
+  assert.equal(placed.length, 2);
+  assert.equal(placed[0].displaced, false);
+  assert.equal(placed[1].displaced, true, 'segunda etiqueta sobreposta deve desviar e ativar leader line');
+
+  // 5. Chips do log inferior: sem duplicar a manchete ativa nem o banner central [!] TABU VIOLADO
+  const rawLog = [
+    { text: 'D20 Lucas: 18 vs CD 12 (SUCESSO)', kind: 'roll' },
+    { text: '[!] TABU VIOLADO: [ALCOOL]!', kind: 'alert' },
+    { text: 'Guarda Bram golpeou Diego (-3 PV).', kind: 'normal' }
+  ];
+  const visibleDuringTaboo = tvHost.buildVisibleLogChips(
+    rawLog,
+    'Guarda Bram golpeou Diego (-3 PV).',
+    '[!] TABU VIOLADO: [ALCOOL]'
+  );
+  assert.equal(visibleDuringTaboo.length, 1);
+  assert.equal(visibleDuringTaboo[0].text, 'D20 Lucas: 18 vs CD 12 (SUCESSO)');
+
+  // Assim que o banner central expira e a manchete muda, os eventos anteriores reaparecem sem corte
+  const visibleAfter = tvHost.buildVisibleLogChips(
+    rawLog,
+    'Escolha seu próximo movimento no celular.',
+    ''
+  );
+  assert.equal(visibleAfter.length, 3);
+  assert.ok(visibleAfter.some(c => c.text === 'Guarda Bram golpeou Diego (-3 PV).'));
+
+  // 6. Timer explícito quando todos os jogadores estão prontos
+  assert.equal(tvHost.formatPlanningTimerLabel(7, true), 'RESOLVENDO EM 7s');
+  assert.equal(tvHost.formatPlanningTimerLabel(25, false), '25s');
+  assert.equal(
+    tvHost.areAllPlayersReady({
+      players: [{ id: 'p1', isBot: false, connected: true }, { id: 'b1', isBot: true, connected: true }],
+      pendingActions: { p1: { targetId: 'npc_1', verb: 'ATACAR' } }
+    }),
+    true
+  );
+});

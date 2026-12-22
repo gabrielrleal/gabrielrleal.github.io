@@ -433,6 +433,23 @@ export const Phone = {
     if (targetsList && !isIntro) {
       targetsList.textContent = '';
       const allTargets = v.targets || [];
+      const counts = {
+        all: allTargets.length,
+        key: allTargets.filter(isKeyTarget).length,
+        npc: allTargets.filter(t => t.kind === 'npc' || t.kind === 'hero').length,
+        object: allTargets.filter(t => t.kind === 'object').length
+      };
+      const filterLabels = {
+        all: `TODOS (${counts.all})`,
+        key: `DESTAQUES (${counts.key})`,
+        npc: `NPCS (${counts.npc})`,
+        object: `OBJETOS (${counts.object})`
+      };
+      document.querySelectorAll('#phone-target-filters [data-target-filter]').forEach(chip => {
+        const fid = chip.getAttribute('data-target-filter');
+        if (filterLabels[fid]) chip.textContent = filterLabels[fid];
+      });
+
       const filtered = allTargets.filter(t => {
         if (t.id === this.selectedTargetId) return true;
         if (this.targetFilter === 'key') return isKeyTarget(t);

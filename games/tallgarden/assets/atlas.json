@@ -1,8 +1,8 @@
 {
   "version": 2,
   "image": "./atlas.png",
-  "width": 320,
-  "height": 156,
+  "width": 318,
+  "height": 158,
   "style": "noir-tabletop-color-21",
   "sprites": {
     "hero_guerreiro": {
@@ -185,18 +185,8 @@
       "anchorY": 32,
       "source": "kenney:isometric-miniature-dungeon"
     },
-    "prop_altar": {
-      "x": 103,
-      "y": 63,
-      "w": 28,
-      "h": 28,
-      "frames": 1,
-      "anchorX": 14,
-      "anchorY": 24,
-      "source": "kenney:isometric-miniature-dungeon"
-    },
     "prop_cofre": {
-      "x": 133,
+      "x": 103,
       "y": 63,
       "w": 26,
       "h": 26,
@@ -206,7 +196,7 @@
       "source": "kenney:isometric-miniature-dungeon"
     },
     "prop_porta": {
-      "x": 161,
+      "x": 131,
       "y": 63,
       "w": 26,
       "h": 36,
@@ -216,7 +206,7 @@
       "source": "kenney:isometric-miniature-dungeon"
     },
     "prop_porta_aberta": {
-      "x": 189,
+      "x": 159,
       "y": 63,
       "w": 27,
       "h": 36,
@@ -226,7 +216,7 @@
       "source": "kenney:isometric-miniature-dungeon"
     },
     "prop_escada": {
-      "x": 218,
+      "x": 188,
       "y": 63,
       "w": 32,
       "h": 27,
@@ -236,7 +226,7 @@
       "source": "kenney:isometric-miniature-dungeon"
     },
     "prop_escada_aberta": {
-      "x": 252,
+      "x": 222,
       "y": 63,
       "w": 32,
       "h": 27,
@@ -246,7 +236,7 @@
       "source": "kenney:isometric-miniature-dungeon"
     },
     "prop_quebrado": {
-      "x": 286,
+      "x": 256,
       "y": 63,
       "w": 32,
       "h": 25,
@@ -315,8 +305,18 @@
       "anchorY": 16,
       "source": "tallgarden:noir-isometric"
     },
-    "prop_poste": {
+    "prop_altar": {
       "x": 191,
+      "y": 101,
+      "w": 26,
+      "h": 19,
+      "frames": 1,
+      "anchorX": 13,
+      "anchorY": 16,
+      "source": "tallgarden:noir-isometric"
+    },
+    "prop_poste": {
+      "x": 219,
       "y": 101,
       "w": 18,
       "h": 25,
@@ -326,7 +326,7 @@
       "source": "tallgarden:noir-isometric"
     },
     "prop_lareira": {
-      "x": 229,
+      "x": 257,
       "y": 101,
       "w": 26,
       "h": 20,
@@ -336,8 +336,8 @@
       "source": "tallgarden:noir-isometric"
     },
     "prop_tocha": {
-      "x": 283,
-      "y": 101,
+      "x": 2,
+      "y": 129,
       "w": 16,
       "h": 17,
       "frames": 2,
@@ -346,7 +346,7 @@
       "source": "tallgarden:noir-isometric"
     },
     "prop_jarro": {
-      "x": 2,
+      "x": 36,
       "y": 129,
       "w": 16,
       "h": 15,
@@ -356,7 +356,7 @@
       "source": "tallgarden:noir-isometric"
     },
     "prop_balde": {
-      "x": 20,
+      "x": 54,
       "y": 129,
       "w": 16,
       "h": 15,
@@ -366,7 +366,7 @@
       "source": "tallgarden:noir-isometric"
     },
     "prop_pia": {
-      "x": 38,
+      "x": 72,
       "y": 129,
       "w": 20,
       "h": 16,
@@ -376,17 +376,17 @@
       "source": "tallgarden:noir-isometric"
     },
     "prop_frasco": {
-      "x": 60,
+      "x": 94,
       "y": 129,
-      "w": 16,
+      "w": 18,
       "h": 14,
       "frames": 1,
-      "anchorX": 8,
+      "anchorX": 9,
       "anchorY": 11,
       "source": "tallgarden:noir-isometric"
     },
     "prop_calice": {
-      "x": 78,
+      "x": 114,
       "y": 129,
       "w": 16,
       "h": 15,
@@ -396,7 +396,7 @@
       "source": "tallgarden:noir-isometric"
     },
     "prop_chave": {
-      "x": 96,
+      "x": 132,
       "y": 129,
       "w": 18,
       "h": 16,
@@ -406,7 +406,7 @@
       "source": "tallgarden:noir-isometric"
     },
     "prop_diario": {
-      "x": 116,
+      "x": 152,
       "y": 129,
       "w": 18,
       "h": 13,
@@ -416,7 +416,7 @@
       "source": "tallgarden:noir-isometric"
     },
     "prop_corda": {
-      "x": 136,
+      "x": 172,
       "y": 129,
       "w": 19,
       "h": 13,
@@ -426,7 +426,7 @@
       "source": "tallgarden:noir-isometric"
     },
     "prop_redes": {
-      "x": 157,
+      "x": 193,
       "y": 129,
       "w": 22,
       "h": 12,
@@ -436,7 +436,7 @@
       "source": "tallgarden:noir-isometric"
     },
     "prop_urna": {
-      "x": 181,
+      "x": 217,
       "y": 129,
       "w": 18,
       "h": 14,
@@ -446,7 +446,7 @@
       "source": "tallgarden:noir-isometric"
     },
     "prop_estatua": {
-      "x": 201,
+      "x": 237,
       "y": 129,
       "w": 18,
       "h": 16,
@@ -456,7 +456,7 @@
       "source": "tallgarden:noir-isometric"
     },
     "icon_alerta": {
-      "x": 221,
+      "x": 257,
       "y": 129,
       "w": 13,
       "h": 11,
@@ -466,7 +466,7 @@
       "source": "tallgarden:noir-icons"
     },
     "icon_oculto": {
-      "x": 236,
+      "x": 272,
       "y": 129,
       "w": 13,
       "h": 11,
@@ -476,7 +476,7 @@
       "source": "tallgarden:noir-icons"
     },
     "icon_fala": {
-      "x": 251,
+      "x": 287,
       "y": 129,
       "w": 14,
       "h": 9,
@@ -486,7 +486,7 @@
       "source": "tallgarden:noir-icons"
     },
     "icon_tabu": {
-      "x": 267,
+      "x": 303,
       "y": 129,
       "w": 13,
       "h": 9,
@@ -496,8 +496,8 @@
       "source": "tallgarden:noir-icons"
     },
     "fx_fogo": {
-      "x": 282,
-      "y": 129,
+      "x": 2,
+      "y": 148,
       "w": 11,
       "h": 8,
       "frames": 2,
@@ -506,8 +506,8 @@
       "source": "tallgarden:noir-icons"
     },
     "fx_poca": {
-      "x": 2,
-      "y": 147,
+      "x": 26,
+      "y": 148,
       "w": 16,
       "h": 7,
       "frames": 1,
@@ -516,8 +516,8 @@
       "source": "tallgarden:noir-icons"
     },
     "fx_fumaca": {
-      "x": 20,
-      "y": 147,
+      "x": 44,
+      "y": 148,
       "w": 12,
       "h": 7,
       "frames": 1,

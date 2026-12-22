@@ -507,23 +507,121 @@ function artFromAscii(rows, outlinePx = 2, fillCav = false) {
   return applySilhouetteOutlineAndFillCavities(grid, outlinePx, fillCav);
 }
 
+function buildCustomCharacterFromAscii(rows16, baseLightIdx, baseDarkIdx) {
+  const raw = Array.from({ length: 21 }, () => new Uint8Array(18));
+  for (let y = 16; y <= 19; y += 1) {
+    const ry = (y - 17.5) / 2.0;
+    for (let x = 2; x <= 15; x += 1) {
+      const rx = (x - 8.5) / 6.5;
+      if (rx * rx + ry * ry <= 1.0) {
+        raw[y][x] = y >= 18 ? baseDarkIdx : baseLightIdx;
+      }
+    }
+  }
+  for (let y = 0; y < 16; y += 1) {
+    const line = rows16[y] || '';
+    for (let x = 0; x < 16; x += 1) {
+      const idx = CHAR_MAP_COLOR[line[x]] || 0;
+      if (idx !== 0) raw[y + 1][x + 1] = idx;
+    }
+  }
+  const f0 = applySilhouetteOutlineAndFillCavities(raw, 2, false);
+  const raw1 = Array.from({ length: 21 }, () => new Uint8Array(18));
+  for (let y = 16; y <= 19; y += 1) {
+    for (let x = 0; x < 18; x += 1) raw1[y][x] = raw[y][x];
+  }
+  for (let y = 1; y < 17; y += 1) {
+    for (let x = 0; x < 18; x += 1) {
+      if (raw[y][x] !== 0) raw1[y - 1][x] = raw[y][x];
+    }
+  }
+  const f1 = applySilhouetteOutlineAndFillCavities(raw1, 2, false);
+  return [f0, f1];
+}
+
+function makeHeroGuerreiroFrames() {
+  // Cavaleiro com penacho azul-celeste, espada erguida à direita e escudo heráldico à esquerda
+  return buildCustomCharacterFromAscii([
+    '......CCC.......',
+    '.....CBBBC....W.',
+    '.....LLLLL....W.',
+    '....LLKKKLL...W.',
+    '....LLPPPLL...L.',
+    '.....LLLLL....L.',
+    '..GGGGBBBBGGGGL.',
+    '.GBBBWBBBBLLLGG.',
+    '.GBWWBBBBBBLLo..',
+    '.GBBWBBBBBB..o..',
+    '..GGGBBBBB......',
+    '....BBBBBBB.....',
+    '....LLL.LLL.....',
+    '....LLL.LLL.....',
+    '....sss.sss.....',
+    '................'
+  ], 14, 13);
+}
+
+function makeNpcGuardaFrames() {
+  // Vigia da Guarda com elmo chapeado de ferro escuro, tabardo carmim e alabarda longa à esquerda
+  return buildCustomCharacterFromAscii([
+    '..W.............',
+    '.WL...SSSS......',
+    '.RRR.SLLLLS.....',
+    '..S.SSSSSSSS....',
+    '..S..SKPPKS.....',
+    '..S..SPPPPS.....',
+    '..S..rrrrrr.....',
+    '..ooRrrrrrrR....',
+    '..S.rrGGGGrr....',
+    '..S.rrrrrrrr....',
+    '..S..rrrrrr.....',
+    '..S..ssssss.....',
+    '..S..ss..ss.....',
+    '..S..ss..ss.....',
+    '.....ww..ww.....',
+    '................'
+  ], 4, 2);
+}
+
+function makeNpcMercadorFrames() {
+  // Mercador humano com boina larga de veludo/ouro, casaco de lã e bolsa de moedas (zero chifres!)
+  return buildCustomCharacterFromAscii([
+    '.....pppppp.....',
+    '...pppppppppp...',
+    '...ppGGGGGGpp...',
+    '.....PPPPPP.....',
+    '....PKPPPPKP....',
+    '.....PPPPPP.....',
+    '....ooGGGGoo....',
+    '...oooGWWGooo...',
+    '...ooooGGooooGG.',
+    '...oooooooooGGGG',
+    '....ooooooooGGG.',
+    '....wwwwwwww....',
+    '.....ww..ww.....',
+    '.....ww..ww.....',
+    '.....oo..oo.....',
+    '................'
+  ], 12, 7);
+}
+
 function makeBoatSprite(unlocked = false) {
-  // Barco isométrico de madeira (30x18 + contorno 2px = 34x22) — escala real de barco de fuga!
+  // Barco isométrico de madeira com bancos internos, remo e lanterna de proa
   const lamp = unlocked ? 'C' : 'R';
   const trim = unlocked ? 'E' : 'O';
   return [artFromAscii([
     '......................' + lamp + lamp + '......',
     '.....................' + lamp + 'WW' + lamp + '.....',
     '..................OOOO' + trim + trim + 'OO....',
-    '...............OOOOOOOOOOOO...',
-    '............OOOOwwwwwwwwOOOO..',
-    '.........OOOOwwwwwwOOwwwwwwOO.',
-    '......OOOOwwwwwwOOwwwwOOwwwwOO',
-    '....OOOwwwwwwOOwwwwwwwwOOwwwOO',
-    '..OOOwwwwwOOwwwwwwwwwwwwwwwwOO',
-    '.OOwwwwOOOOwwwwwwwwwwwwwwwwOO.',
+    '...............OOOOOOwwwwOO...',
+    '............OOOOwwwOOOwwwwOO..',
+    '.........OOOOwwwOOOwwOOOwwwOO.',
+    '......OOOOwwwOOOwwWWWWwwOOwwOO',
+    '....OOOwwwOOOwwwwWWooWWWWwwwwO',
+    '..OOOwwwOOwwwwOOwwwwwwwwOOwwwO',
+    '.OOwwwwOOOOwwwOOwwwwwwwwOOOOO.',
     '.OOooooooooooooooooooooooooO..',
-    '..OOOooooooooooooooooooooOO...',
+    '..OOOooooooooWWWWooooooooOO...',
     '....OOOOwwwwwwwwwwwwwwOOOO....',
     '.......OOOOOOOOOOOOOOOO.......',
     '.........bbbbBBBBbbbb.........'
@@ -559,24 +657,24 @@ function makeLamppostSprite() {
 }
 
 function makeFireplaceSprite() {
-  // Lareira de pedra isométrica (22x26 + contorno = 26x30, 2 frames)
+  // Lareira de tijolo escuro e viga de carvalho (quente e integrada ao interior da estalagem, sem bloco cinza-azulado!)
   const makeFrame = (f1, f2) => artFromAscii([
-    '.......SSSSSSSS.......',
-    '......SLLLLLLLLS......',
-    '......SSSSSSSSSS......',
-    '.....SSLLLLLLLLSS.....',
-    '...SSSSLLLLLLLLSSSS...',
-    '..SLLLLSSSSSSSSLLLLS..',
-    '..SLSSSSSSSSSSSSSSLS..',
-    '..SLSSKKKKKKKKKKSSLS..',
-    '..SLSKKK' + f1 + 'KKKK' + f2 + 'KKKSLS..',
-    '..SLSKK' + f1 + 'G' + f1 + 'KK' + f2 + 'G' + f2 + 'KKSLS..',
-    '..SLSK' + f1 + 'GGG' + f2 + f1 + 'GGG' + f2 + 'KSLS..',
-    '..SLSKAGGWGGWGGAKSLS..',
-    '..SLSKwwwwOOwwwwKSLS..',
-    '..SSSSooooooooooSSSS..',
-    '.SLLLLSSSSSSSSSSLLLLS.',
-    '..SSSSSSSSSSSSSSSSSS..'
+    '.......wwwwwwww.......',
+    '......wooooooooow.....',
+    '......wrrrrrrrrrw.....',
+    '.....wwrrooooorrww....',
+    '...wwwwrrrrrrrrrwwww..',
+    '..wOOOOOOOOOOOOOOOOOw.',
+    '..wooooooooooooooooow.',
+    '..worrKKKKKKKKKKKrrow.',
+    '..worrKK' + f1 + 'KKKK' + f2 + 'KKKrrow.',
+    '..worrK' + f1 + 'G' + f1 + 'KK' + f2 + 'G' + f2 + 'KKrrow.',
+    '..worr' + f1 + 'GGG' + f2 + f1 + 'GGG' + f2 + 'Krrow.',
+    '..worrKAGGWGGWGGAKrow.',
+    '..worrKwwwwOOwwwwKrow.',
+    '..wwwwwoooooooooowwww.',
+    '.wooooowwwwwwwwwwoooow',
+    '..wwwwwwwwwwwwwwwwwww.'
   ], 2, false);
   return [makeFrame('R', 'A'), makeFrame('A', 'R')];
 }
@@ -654,18 +752,18 @@ function makeHolyBasinSprite() {
 }
 
 function makeHealingFlaskSprite() {
-  // Frasco do Informante ([CURA] [LIQUIDO] esmeralda luminoso)
+  // Frasco do Informante: garrafa de boticário inclinada em caixa de madeira com cruz clara (nunca parece boneco!)
   return [artFromAscii([
-    '....oooo....',
-    '....GGGG....',
-    '.....LL.....',
-    '....LEEL....',
-    '...LEWWEL...',
-    '..LEEEEEEL..',
-    '..LEEWWEEEL.',
-    '..leeeeeeel.',
-    '...leeeeel..',
-    '....LLLLL...'
+    '.......OOO....',
+    '......OoooO...',
+    '......LLLL....',
+    '....LLEEEELL..',
+    '...LEEWWEEL...',
+    '..LEEWWWWEEEL.',
+    '..LEEEWWEEEEL.',
+    '.wwwwwwwwwwww.',
+    '.woooooooooow.',
+    '..wwwwwwwwww..'
   ], 2, false)];
 }
 
@@ -735,16 +833,37 @@ function makeRopeAndLanternSprite() {
 }
 
 function makeFishingNetsSprite() {
-  // Pilha de redes marítimas verde-esmeralda com boias de cortiça
+  // Pilha de redes de cânhamo marítimo trançado com boias de cortiça carmim/marfim (sem mancha verde!)
   return [artFromAscii([
-    '....OO......OO....',
-    '..OOeeOOOOOOeeOO..',
-    '.OeeeeEeeeeEeeeeO.',
-    '.eeeeEeeOOeeEeeee.',
-    'OeeeEeeeeeeeeEeeeO',
-    'eeeeeeeeeeeeeeeeee',
-    '.eeeeEeeeeeeEeeee.',
-    '..OeeeeeeeeeeeeO..'
+    '....RR......RR....',
+    '..RWWOOOOOOOOWWR..',
+    '.OOoKKoOOoKKoOOoO.',
+    '.OoKKoOOOOoKKoOOo.',
+    'OOoOOoKKoOOoKKoOOO',
+    'owwwwwwwwwwwwwwwwo',
+    '.ooOOoKKoOOoKKooo.',
+    '..wwwwwwwwwwwwww..'
+  ], 2, false)];
+}
+
+function makeStoneAltarSprite() {
+  // Altar Selado 3D isométrico esculpido em pedra com chanfros escuros, pano cerimonial carmim e friso dourado
+  return [artFromAscii([
+    '.......LLLLLLLL.......',
+    '.....LLSSSSSSSSLL.....',
+    '...LLSSGGGGGGGGSSLL...',
+    '..LSSGrrrrrrrrrrGSSL..',
+    '..LSGrrrrGGGGrrrrGSL..',
+    '..SSLLrrrrrrrrrrLLSS..',
+    '..SSSSLLLLLLLLLLSSSS..',
+    '..SSssKKKKKKKKKKssSS..',
+    '...SSssrrrrGGssssSS...',
+    '...SSssrrrrGGssssSS...',
+    '...SSssrrrrGGssssSS...',
+    '..LLLssrrrrGGssssSSL..',
+    '.LSSSSsKKKKKKKKssSSSL.',
+    '.SSSSSSSSSSSSSSSSSSSS.',
+    '..ssssssssssssssssss..'
   ], 2, false)];
 }
 
@@ -953,8 +1072,16 @@ export function buildAtlas() {
     { key: 'npc_lider', col: 26, row: 2, theme: { headTop: 12, skin: 20, primary: 10, secondary: 18, accent: 12, baseLight: 10, baseDark: 9 } }
   ];
 
+  const customCharBuilders = {
+    hero_guerreiro: makeHeroGuerreiroFrames,
+    npc_guarda: makeNpcGuardaFrames,
+    npc_mercador: makeNpcMercadorFrames
+  };
+
   for (const ch of charSpecs) {
-    const frames = buildTabletopCharacterMiniature(monoSheet, ch.col, ch.row, ch.theme);
+    const frames = customCharBuilders[ch.key]
+      ? customCharBuilders[ch.key]()
+      : buildTabletopCharacterMiniature(monoSheet, ch.col, ch.row, ch.theme);
     const stacked = hstackFrames(frames);
     entries.push({
       key: ch.key,
@@ -987,13 +1114,6 @@ export function buildAtlas() {
     },
     { key: 'prop_caixote', file: 'woodenCrate_S.png', maxW: 22, maxH: 24 },
     { key: 'prop_pilar', file: 'stoneColumn_S.png', maxW: 18, maxH: 32 },
-    {
-      key: 'prop_altar',
-      file: 'chestClosed_S.png',
-      maxW: 24,
-      maxH: 24,
-      tintFn: idx => (idx >= 6 && idx <= 8 ? 12 : idx)
-    },
     {
       key: 'prop_cofre',
       file: 'chestClosed_S.png',
@@ -1060,6 +1180,7 @@ export function buildAtlas() {
   const customIsoPieces = [
     { key: 'prop_barco', frames: makeBoatSprite(false) },
     { key: 'prop_barco_aberta', frames: makeBoatSprite(true) },
+    { key: 'prop_altar', frames: makeStoneAltarSprite() },
     { key: 'prop_poste', frames: makeLamppostSprite() },
     { key: 'prop_lareira', frames: makeFireplaceSprite() },
     { key: 'prop_tocha', frames: makeWallTorchSprite() },

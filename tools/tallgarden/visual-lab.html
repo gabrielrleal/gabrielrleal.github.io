@@ -185,6 +185,8 @@
       ROLE_ORDER.forEach((roleId, idx) => {
         const tmpl = ROLES[roleId];
         const spawn = room.heroSpawns[idx] || { x: 2 + idx, y: room.height - 2 };
+        // No bioma 1, simula Diego com HP crítico (4/18 <= 30%) para validar o anel/badge de alerta!
+        const hp = idx === 3 && actIndex === 1 ? 4 : tmpl.maxHp;
         entities[`hero_${roleId}`] = {
           id: `hero_${roleId}`,
           name: `${names[idx]} (${tmpl.name})`,
@@ -194,7 +196,7 @@
           sprite: tmpl.sprite,
           x: spawn.x,
           y: spawn.y,
-          hp: tmpl.maxHp,
+          hp,
           maxHp: tmpl.maxHp,
           blocks: true,
           tags: idx === 1 ? ['oculto'] : [],
@@ -247,15 +249,17 @@
     function renderGallery(atlas) {
       const container = document.getElementById('sprites-gallery');
       container.textContent = '';
-      const keys = [
+      const keys = Object.keys(atlas.getManifest().sprites);
+      const list = keys.length > 0 ? keys : [
         'hero_guerreiro', 'hero_ladra', 'hero_mago', 'hero_clerigo',
-        'npc_estalajadeiro', 'npc_guarda', 'npc_viajante', 'npc_mercador', 'npc_fanatico', 'npc_estivador',
+        'npc_estalajadeiro', 'npc_guarda', 'npc_viajante', 'npc_mercador', 'npc_fanatico', 'npc_estivador', 'npc_lider',
         'prop_balcao', 'prop_mesa', 'prop_cadeira', 'prop_barril', 'prop_tonel', 'prop_caixote',
-        'prop_pilar', 'prop_altar', 'prop_porta', 'prop_escada', 'prop_lareira', 'prop_poste',
-        'prop_tocha', 'prop_barco', 'prop_quebrado',
-        'fx_fogo', 'fx_poca', 'fx_fumaca', 'icon_alerta', 'icon_oculto', 'icon_fala', 'icon_tabu'
+        'prop_pilar', 'prop_altar', 'prop_cofre', 'prop_porta', 'prop_escada', 'prop_lareira', 'prop_poste',
+        'prop_tocha', 'prop_barco', 'prop_jarro', 'prop_balde', 'prop_pia', 'prop_frasco',
+        'prop_calice', 'prop_chave', 'prop_diario', 'prop_corda', 'prop_redes', 'prop_urna', 'prop_estatua',
+        'prop_quebrado', 'fx_fogo', 'fx_poca', 'fx_fumaca', 'icon_alerta', 'icon_oculto', 'icon_fala', 'icon_tabu'
       ];
-      for (const k of keys) {
+      for (const k of list) {
         const spr = atlas.get(k, 0);
         if (!spr) continue;
         const chip = document.createElement('div');

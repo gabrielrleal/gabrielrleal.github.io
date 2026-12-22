@@ -1,4 +1,4 @@
-// Tallgarden — Renderizador Canvas 2D Noir Tabletop Colorido (480x270, água rebaixada, farol panorâmico, etiquetas anti-sobreposição e callback ao vivo)
+// Tallgarden — Renderizador Canvas 2D Noir Tabletop Colorido (zoom dinâmico +30%, halos quentes, HP crítico, etiquetas com badge separado e leader line)
 import { createSpriteAtlas } from './sprites.js';
 
 export const CANVAS_W = 480;
@@ -13,22 +13,36 @@ const ROLE_COLORS = {
   clerigo: '#f7c948'
 };
 
+const NPC_TITLE_STRIP_RE = /^(?:estalajadeir[oa]|guarda|viajante|mercadora?|fan[áa]tic[oa]|estivadora?)\s+/i;
+
+export function tileVariantHash(x, y, seed = 7402) {
+  let h = (Math.imul(x + 11, 73856093) ^ Math.imul(y + 17, 19349663) ^ Math.imul(Number(seed) || 7402, 83492791)) >>> 0;
+  h ^= h >>> 13;
+  return h >>> 0;
+}
+
+/**
+ * Zoom dinâmico (~+25% a +30% sobre a base 40x20) usando múltiplos de 4 para manter
+ * halfW e halfH inteiros exatos (zero serrilhado subpixel) e preencher o palco 480x270 sem cortar paredes!
+ */
 export function getRoomMetrics(room) {
-  if (!room) return { tileW: TILE_W, tileH: TILE_H, originX: 240, originY: 48 };
-  const span = (room.width || 9) + (room.height || 9);
-  let tileW = 40;
-  let tileH = 20;
-  if (span <= 17) {
-    tileW = 44;
-    tileH = 22;
-  } else if (span >= 20) {
-    tileW = 36;
-    tileH = 18;
-  }
+  if (!room) return { tileW: 48, tileH: 24, originX: 240, originY: 36 };
+  const w = room.width || 9;
+  const h = room.height || 9;
+  const span = w + h;
+
+  let tileW = 44;
+  if (span <= 16) tileW = 52;
+  else if (span <= 18) tileW = 48;
+  else if (span <= 20) tileW = 44;
+  else tileW = 40;
+
+  const tileH = tileW / 2;
   const isoH = span * (tileH / 2);
-  const wallHeadroom = Math.round(tileH * 0.65);
-  const originX = Math.round(CANVAS_W / 2 + ((room.height - room.width) * (tileW / 4)));
-  const originY = Math.max(26, Math.round((CANVAS_H - isoH) / 2 + wallHeadroom * 0.45));
+  const topWallAllowance = room.biome === 'cais' ? Math.round(tileH * 0.45) : Math.round(tileH * 0.92);
+  const originX = Math.round(CANVAS_W / 2 + ((h - w) * (tileW / 4)));
+  const idealOriginY = Math.round((CANVAS_H - isoH + topWallAllowance) / 2);
+  const originY = Math.max(topWallAllowance + 6, Math.min(CANVAS_H - isoH - 8, idealOriginY));
   return { tileW, tileH, originX, originY };
 }
 
@@ -44,6 +58,156 @@ export function tileToScreen(x, y, origin) {
     sx: Math.round(origin.x + (x - y) * (tw / 2)),
     sy: Math.round(origin.y + (x + y) * (th / 2))
   };
+}
+
+/**
+ * Formata etiqueta compacta de Canvas para Heróis e NPCs:
+ * - Separa o indicador (`!`, `?`, `..`, `+`) em badge próprio para que `!` + `BRAM` nunca pareça `IBRAM`;
+ * - Nunca trunca em palavras de cenário (`Sobrevivente do Cais (Nêmesis)` -> `NÊM`, `Vigia (...)` -> `VIG`, `Reforço` -> `REF`, `Líder Infiltrado` -> `LÍD`);
+ * - Marca `criticalHp: true` para heróis com PV <= 30%.
+ */
+export function formatEntityCanvasLabel(ent) {
+  if (!ent || ent.hp <= 0) return null;
+
+  if (ent.kind === 'hero') {
+    const maxHp = Math.max(1, Number(ent.maxHp) || 20);
+    const criticalHp = ent.hp / maxHp <= 0.3;
+    const isHidden = Boolean(ent.tags?.includes('oculto'));
+    const rawHero = String(ent.shortName || ent.name || 'HER')
+      .replace(/\(.*\)/g, '')
+      .trim()
+      .split(/\s+/)[0] || 'HER';
+    const text = rawHero.toUpperCase().slice(0, 3);
+    const roleCol = ROLE_COLORS[ent.roleId] || '#f2efe9';
+
+    let badge = '';
+    let badgeBg = '';
+    if (criticalHp) {
+      badge = '+';
+      badgeBg = '#eb4d4b';
+    } else if (isHidden) {
+      badge = '?';
+      badgeBg = '#b86bff';
+    }
+
+    const badgeSpace = badge ? 9 : 0;
+    return {
+      kind: 'hero',
+      badge,
+      badgeBg,
+      text,
+      criticalHp,
+      w: Math.max(20, text.length * 5 + 7 + badgeSpace),
+      h: 10,
+      borderColor: criticalHp ? '#eb4d4b' : roleCol,
+      textColor: criticalHp ? '#ffb3b3' : '#f2efe9'
+    };
+  }
+
+  if (ent.kind === 'npc') {
+    const rawFull = String(ent.name || 'NPC').trim();
+    let shortNpc = '';
+
+    if (ent.shortNpcName) {
+      shortNpc = String(ent.shortNpcName).trim().toUpperCase().slice(0, 4);
+    } else if (/n[êe]mesis|sobrevivente/i.test(rawFull)) {
+      shortNpc = 'NÊM';
+    } else if (/^refor[çc]o\b/i.test(rawFull)) {
+      shortNpc = 'REF';
+    } else if (/^vigia\b/i.test(rawFull)) {
+      shortNpc = 'VIG';
+    } else if (/l[íi]der\b/i.test(rawFull)) {
+      shortNpc = 'LÍD';
+    } else {
+      const cleaned = rawFull
+        .replace(/\(.*\)/g, '')
+        .replace(/\s+(?:do|da|dos|das|de)\s+.+$/i, '')
+        .replace(NPC_TITLE_STRIP_RE, '')
+        .trim();
+      const token = (cleaned.split(/\s+/)[0] || 'NPC').toUpperCase();
+      shortNpc = token.slice(0, 4);
+    }
+
+    const isHostile = Boolean(ent.tags?.includes('hostil'));
+    const isInfo = Boolean(ent.tags?.includes('informante') || ent.tags?.includes('refem'));
+    const badge = isHostile ? '!' : isInfo ? '…' : '';
+    const badgeBg = isHostile ? '#eb4d4b' : isInfo ? '#f7c948' : '';
+    const badgeSpace = badge ? 9 : 0;
+
+    return {
+      kind: 'npc',
+      badge,
+      badgeBg,
+      text: shortNpc,
+      criticalHp: false,
+      w: Math.max(22, shortNpc.length * 5 + 7 + badgeSpace),
+      h: 10,
+      borderColor: isHostile ? '#eb4d4b' : isInfo ? '#f7c948' : '#525f76',
+      textColor: isHostile ? '#ffb3b3' : isInfo ? '#f7c948' : '#c8d1e0'
+    };
+  }
+
+  return null;
+}
+
+/**
+ * Resolve colisões 2D entre etiquetas vizinhas buscando deslocamentos curtos laterais/superiores
+ * e sinalizando `displaced: true` quando precisa desenhar leader line até a cabeça do sprite.
+ */
+export function layoutCanvasLabels(items, canvasW = CANVAS_W, canvasH = CANVAS_H) {
+  const placed = [];
+  const candidateOffsets = [
+    [0, 0],
+    [0, -11],
+    [-16, -8],
+    [16, -8],
+    [-22, 0],
+    [22, 0],
+    [0, -22],
+    [-18, -19],
+    [18, -19]
+  ];
+
+  const overlaps = (ax, ay, aw, ah, bx, by, bw, bh) =>
+    ax < bx + bw + 2 &&
+    ax + aw + 2 > bx &&
+    ay < by + bh + 1 &&
+    ay + ah + 1 > by;
+
+  for (const item of items) {
+    const baseBx = Math.round(item.sx - item.w / 2);
+    const baseBy = Math.round(item.topY - item.h - 2);
+    let chosenBx = Math.max(3, Math.min(canvasW - item.w - 3, baseBx));
+    let chosenBy = Math.max(3, Math.min(canvasH - item.h - 3, baseBy));
+
+    for (const [ox, oy] of candidateOffsets) {
+      const tx = Math.max(3, Math.min(canvasW - item.w - 3, baseBx + ox));
+      const ty = Math.max(3, Math.min(canvasH - item.h - 3, baseBy + oy));
+      const hit = placed.some(p => overlaps(tx, ty, item.w, item.h, p.bx, p.by, p.w, p.h));
+      if (!hit) {
+        chosenBx = tx;
+        chosenBy = ty;
+        break;
+      }
+    }
+
+    const centerX = chosenBx + item.w / 2;
+    const bottomY = chosenBy + item.h;
+    const anchorX = Math.round(item.sx);
+    const anchorY = Math.round(item.topY - 1);
+    const distMoved = Math.hypot(centerX - anchorX, bottomY - anchorY);
+
+    placed.push({
+      ...item,
+      bx: chosenBx,
+      by: chosenBy,
+      anchorX,
+      anchorY,
+      displaced: distMoved >= 6.5
+    });
+  }
+
+  return placed;
 }
 
 export function createTallgardenRenderer(canvas, opts = {}) {
@@ -113,28 +277,34 @@ export function createTallgardenRenderer(canvas, opts = {}) {
     const origin = getRoomOrigin(room);
     const { tileW, tileH } = origin;
     const halfW = Math.floor(tileW / 2);
-    const wallLift = Math.round(tileH * 1.15);
+    const seed = stateRef?.seed || 7402;
+    const windowCoords = new Set((room.wallWindows || []).map(w => `${w.x},${w.y}`));
 
     for (let y = 0; y < room.height; y += 1) {
       for (let x = 0; x < room.width; x += 1) {
         const tile = room.tiles[y][x];
         const { sx, sy } = tileToScreen(x, y, origin);
+        const hVal = tileVariantHash(x, y, seed);
         if (tile === 'wall') {
-          const spr = atlas.getTile('wall', room.biome, 0, tileW, tileH);
-          if (spr) staticCtx.drawImage(spr, sx - halfW, sy - wallLift);
+          const wallVar = windowCoords.has(`${x},${y}`) ? 3 : (hVal % 3);
+          const spr = atlas.getTile('wall', room.biome, wallVar, tileW, tileH);
+          const lift = spr?._wallLift ?? Math.round(tileH * 1.06);
+          if (spr) staticCtx.drawImage(spr, sx - halfW, sy - lift);
         } else if (tile === 'water') {
-          const spr = atlas.getTile('water', room.biome, 0, tileW, tileH);
+          const waterVar = (hVal & 3) * 2; // frame 0 da variação espacial 0..3
+          const spr = atlas.getTile('water', room.biome, waterVar, tileW, tileH);
           if (spr) staticCtx.drawImage(spr, sx - halfW, sy);
         } else if (tile === 'exit') {
           const spr = atlas.getTile('exit', room.biome, 0, tileW, tileH);
           if (spr) staticCtx.drawImage(spr, sx - halfW, sy);
         } else {
-          const spr = atlas.getTile('floor', room.biome, (x + y) % 2, tileW, tileH);
+          const floorVar = hVal & 3;
+          const spr = atlas.getTile('floor', room.biome, floorVar, tileW, tileH);
           if (spr) staticCtx.drawImage(spr, sx - halfW, sy);
         }
       }
     }
-    cachedRoomKey = `${room.biome}_${room.name}_${room.width}x${room.height}`;
+    cachedRoomKey = `${seed}_${room.biome}_${room.name}_${room.width}x${room.height}`;
   }
 
   function drawArtDecoBox(targetCtx, x, y, w, h, borderColor = '#f7c948', bgColor = '#0d111a') {
@@ -189,6 +359,28 @@ export function createTallgardenRenderer(canvas, opts = {}) {
     ctx.restore();
   }
 
+  function drawCriticalHpRing(gx, gy, origin, now) {
+    const { sx, sy } = tileToScreen(gx, gy, origin);
+    const pulse = isReducedMotion() ? 0 : Math.sin(now * 0.008) * 1.2;
+    const hw = Math.max(8, origin.tileW * 0.34 + pulse);
+    const hh = Math.max(4, origin.tileH * 0.34 + pulse * 0.5);
+    const cy = sy + Math.round(origin.tileH * 0.58);
+
+    ctx.save();
+    ctx.strokeStyle = '#eb4d4b';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([2, 2]);
+    ctx.beginPath();
+    ctx.moveTo(sx, cy - hh);
+    ctx.lineTo(sx + hw, cy);
+    ctx.lineTo(sx, cy + hh);
+    ctx.lineTo(sx - hw, cy);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+
   function drawActionLink(actorPos, targetPos, origin, color = '#f7c948') {
     const a = tileToScreen(actorPos.x, actorPos.y, origin);
     const b = tileToScreen(targetPos.x, targetPos.y, origin);
@@ -225,45 +417,73 @@ export function createTallgardenRenderer(canvas, opts = {}) {
     ctx.restore();
   }
 
-  /**
-   * Resolve sobreposição entre etiquetas próximas de heróis e NPCs para que nenhuma
-   * etiqueta cubra outra mesmo quando vários bonecos estão agrupados no centro.
-   */
   function drawDeconflictedLabels(items) {
-    // Ordena de cima para baixo e desloca verticalmente quando há colisão
-    const placed = [];
-    for (const item of items) {
-      let bx = Math.round(item.sx - item.w / 2);
-      let by = Math.max(3, Math.round(item.topY - item.h - 2));
-      for (let guard = 0; guard < 4; guard += 1) {
-        const hit = placed.find(
-          p => Math.abs(p.bx + p.w / 2 - (bx + item.w / 2)) < (p.w + item.w) * 0.52 &&
-               Math.abs(p.by - by) < item.h + 1
-        );
-        if (!hit) break;
-        by = Math.max(2, hit.by - item.h - 2);
-      }
-      placed.push({ bx, by, w: item.w, h: item.h });
+    const placed = layoutCanvasLabels(items, CANVAS_W, CANVAS_H);
 
-      ctx.fillStyle = '#090b10';
-      ctx.fillRect(bx, by, item.w, item.h);
-      ctx.strokeStyle = item.borderColor;
+    // 1) Primeiro desenha as leader lines sutis das etiquetas que precisaram desviar de vizinhas
+    for (const p of placed) {
+      if (!p.displaced) continue;
+      const fromX = Math.max(p.bx + 3, Math.min(p.bx + p.w - 3, p.anchorX));
+      const fromY = p.by + p.h;
+      ctx.save();
+      ctx.strokeStyle = '#090b10';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(fromX, fromY);
+      ctx.lineTo(p.anchorX, p.anchorY);
+      ctx.stroke();
+
+      ctx.strokeStyle = p.borderColor;
+      ctx.globalAlpha = 0.78;
       ctx.lineWidth = 1;
-      ctx.strokeRect(bx + 0.5, by + 0.5, item.w - 1, item.h - 1);
+      ctx.beginPath();
+      ctx.moveTo(fromX, fromY);
+      ctx.lineTo(p.anchorX, p.anchorY);
+      ctx.stroke();
+      ctx.fillStyle = p.borderColor;
+      ctx.fillRect(p.anchorX - 1, p.anchorY - 1, 2, 2);
+      ctx.restore();
+    }
 
-      ctx.fillStyle = item.textColor;
+    // 2) Desenha as caixas das etiquetas com célula de badge separada à esquerda
+    for (const p of placed) {
+      ctx.fillStyle = '#090b10';
+      ctx.fillRect(p.bx, p.by, p.w, p.h);
+      ctx.strokeStyle = p.borderColor;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(p.bx + 0.5, p.by + 0.5, p.w - 1, p.h - 1);
+
+      let textAreaX = p.bx;
+      let textAreaW = p.w;
+
+      if (p.badge) {
+        const bw = 7;
+        ctx.fillStyle = p.badgeBg || p.borderColor;
+        ctx.fillRect(p.bx + 1, p.by + 1, bw, p.h - 2);
+        // Divisória escura de 2px entre o badge (! / ? / ..) e a primeira letra do nome!
+        ctx.fillStyle = '#090b10';
+        ctx.fillRect(p.bx + 1 + bw, p.by + 1, 2, p.h - 2);
+
+        ctx.fillStyle = p.badge === '…' ? '#090b10' : '#f2efe9';
+        ctx.font = 'bold 7px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(p.badge === '…' ? '·' : p.badge, p.bx + 1 + bw / 2, p.by + 7.5);
+
+        textAreaX = p.bx + bw + 2;
+        textAreaW = p.w - (bw + 2);
+      }
+
+      ctx.fillStyle = p.textColor;
       ctx.font = 'bold 7px monospace';
       ctx.textAlign = 'center';
-      ctx.fillText(item.text, bx + item.w / 2, by + 7.5);
+      ctx.fillText(p.text, textAreaX + textAreaW / 2, p.by + 7.5);
     }
   }
 
   function drawIntroVignette(now) {
-    // Céu noturno Noir profundo
     ctx.fillStyle = '#090b10';
     ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
 
-    // Estrelas discretas no céu
     const stars = [[24, 22], [58, 14], [134, 20], [210, 16], [390, 24], [446, 18], [418, 42]];
     ctx.fillStyle = '#8e9db5';
     for (const [sx, sy] of stars) ctx.fillRect(sx, sy, 1, 1);
@@ -271,7 +491,6 @@ export function createTallgardenRenderer(canvas, opts = {}) {
     const lhX = 76;
     const lhY = 48;
 
-    // Facho dourado rotativo do farol (ANTES do cartão Art Déco para nunca vazar por cima do texto!)
     const sweep = isReducedMotion() ? 0 : Math.sin(now * 0.0016) * 16;
     for (let x = lhX + 8; x < CANVAS_W - 12; x += 2) {
       const t = (x - lhX) / 380;
@@ -286,7 +505,6 @@ export function createTallgardenRenderer(canvas, opts = {}) {
       }
     }
 
-    // Mar noturno azul profundo na base (y >= 198, abaixo do cartão Art Déco!)
     ctx.fillStyle = '#0b2239';
     ctx.fillRect(0, 198, CANVAS_W, CANVAS_H - 198);
     ctx.fillStyle = '#1b4965';
@@ -300,7 +518,6 @@ export function createTallgardenRenderer(canvas, opts = {}) {
       }
     }
 
-    // Promontório rochoso e telhados da vila de Tallgarden à esquerda
     ctx.fillStyle = '#181f2c';
     ctx.beginPath();
     ctx.moveTo(0, 204);
@@ -312,7 +529,6 @@ export function createTallgardenRenderer(canvas, opts = {}) {
     ctx.closePath();
     ctx.fill();
 
-    // Casario da vila com janelinhas âmbar acesas
     const houses = [[18, 156, 16, 16], [36, 152, 18, 18], [100, 158, 16, 16]];
     for (const [hx, hy, hw, hh] of houses) {
       ctx.fillStyle = '#222936';
@@ -324,17 +540,14 @@ export function createTallgardenRenderer(canvas, opts = {}) {
       ctx.fillRect(hx + hw - 6, hy + 5, 2, 3);
     }
 
-    // Torre cônica do Farol de Tallgarden (pedra, faixas carmim, varanda e cúpula)
     for (let y = 0; y < 112; y += 1) {
       const halfW = 6 + Math.floor((y / 112) * 6);
       const isRedBand = (y >= 24 && y < 42) || (y >= 64 && y < 82);
       ctx.fillStyle = isRedBand ? '#a8202c' : '#e6e1d6';
       ctx.fillRect(lhX - halfW, lhY + 18 + y, halfW * 2, 1);
-      // Sombra lateral direita para volume 3D
       ctx.fillStyle = isRedBand ? '#6e141c' : '#8e9db5';
       ctx.fillRect(lhX + Math.floor(halfW * 0.35), lhY + 18 + y, Math.ceil(halfW * 0.65), 1);
     }
-    // Galeria e lanterna do farol
     ctx.fillStyle = '#222936';
     ctx.fillRect(lhX - 10, lhY + 14, 20, 4);
     ctx.fillRect(lhX - 8, lhY - 2, 16, 4);
@@ -343,7 +556,6 @@ export function createTallgardenRenderer(canvas, opts = {}) {
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(lhX - 3, lhY + 5, 6, 6);
 
-    // Cartão Art Déco do episódio (y = 34..190, totalmente acima da linha do mar y = 198!)
     const ep = stateRef?.episode;
     drawArtDecoBox(ctx, 148, 34, 310, 154, '#f7c948', '#0d111a');
     ctx.fillStyle = '#8e9db5';
@@ -361,7 +573,6 @@ export function createTallgardenRenderer(canvas, opts = {}) {
     ctx.fillStyle = '#8e9db5';
     ctx.fillText(`CONFLITO: ${String(ep?.conflict || '').toUpperCase()}`, 303, 121);
 
-    // Faixa de Tabu carmim/ouro de alto impacto
     ctx.fillStyle = '#a8202c';
     ctx.fillRect(197, 134, 212, 22);
     ctx.strokeStyle = '#f7c948';
@@ -402,9 +613,18 @@ export function createTallgardenRenderer(canvas, opts = {}) {
     eventElapsed = 0;
     const origin = getRoomOrigin(stateRef?.room);
 
-    // Notifica a TV (narração ao vivo, log do turno e áudio procedural!)
+    // Atualiza banner ANTES de opts.onEvent para a TV saber se há banner central ativo
+    if (evt.type === 'BANNER') {
+      bannerText = evt.text;
+      bannerUntil = now + 1300;
+    } else if (evt.type === 'TABOO_ALERT') {
+      bannerText = `[!] TABU VIOLADO: [${String(evt.tag).toUpperCase()}]`;
+      bannerUntil = now + 1600;
+      triggerImpactFx(now);
+    }
+
     if (typeof opts.onEvent === 'function') {
-      opts.onEvent(evt);
+      opts.onEvent(evt, { activeBannerText: now < bannerUntil ? bannerText : '' });
     }
 
     if (evt.type === 'ROLL_D20') {
@@ -425,13 +645,6 @@ export function createTallgardenRenderer(canvas, opts = {}) {
       if (!focusLink || focusLink.actorId !== evt.entityId) {
         focusLink = { actorId: evt.entityId, targetId: null, verb: '' };
       }
-    } else if (evt.type === 'BANNER') {
-      bannerText = evt.text;
-      bannerUntil = now + 1300;
-    } else if (evt.type === 'TABOO_ALERT') {
-      bannerText = `[!] TABU VIOLADO: [${String(evt.tag).toUpperCase()}]`;
-      bannerUntil = now + 1600;
-      triggerImpactFx(now);
     } else if (evt.type === 'EXPLOSION') {
       triggerImpactFx(now);
       spawnExplosionParticles(origin, evt.x, evt.y);
@@ -458,7 +671,6 @@ export function createTallgardenRenderer(canvas, opts = {}) {
     if (evt.type === 'BUMP' || evt.type === 'PROJECTILE') return reduced ? 180 : 360;
     if (evt.type === 'EXPLOSION' || evt.type === 'TABOO_ALERT') return reduced ? 450 : 800;
     if (evt.type === 'BANNER') return 650;
-    // Tempo confortável para leitura humana na barra de narração da TV!
     if (evt.type === 'NARRATION') return reduced ? 520 : 820;
     return 180;
   }
@@ -523,10 +735,10 @@ export function createTallgardenRenderer(canvas, opts = {}) {
 
   function drawD20Card(now) {
     if (!d20Overlay) return;
-    const bx = 12;
-    const by = 12;
-    const bw = 136;
-    const bh = 66;
+    const bx = 10;
+    const by = 10;
+    const bw = 134;
+    const bh = 64;
     const borderCol = d20Overlay.outcome === 'CRIT_FAIL'
       ? '#eb4d4b'
       : d20Overlay.outcome === 'CRIT_SUCCESS'
@@ -549,7 +761,7 @@ export function createTallgardenRenderer(canvas, opts = {}) {
     ctx.fillStyle = '#f2efe9';
     ctx.font = 'bold 18px monospace';
     const modStr = d20Overlay.mod >= 0 ? `+${d20Overlay.mod}` : `${d20Overlay.mod}`;
-    ctx.fillText(`D20:${shownRoll}(${modStr})`, cx, by + 38);
+    ctx.fillText(`D20:${shownRoll}(${modStr})`, cx, by + 37);
 
     ctx.fillStyle = borderCol;
     ctx.font = 'bold 8px monospace';
@@ -560,14 +772,15 @@ export function createTallgardenRenderer(canvas, opts = {}) {
         : d20Overlay.outcome === 'SUCCESS'
           ? `✓ SUCESSO • CD ${d20Overlay.dc}`
           : `✕ FALHOU • CD ${d20Overlay.dc}`;
-    ctx.fillText(label, cx, by + 54);
+    ctx.fillText(label, cx, by + 53);
   }
 
   function renderRoomFrame(now) {
     const room = stateRef?.room;
     if (!room) return;
+    const seed = stateRef?.seed || 7402;
 
-    const key = `${room.biome}_${room.name}_${room.width}x${room.height}`;
+    const key = `${seed}_${room.biome}_${room.name}_${room.width}x${room.height}`;
     if (key !== cachedRoomKey) {
       renderStaticRoom(room);
     }
@@ -582,19 +795,40 @@ export function createTallgardenRenderer(canvas, opts = {}) {
     ctx.drawImage(staticLayer, 0, 0);
 
     const origin = getRoomOrigin(room);
-    const frame = Math.floor(now / 380) % 2;
+    const frame = Math.floor(now / 440) % 2;
     const halfTileW = Math.floor(origin.tileW / 2);
 
-    // Água animada no Cais
+    // Água animada no Cais preservando variação espacial determinística por (x, y)
     if (room.biome === 'cais' && frame === 1) {
-      const waterSpr = atlas.getTile('water', room.biome, 1, origin.tileW, origin.tileH);
       for (let y = 0; y < room.height; y += 1) {
         for (let x = 0; x < room.width; x += 1) {
           if (room.tiles[y][x] === 'water') {
+            const waterVar = (tileVariantHash(x, y, seed) & 3) * 2 + 1;
+            const waterSpr = atlas.getTile('water', room.biome, waterVar, origin.tileW, origin.tileH);
             const { sx, sy } = tileToScreen(x, y, origin);
             ctx.drawImage(waterSpr, sx - halfTileW, sy);
           }
         }
+      }
+    }
+
+    // Halos quentes suaves sob os postes, lareiras e tochas (atmosfera noir sem chuvisco!)
+    const warmHalo = atlas.get('halo_warm');
+    if (warmHalo) {
+      for (const light of room.lights || []) {
+        const { sx, sy } = tileToScreen(light.x, light.y, origin);
+        const rScale = light.size === 'small' ? 0.72 : 1.05;
+        const dw = Math.round(warmHalo.width * rScale);
+        const dh = Math.round(warmHalo.height * rScale * 0.72);
+        ctx.drawImage(warmHalo, Math.round(sx - dw / 2), Math.round(sy + origin.tileH * 0.3 - dh / 2), dw, dh);
+      }
+    }
+
+    // Sinal discreto de HP crítico (<= 30%) no tile de heróis feridos
+    for (const ent of Object.values(stateRef.entities || {})) {
+      if (ent && ent.kind === 'hero' && ent.hp > 0 && ent.hp / Math.max(1, ent.maxHp || 20) <= 0.3) {
+        const pos = getEntityLivePos(ent);
+        drawCriticalHpRing(pos.x, pos.y, origin, now);
       }
     }
 
@@ -616,21 +850,33 @@ export function createTallgardenRenderer(canvas, opts = {}) {
       }
     }
 
-    // Entidades ordenadas por profundidade (x + y)
+    // Entidades ordenadas por profundidade (x + y), garantindo que relíquia apoiada desenhe SOBRE seu suporte
     const entities = Object.values(stateRef.entities || {})
       .filter(e => e && (e.hp > 0 || (e.kind === 'object' && e.tags?.includes('quebrado'))))
       .map(e => {
         const pos = getEntityLivePos(e);
         return { ent: e, x: pos.x, y: pos.y };
       })
-      .sort((a, b) => (a.x + a.y) - (b.x + b.y));
+      .sort((a, b) => {
+        const depthDiff = (a.x + a.y) - (b.x + b.y);
+        if (depthDiff !== 0) return depthDiff;
+        const aSup = a.ent.supportedBy ? 1 : 0;
+        const bSup = b.ent.supportedBy ? 1 : 0;
+        return aSup - bSup;
+      });
 
     const labelQueue = [];
 
     for (const item of entities) {
       const { ent, x, y } = item;
       const { sx, sy } = tileToScreen(x, y, origin);
-      const footY = sy + Math.round(origin.tileH * 0.64);
+      const isBoatOnWater = ent.sprite === 'prop_barco' && room.tiles[Math.round(y)]?.[Math.round(x)] === 'water';
+      const supportEnt = ent.supportedBy ? stateRef.entities?.[ent.supportedBy] : null;
+      const isSupportedIntact = Boolean(supportEnt && supportEnt.hp > 0 && !supportEnt.tags?.includes('quebrado'));
+
+      const elevationLift = isSupportedIntact ? Math.round(origin.tileH * 0.55) : 0;
+      const waterSink = isBoatOnWater ? 3 : 0;
+      const footY = sy + Math.round(origin.tileH * 0.64) - elevationLift + waterSink;
 
       if (ent.tags?.includes('escorregadio')) {
         const poca = atlas.get('fx_poca', 0);
@@ -671,35 +917,12 @@ export function createTallgardenRenderer(canvas, opts = {}) {
         }
       }
 
-      // Etiquetas claras e sem sobreposição para Heróis E NPCs (para achar no mapa quem aparece no celular!)
-      if (ent.kind === 'hero' && ent.hp > 0) {
-        const col = ROLE_COLORS[ent.roleId] || '#f2efe9';
-        const prefix = ent.tags?.includes('oculto') ? '?' : '';
-        const txt = `${prefix}${String(ent.shortName || ent.name || 'HER').trim().toUpperCase().slice(0, 3)}`;
+      const labelSpec = formatEntityCanvasLabel(ent);
+      if (labelSpec) {
         labelQueue.push({
+          ...labelSpec,
           sx,
-          topY: spriteTopY,
-          w: prefix ? 26 : 22,
-          h: 10,
-          text: txt,
-          borderColor: col,
-          textColor: '#f2efe9'
-        });
-      } else if (ent.kind === 'npc' && ent.hp > 0) {
-        // Pega o nome próprio do NPC (ex: "Guarda Bram" -> "BRAM")
-        const parts = String(ent.name || 'NPC').replace(/\(.*\)/g, '').trim().split(/\s+/);
-        const shortNpc = (parts[parts.length - 1] || parts[0] || 'NPC').toUpperCase().slice(0, 4);
-        const isHostile = ent.tags?.includes('hostil');
-        const isInfo = ent.tags?.includes('informante') || ent.tags?.includes('refem');
-        const prefix = isHostile ? '!' : isInfo ? '…' : '';
-        labelQueue.push({
-          sx,
-          topY: spriteTopY,
-          w: prefix ? 30 : 25,
-          h: 10,
-          text: `${prefix}${shortNpc}`,
-          borderColor: isHostile ? '#eb4d4b' : isInfo ? '#f7c948' : '#525f76',
-          textColor: isHostile ? '#ff9b9a' : isInfo ? '#f7c948' : '#c8d1e0'
+          topY: spriteTopY
         });
       }
     }
@@ -734,25 +957,26 @@ export function createTallgardenRenderer(canvas, opts = {}) {
       if (p.life <= 0) particles.splice(i, 1);
     }
 
-    // Camada 3: Vinheta Noir Atmosférica Suave (sala iluminada e nítida, bordas escuras)
+    // Camada 3: Vinheta Noir Atmosférica Suave nos cantos + recortes limpos nas luzes
     lightCtx.globalCompositeOperation = 'source-over';
-    lightCtx.fillStyle = 'rgba(5, 7, 12, 0.72)';
+    lightCtx.clearRect(0, 0, CANVAS_W, CANVAS_H);
+    const vig = lightCtx.createRadialGradient(
+      CANVAS_W / 2,
+      CANVAS_H / 2,
+      CANVAS_H * 0.34,
+      CANVAS_W / 2,
+      CANVAS_H / 2,
+      CANVAS_W * 0.66
+    );
+    vig.addColorStop(0, 'rgba(5, 7, 12, 0.14)');
+    vig.addColorStop(0.65, 'rgba(5, 7, 12, 0.48)');
+    vig.addColorStop(1, 'rgba(4, 5, 10, 0.82)');
+    lightCtx.fillStyle = vig;
     lightCtx.fillRect(0, 0, CANVAS_W, CANVAS_H);
 
     lightCtx.globalCompositeOperation = 'destination-out';
     const largeHalo = atlas.get('halo_large');
     const smallHalo = atlas.get('halo_small');
-
-    const centerTile = tileToScreen((room.width - 1) / 2, (room.height - 1) / 2, origin);
-    if (largeHalo) {
-      lightCtx.drawImage(
-        largeHalo,
-        Math.round(centerTile.sx - largeHalo.width * 1.15),
-        Math.round(centerTile.sy - largeHalo.height * 0.85),
-        Math.round(largeHalo.width * 2.3),
-        Math.round(largeHalo.height * 1.7)
-      );
-    }
 
     for (const light of room.lights || []) {
       const { sx, sy } = tileToScreen(light.x, light.y, origin);
@@ -770,7 +994,7 @@ export function createTallgardenRenderer(canvas, opts = {}) {
     lightCtx.globalCompositeOperation = 'source-over';
     ctx.drawImage(lightLayer, 0, 0);
 
-    // Etiquetas anti-sobreposição acima da vinheta de luz
+    // Etiquetas anti-sobreposição com badge separado e leader line sutil
     drawDeconflictedLabels(labelQueue);
 
     // Números flutuantes de dano/cura coloridos
@@ -808,70 +1032,51 @@ export function createTallgardenRenderer(canvas, opts = {}) {
     ctx.restore();
   }
 
-  function renderOnce(now = performance.now()) {
-    if (!stateRef) return;
-    if (stateRef.phase === 'INTRO') {
-      drawIntroVignette(now);
-      return;
-    }
-    renderRoomFrame(now);
-  }
-
-  function loop(now) {
-    rafId = requestAnimationFrame(loop);
-    const isActiveAnim =
-      forceNextDraw ||
-      stateRef?.phase === 'RESOLVING' ||
-      stateRef?.phase === 'INTRO' ||
-      activeEvent !== null ||
-      eventQueue.length > 0 ||
-      particles.length > 0 ||
-      floatingTexts.length > 0;
-
-    const minInterval = isActiveAnim ? 16 : 166;
-    const dt = now - lastFrameTime;
-    if (dt < minInterval) return;
-    forceNextDraw = false;
+  function tick(now) {
+    const dt = lastFrameTime ? Math.min(100, now - lastFrameTime) : 16;
     lastFrameTime = now;
     animTick += 1;
 
-    if (!stateRef) return;
+    advanceChoreography(dt, now);
 
-    if (stateRef.phase === 'INTRO') {
-      drawIntroVignette(now);
-      return;
+    const hasMotion =
+      forceNextDraw ||
+      stateRef?.phase === 'INTRO' ||
+      Boolean(activeEvent) ||
+      eventQueue.length > 0 ||
+      floatingTexts.length > 0 ||
+      particles.length > 0 ||
+      now < bannerUntil ||
+      now < flashUntil ||
+      now < shakeUntil ||
+      animTick % 12 === 0;
+
+    if (hasMotion && stateRef) {
+      forceNextDraw = false;
+      if (stateRef.phase === 'INTRO') {
+        drawIntroVignette(now);
+      } else if (stateRef.room) {
+        renderRoomFrame(now);
+      }
     }
 
-    advanceChoreography(dt, now);
-    renderRoomFrame(now);
+    rafId = window.requestAnimationFrame(tick);
   }
 
   return {
     atlas,
     setState(state) {
       stateRef = state;
-      forceNextDraw = true;
-      if (state?.room) {
-        const key = `${state.room.biome}_${state.room.name}_${state.room.width}x${state.room.height}`;
-        if (key !== cachedRoomKey) renderStaticRoom(state.room);
-      }
-    },
-    setDebugOverlay({ d20 = null, link = null, banner = '' } = {}) {
-      d20Overlay = d20 ? { ...d20, startedAt: 0 } : null;
-      focusLink = link || null;
-      if (banner) {
-        bannerText = banner;
-        bannerUntil = performance.now() + 60000;
-      }
+      cachedRoomKey = '';
       forceNextDraw = true;
     },
-    renderOnce,
-    playEvents(events, onDone) {
+    playEvents(events, onComplete) {
       eventQueue = Array.isArray(events) ? [...events] : [];
       activeEvent = null;
       eventElapsed = 0;
+      d20Overlay = null;
       focusLink = null;
-      onQueueComplete = onDone || null;
+      onQueueComplete = onComplete || null;
       forceNextDraw = true;
       if (eventQueue.length === 0 && typeof onQueueComplete === 'function') {
         const cb = onQueueComplete;
@@ -879,23 +1084,26 @@ export function createTallgardenRenderer(canvas, opts = {}) {
         cb();
       }
     },
+    getActiveBannerText() {
+      const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      return bannerText && now < bannerUntil ? bannerText : '';
+    },
+    setDebugOverlay({ d20 = null, link = null } = {}) {
+      d20Overlay = d20 ? { ...d20, startedAt: 0 } : null;
+      focusLink = link || null;
+      forceNextDraw = true;
+    },
     start() {
-      if (rafId !== null) return;
-      lastFrameTime = performance.now();
-      rafId = requestAnimationFrame(loop);
+      if (rafId) return;
+      lastFrameTime = 0;
+      forceNextDraw = true;
+      rafId = window.requestAnimationFrame(tick);
     },
     stop() {
-      if (rafId !== null) {
-        cancelAnimationFrame(rafId);
+      if (rafId) {
+        window.cancelAnimationFrame(rafId);
         rafId = null;
       }
-      eventQueue = [];
-      activeEvent = null;
-      focusLink = null;
-      onQueueComplete = null;
-      entityPosOverride.clear();
-      particles = [];
-      floatingTexts = [];
     }
   };
 }
