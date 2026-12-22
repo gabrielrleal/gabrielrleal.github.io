@@ -754,7 +754,7 @@ export class CanvasRenderer {
 }
 
 // Helper para roundRect (compatibilidade)
-if (!CanvasRenderingContext2D.prototype.roundRect) {
+if (typeof CanvasRenderingContext2D !== 'undefined' && !CanvasRenderingContext2D.prototype.roundRect) {
   CanvasRenderingContext2D.prototype.roundRect = function(x, y, w, h, r) {
     if (w < 0) { x += w; w = -w; }
     if (h < 0) { y += h; h = -h; }
