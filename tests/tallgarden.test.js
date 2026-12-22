@@ -58,9 +58,12 @@ test('Tallgarden: fuzz test de 60 seeds (silhuetas por bioma, micro-prefabs, soc
         episode
       );
 
-      assert.ok(room.width >= 8 && room.width <= 11, `seed ${seed} act ${act} width inválido`);
-      assert.ok(room.height >= 8 && room.height <= 11, `seed ${seed} act ${act} height inválido`);
+      assert.equal(room.width, 20, `seed ${seed} act ${act} width deve ser exato 20`);
+      assert.equal(room.height, 12, `seed ${seed} act ${act} height deve ser exato 12`);
       assert.ok(room.lights.length >= 1, `seed ${seed} act ${act} sem luz`);
+      assert.ok(Array.isArray(room.zones) && room.zones.length >= 2, `seed ${seed} act ${act} deve ter zona principal + Penumbra`);
+      assert.ok(room.zones.some(z => !z.revealed), `seed ${seed} act ${act} deve ter ao menos 1 sala fechada em Penumbra`);
+      assert.ok(Array.isArray(room.pulseTiles) && room.pulseTiles.length >= 5, `seed ${seed} act ${act} deve telegrafar Pulso no piso`);
 
       const exit = entities[room.exitId];
       assert.ok(exit && exit.tags.includes('saida'), `seed ${seed} act ${act} sem saída`);
@@ -76,14 +79,14 @@ test('Tallgarden: fuzz test de 60 seeds (silhuetas por bioma, micro-prefabs, soc
             if (room.tiles[y][x] === 'wall') wallCount += 1;
           }
         }
-        assert.ok(wallCount <= 3, `seed ${seed} cais não pode ter muralhão fechando tudo (walls=${wallCount})`);
+        assert.ok(wallCount <= 22, `seed ${seed} cais deve ter apenas cabine compacta sem muralhão (walls=${wallCount})`);
         // Socket estrito do Barco de Fuga: sobre tile 'water' adjacente ao piso do píer
         assert.equal(room.tiles[exit.y][exit.x], 'water', `seed ${seed} Barco de Fuga deve estar na água`);
         const touchesPier = dirs.some(([dx, dy]) => room.tiles[exit.y + dy]?.[exit.x + dx] === 'floor');
         assert.ok(touchesPier, `seed ${seed} Barco de Fuga deve tocar a borda do píer`);
       } else if (biome === 'interior') {
         assert.equal(room.shape, 'L_HALL');
-        assert.ok(room.wallWindows.length >= 2, `seed ${seed} interior deve ter janelas na parede em L`);
+        assert.ok(room.wallWindows.length >= 2, `seed ${seed} interior deve ter janelas na parede`);
         assert.ok(prefabIds.includes('canto_do_balcao') && prefabIds.includes('mesa_de_jogatina'));
         assert.equal(room.tiles[exit.y][exit.x], 'exit', `seed ${seed} porta deve estar em vão real da parede`);
         assert.equal(room.tiles[exit.y][exit.x - 1], 'wall');
@@ -398,21 +401,29 @@ test('Tallgarden: protocolo P2P, segurança XSS, reconexão por nome e isolament
   assert.equal(proto.buildHostError('ERR', 'Falha amigável').payload.code, 'ERR');
 });
 
-test('Tallgarden: projeção isométrica dinâmica e matriz Bayer 4x4', async () => {
+test('Tallgarden: projeção Top-Down 20x12 (320x192 em 384x216) e matriz Bayer 4x4', async () => {
   const renderer = await loadEsm('games/tallgarden/js/renderer.js');
   const sprites = await loadEsm('games/tallgarden/js/sprites.js');
 
   assert.equal(sprites.BAYER_4X4.length, 4);
-  const smallMetrics = renderer.getRoomMetrics({ width: 8, height: 8 });
-  const largeMetrics = renderer.getRoomMetrics({ width: 11, height: 11 });
-  assert.ok(smallMetrics.tileW > largeMetrics.tileW, 'salas menores ampliam escala do tile no diorama 480x270');
+  assert.equal(renderer.CANVAS_W, 384);
+  assert.equal(renderer.CANVAS_H, 216);
 
-  const origin = renderer.getRoomOrigin({ width: 10, height: 9 });
-  assert.equal(typeof origin.x, 'number');
-  assert.equal(typeof origin.y, 'number');
+  const metrics = renderer.getRoomMetrics({ width: 20, height: 12 });
+  assert.equal(metrics.tileSize, 16);
+  assert.equal(metrics.mapW, 320);
+  assert.equal(metrics.mapH, 192);
+  assert.equal(metrics.originX, 32);
+  assert.equal(metrics.originY, 12);
+
+  const origin = renderer.getRoomOrigin({ width: 20, height: 12 });
+  assert.equal(origin.x, 32);
+  assert.equal(origin.y, 12);
   const pt = renderer.tileToScreen(2, 3, origin);
-  assert.equal(typeof pt.sx, 'number');
-  assert.equal(typeof pt.sy, 'number');
+  assert.equal(pt.px, 64);
+  assert.equal(pt.py, 60);
+  assert.equal(pt.sx, 72);
+  assert.equal(pt.sy, 68);
 });
 
 test('Tallgarden: manifesto atlas.json, fallback resiliente e auditor de sprites', async () => {
@@ -511,11 +522,12 @@ test('Tallgarden Parte 2: etiquetas com badge separado (! NÊM, sem !CAIS), lead
   const renderer = await loadEsm('games/tallgarden/js/renderer.js');
   const tvHost = await loadEsm('games/tallgarden/js/tv-host.js');
 
-  // 1. Zoom dinâmico (~+30% em salas 8x8 -> tileW = 52 vs base 40)
-  const m8 = renderer.getRoomMetrics({ width: 8, height: 8, biome: 'interior' });
-  const m9 = renderer.getRoomMetrics({ width: 9, height: 9, biome: 'cais' });
-  assert.equal(m8.tileW, 52);
-  assert.equal(m9.tileW, 48);
+  // 1. Paridade 1:1 Top-Down 20x12 (320x192 px em 384x216)
+  const m20 = renderer.getRoomMetrics({ width: 20, height: 12, biome: 'interior' });
+  assert.equal(m20.tileW, 16);
+  assert.equal(m20.tileH, 16);
+  assert.equal(m20.mapW, 320);
+  assert.equal(m20.mapH, 192);
 
   // 2. Formatação de etiquetas: badge separado das letras (evita !BRAM parecer IBRAM) e sem truncar em palavras do cenário (!CAIS)
   const nemesisLbl = renderer.formatEntityCanvasLabel({
@@ -615,4 +627,87 @@ test('Tallgarden Parte 2: etiquetas com badge separado (! NÊM, sem !CAIS), lead
     }),
     true
   );
+});
+
+test('Tallgarden v2 PR 1: 14 CRAFT_HOOKS, materiais poéticos, alcance 6, Penumbra (ocultar/revelar) e inspect-seed 0 violações', async () => {
+  const fs = require('node:fs');
+  const data = await loadEsm('games/tallgarden/js/data.js');
+  const gs = await loadEsm('games/tallgarden/game-state.js');
+  const inspector = await loadEsm('tools/tallgarden/inspect-seed.mjs');
+
+  // 1. Travas de especificação: grid 20x12, alcance generoso 6 e catálogo fechado de 14 CRAFT_HOOKS
+  assert.equal(data.GRID_W, 20);
+  assert.equal(data.GRID_H, 12);
+  assert.equal(data.TILE_SIZE, 16);
+  assert.equal(data.STAGE_PX_W, 320);
+  assert.equal(data.STAGE_PX_H, 192);
+  assert.equal(data.HERO_MOVE_RANGE, 6);
+
+  const requiredHooks = [
+    'PUSH_KINETIC', 'THROW_ARC', 'STRIKE_DIRECT', 'PEEK_OR_OPEN', 'REPOSITION_STEP',
+    'SOCIAL_SWAY', 'SOCIAL_BARGAIN', 'SOCIAL_DISTRACT', 'GUARD_OR_MEND',
+    'APPLY_TAG_AOE', 'SIPHON_SURFACE', 'SEAL_BUREAUCRACY', 'SWAP_OR_PHASE', 'TRIGGER_PULSE_LOCAL'
+  ];
+  assert.equal(data.CRAFT_HOOK_LIST.length, 14);
+  for (const h of requiredHooks) {
+    assert.ok(data.CRAFT_HOOKS[h], `hook obrigatório ausente: ${h}`);
+  }
+  assert.ok(data.POETIC_MATERIAL_IDS.length >= 6);
+
+  // 2. Atlas Piloto 16x16 com 2 camadas (adorn_* + stamp_* + prop_porta_penumbra)
+  const rawAtlas = JSON.parse(fs.readFileSync(path.join(ROOT, 'games/tallgarden/assets/atlas.json'), 'utf8'));
+  assert.ok(Object.keys(rawAtlas.sprites).length >= 90, 'atlas piloto deve conter ~95 sprites');
+  assert.ok(rawAtlas.sprites.prop_porta_penumbra, 'atlas deve conter prop_porta_penumbra');
+  assert.ok(rawAtlas.sprites.adorn_cartola, 'atlas deve conter adornos 2A');
+  assert.ok(rawAtlas.sprites.stamp_cartas, 'atlas deve conter carimbos 2B');
+
+  // 3. Penumbra: entidades dentro de sala fechada ficam ocultas em getPlayerView até revealZone
+  const state = gs.createGameState(7402);
+  state.phase = 'LOBBY';
+  gs.addPlayer(state, { id: 'p_human', name: 'Lucas', roleId: 'guerreiro', isBot: false });
+  gs.fillWithBots(state);
+  gs.startMatch(state);
+  gs.beginPlanning(state);
+
+  const closedZone = state.room.zones.find(z => !z.revealed);
+  assert.ok(closedZone, 'Ato 1 deve ter ao menos 1 sala fechada em Penumbra');
+  const hiddenEnts = Object.values(state.entities).filter(e => e.zoneId === closedZone.id && e.hp > 0);
+  assert.ok(hiddenEnts.length >= 2, 'sala de Penumbra deve guardar entidades ocultas');
+
+  const viewBefore = gs.getPlayerView(state, 'p_human');
+  for (const h of hiddenEnts) {
+    assert.equal(gs.isEntityVisible(state, h), false);
+    assert.equal(viewBefore.targets.some(t => t.id === h.id), false, `entidade oculta ${h.id} não pode vazar no celular antes da revelação`);
+    assert.equal(gs.submitAction(state, 'p_human', { targetId: h.id, verb: 'ATACAR' }).ok, false);
+  }
+
+  // Revela a zona via revealZone -> emite ZONE_REVEAL e libera entidades no celular
+  const revealed = gs.revealZone(state, closedZone.id, 'Lucas');
+  assert.equal(revealed, true);
+  assert.equal(closedZone.revealed, true);
+  assert.ok(state.turnEvents.some(e => e.type === 'ZONE_REVEAL' && e.zoneId === closedZone.id));
+
+  const viewAfter = gs.getPlayerView(state, 'p_human');
+  for (const h of hiddenEnts) {
+    assert.equal(gs.isEntityVisible(state, h), true);
+    assert.equal(viewAfter.targets.some(t => t.id === h.id), true, `entidade ${h.id} deve aparecer após abrir Penumbra`);
+  }
+
+  // 4. Olho Determinístico (inspect-seed.mjs): 40 seeds (120 atos) com 0 clipping, 0 sobreposição de etiquetas e 0 violações de socket/BFS
+  for (let i = 0; i < 40; i += 1) {
+    const seed = 1000 + i * 197;
+    const report = inspector.inspectEpisodeSeed(seed);
+    assert.equal(report.ok, true, `inspect-seed falhou na seed ${seed}: ${report.acts.map(a => a.violations.join(',')).filter(Boolean).join(' | ')}`);
+    for (const act of report.acts) {
+      assert.equal(act.gridParityOk, true);
+      assert.equal(act.clippingViolations, 0);
+      assert.equal(act.labelOverlapViolations, 0);
+      assert.equal(act.bfsOk, true);
+      assert.ok(act.visibleTargetCount <= 14, `seed ${seed} act ${act.act} excesso de alvos T1: ${act.visibleTargetCount}`);
+    }
+  }
+
+  const txt = inspector.formatInspectionReport(inspector.inspectEpisodeSeed(7402));
+  assert.match(txt, /TALLGARDEN INSPECT-SEED/);
+  assert.match(txt, /Grid: 20x12 \(320x192px em 384x216\)/);
 });

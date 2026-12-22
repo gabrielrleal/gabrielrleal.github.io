@@ -5,6 +5,96 @@ export const MAX_TURNS_PER_ACT = 4;
 export const TOTAL_ACTS = 3;
 export const MAX_PLAYERS = 4;
 
+// Geometria fixa do palco Top-Down Oblíquo 3/4 (paridade 1:1 = 320x192 px em 384x216)
+export const GRID_W = 20;
+export const GRID_H = 12;
+export const TILE_SIZE = 16;
+export const STAGE_PX_W = GRID_W * TILE_SIZE;
+export const STAGE_PX_H = GRID_H * TILE_SIZE;
+export const HERO_MOVE_RANGE = 6;
+
+// Catálogo fechado de 14 Hooks determinísticos (base para Cartas de Ofício no PR 2)
+export const CRAFT_HOOKS = Object.freeze({
+  PUSH_KINETIC: { id: 'PUSH_KINETIC', category: 'kinetic', attr: 'FOR', range: HERO_MOVE_RANGE, target: 'any' },
+  THROW_ARC: { id: 'THROW_ARC', category: 'kinetic', attr: 'DES', range: 8, target: 'any' },
+  STRIKE_DIRECT: { id: 'STRIKE_DIRECT', category: 'combat', attr: 'FOR', range: HERO_MOVE_RANGE, target: 'npc_or_obj' },
+  PEEK_OR_OPEN: { id: 'PEEK_OR_OPEN', category: 'explore', attr: 'INT', range: HERO_MOVE_RANGE, target: 'door_or_secret' },
+  REPOSITION_STEP: { id: 'REPOSITION_STEP', category: 'mobility', attr: 'DES', range: HERO_MOVE_RANGE, target: 'self_or_tile' },
+  SOCIAL_SWAY: { id: 'SOCIAL_SWAY', category: 'social', attr: 'CAR', range: HERO_MOVE_RANGE, target: 'npc' },
+  SOCIAL_BARGAIN: { id: 'SOCIAL_BARGAIN', category: 'social', attr: 'CAR', range: HERO_MOVE_RANGE, target: 'npc' },
+  SOCIAL_DISTRACT: { id: 'SOCIAL_DISTRACT', category: 'social', attr: 'CAR', range: 7, target: 'any' },
+  GUARD_OR_MEND: { id: 'GUARD_OR_MEND', category: 'support', attr: 'CAR', range: HERO_MOVE_RANGE, target: 'hero' },
+  APPLY_TAG_AOE: { id: 'APPLY_TAG_AOE', category: 'systemic', attr: 'INT', range: 6, target: 'any' },
+  SIPHON_SURFACE: { id: 'SIPHON_SURFACE', category: 'systemic', attr: 'INT', range: HERO_MOVE_RANGE, target: 'object' },
+  SEAL_BUREAUCRACY: { id: 'SEAL_BUREAUCRACY', category: 'surreal', attr: 'INT', range: HERO_MOVE_RANGE, target: 'any' },
+  SWAP_OR_PHASE: { id: 'SWAP_OR_PHASE', category: 'surreal', attr: 'DES', range: 7, target: 'any' },
+  TRIGGER_PULSE_LOCAL: { id: 'TRIGGER_PULSE_LOCAL', category: 'surreal', attr: 'INT', range: 7, target: 'any' }
+});
+
+export const CRAFT_HOOK_LIST = Object.freeze(Object.keys(CRAFT_HOOKS));
+
+// Peles poéticas em runtime (recoloração por rampa de luminância para multiplicar o atlas sem pesar)
+export const POETIC_MATERIALS = Object.freeze({
+  padrao: { id: 'padrao', label: 'Original', ramp: null, tintAlpha: 0 },
+  vidro_cansado: { id: 'vidro_cansado', label: 'Vidro Cansado', ramp: ['#1c3448', '#68a6c8', '#dff4ff'], tintAlpha: 0.72 },
+  cobre_maritimo: { id: 'cobre_maritimo', label: 'Cobre Marítimo', ramp: ['#2a3b34', '#4ca68a', '#d8a66c'], tintAlpha: 0.68 },
+  sal_falante: { id: 'sal_falante', label: 'Sal Falante', ramp: ['#2b3648', '#9eb4cc', '#f4f7fa'], tintAlpha: 0.74 },
+  madeira_naufragio: { id: 'madeira_naufragio', label: 'Madeira de Naufrágio', ramp: ['#241712', '#6b4734', '#9e8b5c'], tintAlpha: 0.62 },
+  marmore_burocratico: { id: 'marmore_burocratico', label: 'Mármore de Cartório', ramp: ['#2f2e38', '#9fa6b8', '#f2e8d5'], tintAlpha: 0.7 },
+  oleo_memoria: { id: 'oleo_memoria', label: 'Óleo de Memória', ramp: ['#231538', '#7d4cb8', '#f7c948'], tintAlpha: 0.68 }
+});
+
+export const POETIC_MATERIAL_IDS = Object.freeze(Object.keys(POETIC_MATERIALS));
+
+export const SURFACE_STAMPS = Object.freeze([
+  'stamp_cartas',
+  'stamp_vela',
+  'stamp_garrafa',
+  'stamp_relogio',
+  'stamp_processo',
+  'stamp_carimbo',
+  'stamp_livro',
+  'stamp_chave',
+  'stamp_calice',
+  'stamp_balanca'
+]);
+
+export const CHARACTER_ADORNS = Object.freeze([
+  'adorn_lampiao',
+  'adorn_cracha',
+  'adorn_cartola',
+  'adorn_guardachuva',
+  'adorn_coroa_sal',
+  'adorn_pasta',
+  'adorn_chaveiro',
+  'adorn_aureola_aviso'
+]);
+
+// Fenômenos piloto para telegrafia no chão (Pulso ambiental visualizado no palco 20x12)
+export const PILOT_PHENOMENA = Object.freeze({
+  interior: {
+    id: 'chuva_interna',
+    name: 'Goteira de Neblina',
+    tag: 'molhado',
+    color: '#3fa7d6',
+    warningText: 'Goteira de neblina pinga no assoalho (Pulso no Turno 3).'
+  },
+  cais: {
+    id: 'mare_alta',
+    name: 'Maré Cantante',
+    tag: 'escorregadio',
+    color: '#48c78e',
+    warningText: 'A maré sobe pelas frestas do trapiche (Pulso no Turno 3).'
+  },
+  ruinas: {
+    id: 'sal_ecoante',
+    name: 'Eco de Sal',
+    tag: 'sal_eco',
+    color: '#b86bff',
+    warningText: 'Veios de sal vibram sob as lajes (Pulso no Turno 3).'
+  }
+});
+
 export const SYSTEM_TAGS = Object.freeze([
   'fogo',
   'alcool',

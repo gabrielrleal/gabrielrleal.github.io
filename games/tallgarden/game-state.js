@@ -1,5 +1,6 @@
 // Tallgarden — Máquina de Estados Pura, Event Bus de Tags e Diretor Emergente (zero DOM)
 import {
+  HERO_MOVE_RANGE,
   MAX_PLAYERS,
   MAX_TURNS_PER_ACT,
   ROLE_ORDER,
@@ -72,10 +73,36 @@ function dist(a, b) {
   return Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
 }
 
-function getLivingEntities(state, kind = null) {
+export function isEntityVisible(state, ent) {
+  if (!ent) return false;
+  if (ent.kind === 'hero' || hasTag(ent, 'penumbra_porta') || hasTag(ent, 'saida')) return true;
+  if (!ent.zoneId || ent.zoneId === 'z_main') return true;
+  const zones = state?.room?.zones;
+  if (!Array.isArray(zones)) return true;
+  const z = zones.find(item => item.id === ent.zoneId);
+  return !z || Boolean(z.revealed);
+}
+
+export function revealZone(state, zoneId, actorName = '') {
+  if (!state?.room?.zones || !zoneId) return false;
+  const zone = state.room.zones.find(z => z.id === zoneId);
+  if (!zone || zone.revealed) return false;
+  zone.revealed = true;
+  emit(state, { type: 'ZONE_REVEAL', zoneId: zone.id, zoneName: zone.name });
+  const prefix = actorName ? `${actorName} abriu ` : 'A penumbra cede em ';
+  emit(state, {
+    type: 'NARRATION',
+    text: clampNarration(`${prefix}${zone.name}: o cômodo oculto se revela!`)
+  });
+  return true;
+}
+
+function getLivingEntities(state, kind = null, opts = {}) {
+  const visibleOnly = Boolean(opts.visibleOnly);
   return Object.values(state.entities).filter(e => {
     if (!e || e.hp <= 0) return false;
     if (kind && e.kind !== kind) return false;
+    if (visibleOnly && !isEntityVisible(state, e)) return false;
     return true;
   });
 }
@@ -387,7 +414,7 @@ export function submitAction(state, playerId, { targetId, verb }) {
     return { ok: false, error: 'Verbo inválido.' };
   }
   const target = state.entities[targetId];
-  if (!target || target.hp <= 0) {
+  if (!target || target.hp <= 0 || !isEntityVisible(state, target)) {
     return { ok: false, error: 'Alvo indisponível na sala atual.' };
   }
   state.pendingActions[playerId] = { targetId, verb };
@@ -402,7 +429,7 @@ export function allActionsReady(state) {
 
 export function chooseBotAction(state, player) {
   const hero = state.entities[player.entityId];
-  const entities = getLivingEntities(state);
+  const entities = getLivingEntities(state, null, { visibleOnly: true });
   const hostiles = entities.filter(e => e.kind === 'npc' && hasTag(e, 'hostil'));
   const npcs = entities.filter(e => e.kind === 'npc');
   const exit = state.entities[state.room?.exitId];
@@ -550,6 +577,11 @@ function breakFragileObject(state, target, actorPlayerId = null) {
   emit(state, { type: 'BREAK', entityId: target.id });
   emit(state, { type: 'TAG_ADD', entityId: target.id, tag: 'quebrado' });
 
+  if (hasTag(target, 'penumbra_porta') && target.targetZoneId) {
+    removeTag(target, 'trancada');
+    revealZone(state, target.targetZoneId, 'O impacto');
+  }
+
   if (hasTag(target, 'alcool')) {
     addTag(target, 'escorregadio');
     emit(state, { type: 'TAG_ADD', entityId: target.id, tag: 'escorregadio' });
@@ -628,7 +660,7 @@ export function applyTagReaction(state, target, incomingTag, originName = 'Açã
   }
 }
 
-function moveActorToward(state, actor, target, maxSteps = 4) {
+function moveActorToward(state, actor, target, maxSteps = HERO_MOVE_RANGE) {
   if (!actor || !target || dist(actor, target) <= 1) return { slipped: false };
   const dest = findAdjacentFreeTile(state, target, actor);
   if (!dest) return { slipped: false };
@@ -643,6 +675,10 @@ function moveActorToward(state, actor, target, maxSteps = 4) {
   actor.x = finalStep.x;
   actor.y = finalStep.y;
   emit(state, { type: 'MOVE', entityId: actor.id, path: clipped });
+  const enteredZone = state.room?.zoneGrid?.[actor.y]?.[actor.x];
+  if (enteredZone && enteredZone !== 'z_main') {
+    revealZone(state, enteredZone, actor.shortName || actor.name);
+  }
 
   // Checa movimento sobre escorregadio
   const puddle = Object.values(state.entities).find(
@@ -673,9 +709,9 @@ function resolveSingleHeroAction(state, entry, flankTargets) {
   const verbDef = VERBS[action.verb];
   if (!verbDef) return;
 
-  // Movimento prévio para ações corpo-a-corpo
+  // Movimento prévio generoso (até HERO_MOVE_RANGE = 6 tiles) para ações corpo-a-corpo
   if (['ATACAR', 'EMPURRAR', 'USAR', 'FALAR'].includes(verbDef.id) && target.id !== actor.id) {
-    const moveRes = moveActorToward(state, actor, target, 4);
+    const moveRes = moveActorToward(state, actor, target, HERO_MOVE_RANGE);
     if (moveRes.slipped) return;
   }
 
@@ -858,11 +894,20 @@ function resolveSingleHeroAction(state, entry, flankTargets) {
   }
 
   if (verbDef.id === 'ESCONDER') {
-    const cover = getLivingEntities(state, 'object')
+    if (hasTag(target, 'penumbra_porta') && target.targetZoneId) {
+      moveActorToward(state, actor, target, HERO_MOVE_RANGE);
+      state.statsTracker.secretsExamined.add(player.id);
+      revealZone(state, target.targetZoneId, actor.shortName || actor.name);
+      if (addTag(actor, 'oculto')) {
+        emit(state, { type: 'TAG_ADD', entityId: actor.id, tag: 'oculto' });
+      }
+      return;
+    }
+    const cover = getLivingEntities(state, 'object', { visibleOnly: true })
       .filter(o => hasTag(o, 'cobertura'))
       .sort((a, b) => dist(a, actor) - dist(b, actor))[0];
     if (cover) {
-      moveActorToward(state, actor, cover, 3);
+      moveActorToward(state, actor, cover, HERO_MOVE_RANGE);
     }
     if (addTag(actor, 'oculto')) {
       emit(state, { type: 'TAG_ADD', entityId: actor.id, tag: 'oculto' });
@@ -925,6 +970,23 @@ function resolveSingleHeroAction(state, entry, flankTargets) {
         type: 'NARRATION',
         text: clampNarration(`${actor.shortName || actor.name} curou ${target.shortName || target.name} (+${healAmt} PV).`)
       });
+      return;
+    }
+
+    // Abrir porta de Penumbra (destranca, libera passagem e revela cômodo fechado!)
+    if (hasTag(target, 'penumbra_porta')) {
+      removeTag(target, 'trancada');
+      addTag(target, 'aberta');
+      target.blocks = false;
+      emit(state, { type: 'TAG_REMOVE', entityId: target.id, tag: 'trancada' });
+      state.statsTracker.secretsExamined.add(player.id);
+      const revealed = revealZone(state, target.targetZoneId, actor.shortName || actor.name);
+      if (!revealed) {
+        emit(state, {
+          type: 'NARRATION',
+          text: clampNarration(`${actor.shortName || actor.name} abriu ${target.name}.`)
+        });
+      }
       return;
     }
 
@@ -997,7 +1059,7 @@ function resolveEnvironmentAndNpcs(state) {
   const livingHeroes = getLivingEntities(state, 'hero').filter(h => !hasTag(h, 'oculto'));
   const fallbackHeroes = livingHeroes.length > 0 ? livingHeroes : getLivingEntities(state, 'hero');
 
-  for (const npc of getLivingEntities(state, 'npc')) {
+  for (const npc of getLivingEntities(state, 'npc', { visibleOnly: true })) {
     if (!hasTag(npc, 'hostil') || fallbackHeroes.length === 0) continue;
     const targetHero = fallbackHeroes.sort((a, b) => dist(a, npc) - dist(b, npc))[0];
     if (!targetHero) continue;
@@ -1031,6 +1093,7 @@ function findReinforcementSpawnTile(state) {
 
   for (let y = 1; y < room.height - 1; y += 1) {
     for (let x = 1; x < room.width - 1; x += 1) {
+      if (room.zoneGrid?.[y]?.[x] && room.zoneGrid[y][x] !== 'z_main') continue;
       if (!isTileWalkable(state, x, y)) continue;
       if (occupied.has(`${x},${y}`)) continue;
       const d = dist({ x, y }, exitGoal);
@@ -1048,7 +1111,7 @@ function runTensionDirector(state) {
 
   if (state.tension >= 30 && !state.directorFlags.t30) {
     state.directorFlags.t30 = true;
-    const living = getLivingEntities(state);
+    const living = getLivingEntities(state, null, { visibleOnly: true });
     const troublemaker = living.find(
       n => n.kind === 'npc' && !hasTag(n, 'hostil') && (hasTag(n, 'briguento') || hasTag(n, 'culpado'))
     ) || living.find(n => n.kind === 'npc' && (hasTag(n, 'briguento') || hasTag(n, 'culpado')));
@@ -1103,7 +1166,7 @@ function runTensionDirector(state) {
       removeTag(exit, 'trancada');
       emit(state, { type: 'TAG_REMOVE', entityId: exit.id, tag: 'trancada' });
     }
-    const targetObj = getLivingEntities(state, 'object').find(o => hasTag(o, 'inflamavel') && !hasTag(o, 'fogo'));
+    const targetObj = getLivingEntities(state, 'object', { visibleOnly: true }).find(o => hasTag(o, 'inflamavel') && !hasTag(o, 'fogo'));
     if (targetObj) {
       const hadAlcohol = hasTag(targetObj, 'alcool');
       applyTagReaction(state, targetObj, 'fogo', 'Colapso');
@@ -1329,7 +1392,7 @@ export function getPlayerView(state, playerId) {
   if (!player) return null;
   const tmpl = getRoleTemplate(player.roleId);
   const hero = state.entities[player.entityId];
-  const targets = getLivingEntities(state)
+  const targets = getLivingEntities(state, null, { visibleOnly: true })
     .filter(e => e.id !== player.entityId || player.roleId === 'clerigo')
     .map(e => ({
       id: e.id,
@@ -1353,6 +1416,12 @@ export function getPlayerView(state, playerId) {
     actObjective: getActObjectiveText(state),
     taboo: state.episode?.taboo || '',
     faction: state.episode?.faction || '',
+    phenomenon: state.room?.phenomenon ? {
+      id: state.room.phenomenon.id,
+      name: state.room.phenomenon.name,
+      warningText: state.room.phenomenon.warningText
+    } : null,
+    zones: (state.room?.zones || []).map(z => ({ id: z.id, name: z.name, revealed: Boolean(z.revealed) })),
     hp: hero ? hero.hp : 0,
     maxHp: hero ? hero.maxHp : tmpl.maxHp,
     stats: hero ? { ...hero.stats } : { ...tmpl.stats },

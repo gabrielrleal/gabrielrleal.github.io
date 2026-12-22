@@ -287,6 +287,12 @@ export const TV = {
       return;
     }
 
+    if (evt.type === 'ZONE_REVEAL') {
+      playActTransition();
+      this.pushTurnLog(`Penumbra aberta: ${evt.zoneName || 'Anexo'}`, 'roll', activeBanner);
+      return;
+    }
+
     if (evt.type === 'BANNER' && evt.text) {
       this.pushTurnLog(evt.text, 'alert', activeBanner);
       return;
