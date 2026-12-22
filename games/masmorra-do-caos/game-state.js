@@ -13,9 +13,11 @@ import {
   resolveDirectedOutcome
 } from './js/story-director.js';
 
-const MAX_PLAYERS = 6;
-const MIN_PLAYERS = 2;
-export const CLIMAX_CHAPTER = 4;
+import { GAME_CONFIG } from './js/config.js';
+
+const MAX_PLAYERS = GAME_CONFIG.maxPlayers;
+const MIN_PLAYERS = GAME_CONFIG.minPlayers;
+export const CLIMAX_CHAPTER = GAME_CONFIG.climaxChapter;
 
 function pickRandom(list, rng) {
   if (!Array.isArray(list) || list.length === 0) return null;
@@ -526,6 +528,24 @@ export class StoryState {
       }
     }
 
+    const socialEvents = this.director?.socialEvents || [];
+    const betrayal = socialEvents.find(e => e.reason === 'traição');
+    if (betrayal) {
+      awards.push({
+        title: '🗡️ Maior Traição',
+        player: betrayal.actorB,
+        detail: `estragou o plano de ${betrayal.actorA}`
+      });
+    }
+    const abandon = socialEvents.find(e => e.reason === 'abandono');
+    if (abandon) {
+      awards.push({
+        title: '🏃 Rei do Abandono',
+        player: abandon.actorB,
+        detail: `deixou ${abandon.actorA} na mão`
+      });
+    }
+
     this.awards = awards;
     this.narration = this.goalVerdict || 'E assim terminou mais uma história inesquecível.';
     return { ok: true, phase: 'chronicle', storyTitle: this.storyTitle };
@@ -610,6 +630,92 @@ export class StoryState {
       awards: this.awards,
       shareText: this.phase === 'chronicle' ? this.buildShareableText() : ''
     };
+  }
+
+  toJSON() {
+    return {
+      version: 1,
+      phase: this.phase,
+      players: this.players,
+      castRevealIndex: this.castRevealIndex,
+      chapterNumber: this.chapterNumber,
+      nightGoalObj: this.nightGoalObj,
+      nightGoal: this.nightGoal,
+      goalVerdict: this.goalVerdict,
+      currentHook: this.currentHook,
+      director: this.director,
+      currentScene: this.currentScene,
+      choices: Array.from(this.choices.entries()),
+      revealBeats: this.revealBeats,
+      revealIndex: this.revealIndex,
+      currentOutcome: this.currentOutcome,
+      nextDestinations: this.nextDestinations,
+      nextVotes: Array.from(this.nextVotes.entries()),
+      visitedPlaceIds: this.visitedPlaceIds,
+      routeNames: this.routeNames,
+      chapters: this.chapters,
+      storyTitle: this.storyTitle,
+      awards: this.awards,
+      narration: this.narration,
+      sceneEffect: this.sceneEffect
+    };
+  }
+
+  static fromJSON(json, rng = Math.random) {
+    if (!json || typeof json !== 'object' || json.version !== 1) return null;
+    const state = new StoryState(rng);
+    state.phase = json.phase || 'lobby';
+    state.players = Array.isArray(json.players) ? json.players : [];
+    state.castRevealIndex = json.castRevealIndex || 0;
+    state.chapterNumber = json.chapterNumber || 0;
+    state.nightGoalObj = json.nightGoalObj || null;
+    state.nightGoal = json.nightGoal || '';
+    state.goalVerdict = json.goalVerdict || '';
+    state.currentHook = json.currentHook || 'inicio';
+    state.director = json.director || createDirectorState();
+    state.currentScene = json.currentScene || null;
+    state.choices = new Map(Array.isArray(json.choices) ? json.choices : []);
+    state.revealBeats = Array.isArray(json.revealBeats) ? json.revealBeats : [];
+    state.revealIndex = json.revealIndex || 0;
+    state.currentOutcome = json.currentOutcome || null;
+    state.nextDestinations = Array.isArray(json.nextDestinations) ? json.nextDestinations : [];
+    state.nextVotes = new Map(Array.isArray(json.nextVotes) ? json.nextVotes : []);
+    state.visitedPlaceIds = Array.isArray(json.visitedPlaceIds) ? json.visitedPlaceIds : [];
+    state.routeNames = Array.isArray(json.routeNames) ? json.routeNames : [];
+    state.chapters = Array.isArray(json.chapters) ? json.chapters : [];
+    state.storyTitle = json.storyTitle || '';
+    state.awards = Array.isArray(json.awards) ? json.awards : [];
+    state.narration = json.narration || '';
+    state.sceneEffect = json.sceneEffect || null;
+    return state;
+  }
+
+  saveToStorage(key = 'arcana_euv_campaign') {
+    if (typeof localStorage === 'undefined') return false;
+    localStorage.setItem(key, JSON.stringify(this.toJSON()));
+    return true;
+  }
+
+  static loadFromStorage(key = 'arcana_euv_campaign', rng = Math.random) {
+    if (typeof localStorage === 'undefined') return null;
+    const raw = localStorage.getItem(key);
+    if (!raw) return null;
+    try {
+      return StoryState.fromJSON(JSON.parse(raw), rng);
+    } catch {
+      return null;
+    }
+  }
+
+  static hasSavedCampaign(key = 'arcana_euv_campaign') {
+    if (typeof localStorage === 'undefined') return false;
+    const loaded = StoryState.loadFromStorage(key);
+    return Boolean(loaded && loaded.phase !== 'lobby' && loaded.phase !== 'chronicle');
+  }
+
+  static clearStorage(key = 'arcana_euv_campaign') {
+    if (typeof localStorage === 'undefined') return;
+    localStorage.removeItem(key);
   }
 }
 
