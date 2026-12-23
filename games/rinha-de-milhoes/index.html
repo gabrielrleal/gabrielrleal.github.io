@@ -66,11 +66,11 @@ Os celulares conectados serão desconectados e o chaveamento atual será perdido
 TELA 0: LANDING
 ========================================================== -->
 <main id="screen-landing" class="landing-shell">
-<div class="landing-top-row" style="gap:8px;">
-<button id="btn-landing-back" type="button" class="hidden btn-ghost" title="Voltar à central">
+<div class="landing-top-row" style="position:fixed;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:center;padding:16px 24px;z-index:30;pointer-events:none;">
+<button id="btn-landing-back" style="pointer-events:auto;" type="button" class="hidden btn-ghost" title="Voltar à central">
 <span aria-hidden="true">←</span> Central
 </button>
-<button id="btn-landing-tutorial" type="button" class="btn-ghost">❓ Como Jogar</button>
+<button id="btn-landing-tutorial" type="button" class="btn-ghost" style="pointer-events:auto;margin-left:auto;">❓ Como Jogar</button>
 </div>
 <div class="landing-inner">
 <div class="landing-pill font-mono-code">

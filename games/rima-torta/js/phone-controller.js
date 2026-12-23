@@ -1,0 +1,485 @@
+import { MODES, PHASES } from '../game-state.js';
+import { GAME_CONFIG, pickHint } from './data.js';
+import { MSG_TYPES, escapeHtml } from './protocol.js';
+
+function friendlyPeerError(err) {
+  const type = err?.type || '';
+  if (type === 'peer-unavailable') return 'Sala não encontrada. Confira o código na TV.';
+  if (type === 'network' || type === 'disconnected') return 'Conexão instável. Tente reconectar.';
+  return 'Não foi possível conectar à sala. Tente novamente.';
+}
+
+export function createPhoneController({ stageEl, statusDotEl, onExit }) {
+  let peer = null;
+  let conn = null;
+  let roomCode = '';
+  let playerName = '';
+  let serverState = null;
+  let errorMsg = '';
+  let pendingVoteSlot = null;
+  let editingSlot = null;
+  let draftText = '';
+  let draftSlot = null;
+
+  function setStatus(status) {
+    statusDotEl.className = `status-dot ${status}`;
+  }
+
+  function connect(code, name) {
+    roomCode = code.trim().toUpperCase();
+    playerName = name.trim();
+    errorMsg = '';
+    setStatus('');
+
+    if (typeof window.Peer !== 'function') {
+      errorMsg = 'Biblioteca de rede indisponível.';
+      renderJoinForm();
+      return;
+    }
+
+    if (peer) {
+      try {
+        peer.destroy();
+      } catch {
+        // ignore
+      }
+    }
+
+    peer = new window.Peer();
+    peer.on('open', () => {
+      conn = peer.connect(`arcana-rima-${roomCode}`, { reliable: true });
+      conn.on('open', () => {
+        setStatus('connected');
+        conn.send({ type: MSG_TYPES.JOIN, name: playerName });
+      });
+      conn.on('data', (data) => {
+        if (data?.type === MSG_TYPES.ERROR) {
+          errorMsg = data.error || 'Erro na sala.';
+          render();
+          return;
+        }
+        if (data?.type === MSG_TYPES.STATE_SYNC) {
+          errorMsg = '';
+          serverState = data;
+          if (data.phase !== PHASES.VOTE) pendingVoteSlot = null;
+          if (data.phase !== PHASES.VERSES) {
+            editingSlot = null;
+            draftText = '';
+            draftSlot = null;
+          }
+          // Não re-renderiza por cima do que o jogador está digitando (só atualiza timer/progresso)
+          const typing = document.activeElement?.id === 'input-verse';
+          if (typing && data.phase === PHASES.VERSES) {
+            const timerEl = stageEl.querySelector('#phone-timer');
+            if (timerEl) timerEl.textContent = `⏱️ ${data.writingSecondsLeft}s`;
+            return;
+          }
+          render();
+        }
+      });
+      conn.on('close', () => {
+        setStatus('error');
+        errorMsg = 'Conexão com a TV foi encerrada.';
+        render();
+      });
+    });
+
+    peer.on('error', (err) => {
+      setStatus('error');
+      errorMsg = friendlyPeerError(err);
+      render();
+    });
+  }
+
+  function renderJoinForm(prefillRoom = '') {
+    stageEl.innerHTML = `
+      <div class="card" style="display:flex;flex-direction:column;gap:14px;">
+        <h2>Entrar na Sala</h2>
+        ${errorMsg ? `<div class="error-banner">${escapeHtml(errorMsg)}</div>` : ''}
+        <div class="form-group">
+          <label for="input-room">Código da Sala (4 letras)</label>
+          <input id="input-room" class="input" type="text" maxlength="6" autocomplete="off" value="${escapeHtml(prefillRoom || roomCode)}" placeholder="Ex: ABCD" />
+        </div>
+        <div class="form-group">
+          <label for="input-name">Seu Nome</label>
+          <input id="input-name" class="input" type="text" maxlength="18" autocomplete="nickname" value="${escapeHtml(playerName)}" placeholder="Ex: Gabriel" />
+        </div>
+        <button id="btn-join-submit" class="btn btn-primary btn-lg sticky-cta" type="button">Entrar</button>
+      </div>
+    `;
+
+    stageEl.querySelector('#btn-join-submit')?.addEventListener('click', () => {
+      const code = stageEl.querySelector('#input-room')?.value || '';
+      const name = stageEl.querySelector('#input-name')?.value || '';
+      if (!code.trim() || !name.trim()) {
+        errorMsg = 'Preencha o código da sala e seu nome.';
+        renderJoinForm(code);
+        return;
+      }
+      connect(code, name);
+    });
+  }
+
+  function render() {
+    if (!serverState) {
+      renderJoinForm(roomCode);
+      return;
+    }
+
+    if (errorMsg) {
+      stageEl.innerHTML = `
+        <div class="card" style="display:flex;flex-direction:column;gap:14px;">
+          <div class="error-banner">${escapeHtml(errorMsg)}</div>
+          <button id="btn-reconnect" class="btn btn-primary btn-lg" type="button">Reconectar</button>
+        </div>
+      `;
+      stageEl.querySelector('#btn-reconnect')?.addEventListener('click', () => {
+        connect(roomCode, playerName);
+      });
+      return;
+    }
+
+    const phase = serverState.phase;
+
+    if (phase === PHASES.LOBBY) {
+      stageEl.innerHTML = `
+        <div class="card" style="text-align:center;display:flex;flex-direction:column;gap:12px;">
+          <h2>Você está na sala!</h2>
+          <p class="subtitle">Jogador: <strong>${escapeHtml(playerName)}</strong></p>
+          <p class="subtitle">Olhe para a TV e aguarde o início da partida.</p>
+        </div>
+      `;
+      return;
+    }
+
+    if (phase === PHASES.THEME_SUBMIT) {
+      if (serverState.themeSubmitted) {
+        stageEl.innerHTML = `
+          <div class="card" style="text-align:center;">
+            <h2>🎭 Tema enviado!</h2>
+            <p class="subtitle">Aguardando os outros jogadores...</p>
+          </div>
+        `;
+        return;
+      }
+      stageEl.innerHTML = `
+        <div class="card" style="display:flex;flex-direction:column;gap:14px;">
+          <h2>🎭 Sugira um Tema!</h2>
+          <p class="subtitle">Ninguém vai saber quem escreveu. Seja criativo!</p>
+          <div class="form-group">
+            <label for="input-theme">Tema / Situação</label>
+            <input id="input-theme" class="input" type="text" maxlength="60" placeholder="Ex: Um gato tentando virar prefeito" />
+          </div>
+          <button id="btn-send-theme" class="btn btn-primary btn-lg sticky-cta" type="button">Enviar Tema</button>
+        </div>
+      `;
+      stageEl.querySelector('#btn-send-theme')?.addEventListener('click', () => {
+        const text = stageEl.querySelector('#input-theme')?.value || '';
+        if (!text.trim()) return;
+        conn?.send({ type: MSG_TYPES.SUBMIT_THEME, text });
+      });
+      return;
+    }
+
+    if (phase === PHASES.THEME_VOTE) {
+      if (serverState.themeVotedId) {
+        stageEl.innerHTML = `
+          <div class="card" style="text-align:center;">
+            <h2>🗳️ Voto de tema confirmado!</h2>
+            <p class="subtitle">Aguardando a TV mostrar o tema escolhido...</p>
+          </div>
+        `;
+        return;
+      }
+      const optionsHtml = (serverState.themeSuggestions || [])
+        .map(
+          (t) => `
+          <button class="btn vote-option" data-theme-id="${escapeHtml(t.id)}" type="button" ${
+            t.isMine ? 'disabled title="Você não pode votar no próprio tema"' : ''
+          }>
+            ${escapeHtml(t.text)} ${t.isMine ? '(Seu tema)' : ''}
+          </button>`
+        )
+        .join('');
+      stageEl.innerHTML = `
+        <div class="card" style="display:flex;flex-direction:column;gap:12px;">
+          <h2>🗳️ Escolha o Tema!</h2>
+          <p class="subtitle">Você não pode votar no seu próprio tema.</p>
+          ${optionsHtml}
+        </div>
+      `;
+      stageEl.querySelectorAll('.vote-option').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const themeId = btn.dataset.themeId;
+          if (themeId) conn?.send({ type: MSG_TYPES.SUBMIT_THEME_VOTE, themeId });
+        });
+      });
+      return;
+    }
+
+    if (phase === PHASES.SEEDS) {
+      if (serverState.seedSubmitted) {
+        stageEl.innerHTML = `
+          <div class="card" style="text-align:center;">
+            <h2>🌱 Semente enviada!</h2>
+            <p class="subtitle">Aguardando os outros jogadores...</p>
+          </div>
+        `;
+        return;
+      }
+      stageEl.innerHTML = `
+        <div class="card" style="display:flex;flex-direction:column;gap:14px;">
+          <h2>🌱 Escolha 1 palavra-base</h2>
+          <p class="subtitle">Ela vai girar na roda para outro jogador criar uma rima.</p>
+          <div class="form-group">
+            <label for="input-seed">Sua palavra</label>
+            <input id="input-seed" class="input" type="text" maxlength="24" placeholder="Ex: alada" />
+          </div>
+          <button id="btn-send-seed" class="btn btn-primary btn-lg sticky-cta" type="button">Enviar Palavra</button>
+        </div>
+      `;
+      stageEl.querySelector('#btn-send-seed')?.addEventListener('click', () => {
+        const word = stageEl.querySelector('#input-seed')?.value || '';
+        if (!word.trim()) return;
+        conn?.send({ type: MSG_TYPES.SUBMIT_SEED, word });
+      });
+      return;
+    }
+
+    if (phase === PHASES.RHYME_WHEEL) {
+      const target = serverState.wheelTargetWord || '';
+      stageEl.innerHTML = `
+        <div class="card" style="display:flex;flex-direction:column;gap:14px;">
+          <h2>🔄 Roda de Rimas</h2>
+          <p class="subtitle">Crie uma palavra que rime com:</p>
+          <div style="font-size:1.5rem;font-weight:800;color:var(--accent);text-align:center;padding:8px;background:var(--surface-2);border-radius:12px;">
+            ${escapeHtml(target)}
+          </div>
+          <div class="form-group">
+            <label for="input-wheel-rhyme">Sua rima</label>
+            <input id="input-wheel-rhyme" class="input" type="text" maxlength="24" placeholder="Ex: calada" />
+          </div>
+          <button id="btn-send-wheel-rhyme" class="btn btn-primary btn-lg sticky-cta" type="button">Enviar Rima</button>
+        </div>
+      `;
+      stageEl.querySelector('#btn-send-wheel-rhyme')?.addEventListener('click', () => {
+        const word = stageEl.querySelector('#input-wheel-rhyme')?.value || '';
+        if (!word.trim()) return;
+        conn?.send({ type: MSG_TYPES.SUBMIT_RHYME, word });
+      });
+      return;
+    }
+
+    if (phase === PHASES.VERSES) {
+      const mySlots = serverState.mySlots || [];
+      const submitted = serverState.submittedSlots || [];
+      const pendingSlot = editingSlot ?? mySlots.find((s) => !submitted.includes(s));
+      const progress = `${serverState.versesFilled ?? 0}/${serverState.versesTotal ?? 0} versos prontos`;
+
+      if (pendingSlot === undefined) {
+        const mine = mySlots
+          .map(
+            (s) => `<div class="my-verse-row">
+              <span>${escapeHtml(serverState.myVerses?.[s] || '')} <strong class="verse-ending">${escapeHtml(serverState.endings?.[s] || '')}</strong></span>
+              <button class="btn btn-ghost btn-edit-verse" data-slot="${s}" type="button">✏️ Editar</button>
+            </div>`
+          )
+          .join('');
+        stageEl.innerHTML = `
+          <div class="card" style="display:flex;flex-direction:column;gap:12px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <h2>✅ Enviado!</h2>
+              <span id="phone-timer" class="timer-pill">⏱️ ${serverState.writingSecondsLeft ?? 0}s</span>
+            </div>
+            <p class="subtitle">${escapeHtml(progress)} — dá para editar até o tempo acabar.</p>
+            ${mine}
+          </div>
+        `;
+        stageEl.querySelectorAll('.btn-edit-verse').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            editingSlot = Number(btn.dataset.slot);
+            render();
+          });
+        });
+        return;
+      }
+
+      const endingWord = serverState.endings?.[pendingSlot] || '';
+      const pattern = serverState.rhymeScheme?.pattern || '';
+      const letter = pattern[pendingSlot] || '';
+      const partners =
+        serverState.mode === MODES.CIRCLE
+          ? [...new Set(pattern.split('').map((l, i) => (l === letter && i !== pendingSlot ? serverState.endings?.[i] : null)).filter((w) => w && w !== endingWord))]
+          : [];
+      const ctx = serverState.contextCard;
+      const mote = serverState.mote;
+      if (draftSlot !== pendingSlot) {
+        draftSlot = pendingSlot;
+        draftText = serverState.myVerses?.[pendingSlot] || '';
+      }
+      const total = serverState.versesTotal || pattern.length;
+      const title =
+        serverState.mode === MODES.BATTLE ? '⚔️ Sua Resposta' : `Verso ${pendingSlot + 1} de ${total}`;
+
+      stageEl.innerHTML = `
+        <div class="card" style="display:flex;flex-direction:column;gap:14px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <h2>${title}</h2>
+            <span id="phone-timer" class="timer-pill">⏱️ ${serverState.writingSecondsLeft ?? 60}s</span>
+          </div>
+          ${ctx ? `<div class="context-banner"><span class="context-banner-title">${ctx.emoji} ${escapeHtml(ctx.title)}</span><span>${escapeHtml(ctx.situation)}</span></div>` : ''}
+          ${mote ? `<div class="mote-banner"><span class="mote-label">🎤 Mote</span><span>${escapeHtml(mote.line)}</span></div><p class="subtitle">Escreva a próxima linha — todo mundo recebeu o mesmo mote!</p>` : ''}
+          ${letter && serverState.mode === MODES.CIRCLE ? `<p class="subtitle">🔄 Faz parte de um poema coletivo (${escapeHtml(serverState.rhymeScheme?.name || '')}). Rima <strong class="rhyme-tag rhyme-${letter}">${letter}</strong>${partners.length ? ` com: <strong>${partners.map(escapeHtml).join(', ')}</strong>` : ''}</p>` : ''}
+          <div class="form-group">
+            <label for="input-verse">Seu verso (termina com <strong class="verse-ending">${escapeHtml(endingWord)}</strong>)</label>
+            <textarea id="input-verse" class="input verse-textarea" rows="2" maxlength="${GAME_CONFIG.VERSE_MAX_CHARS}" placeholder="Ex: Ninguém acreditou quando eu disse...">${escapeHtml(draftText)}</textarea>
+            <div class="verse-tools">
+              <button id="btn-hint" class="btn btn-ghost" type="button">💡 Dica</button>
+              <span id="char-counter" class="rhythm-meter">0/${GAME_CONFIG.VERSE_MAX_CHARS}</span>
+            </div>
+          </div>
+          <div class="verse-preview" aria-live="polite">
+            <span class="verse-preview-label">Prévia na TV</span>
+            <span id="verse-preview-text"></span> <strong class="verse-ending">${escapeHtml(endingWord)}</strong>
+          </div>
+          <div style="display:flex;gap:10px;">
+            ${editingSlot !== null ? '<button id="btn-cancel-edit" class="btn btn-ghost" type="button">Cancelar</button>' : ''}
+            <button id="btn-send-verse" class="btn btn-primary btn-lg sticky-cta" style="flex:1;" type="button">${editingSlot !== null ? 'Salvar Edição' : 'Enviar Verso'}</button>
+          </div>
+        </div>
+      `;
+      const verseInput = stageEl.querySelector('#input-verse');
+      const counterEl = stageEl.querySelector('#char-counter');
+      const previewEl = stageEl.querySelector('#verse-preview-text');
+      const refresh = () => {
+        if (!verseInput) return;
+        draftText = verseInput.value;
+        verseInput.style.height = 'auto';
+        verseInput.style.height = `${verseInput.scrollHeight}px`;
+        const len = verseInput.value.trim().length;
+        if (previewEl) previewEl.textContent = verseInput.value.trim() || '...';
+        if (counterEl) {
+          counterEl.textContent = `${len}/${GAME_CONFIG.VERSE_MAX_CHARS}${len === 0 ? '' : len < 15 ? ' • curto demais' : len <= 60 ? ' • 🎵 no ritmo!' : ' • vai ficar grande na TV'}`;
+          counterEl.className = `rhythm-meter ${len === 0 ? '' : len < 15 || len > 60 ? 'warn' : 'ok'}`;
+        }
+      };
+      verseInput?.addEventListener('input', refresh);
+      refresh();
+      stageEl.querySelector('#btn-hint')?.addEventListener('click', () => {
+        if (!verseInput) return;
+        verseInput.value = pickHint();
+        refresh();
+        verseInput.focus();
+      });
+      stageEl.querySelector('#btn-cancel-edit')?.addEventListener('click', () => {
+        editingSlot = null;
+        draftSlot = null;
+        render();
+      });
+      stageEl.querySelector('#btn-send-verse')?.addEventListener('click', () => {
+        const text = verseInput?.value || '';
+        if (!text.trim()) return;
+        conn?.send({ type: MSG_TYPES.SUBMIT_VERSE, slotIndex: pendingSlot, text });
+        editingSlot = null;
+        draftSlot = null;
+        verseInput?.blur();
+      });
+      return;
+    }
+
+    if (phase === PHASES.REVEAL) {
+      stageEl.innerHTML = `
+        <div class="card" style="text-align:center;">
+          <h2>👀 Olhe para a TV!</h2>
+          <p class="subtitle">O poema está sendo revelado...</p>
+        </div>
+      `;
+      return;
+    }
+
+    if (phase === PHASES.VOTE) {
+      if (serverState.votedSlot !== null) {
+        stageEl.innerHTML = `
+          <div class="card" style="text-align:center;">
+            <h2>🗳️ Voto confirmado!</h2>
+            <p class="subtitle">Aguardando o resultado na TV...</p>
+          </div>
+        `;
+        return;
+      }
+
+      const cat = serverState.voteCategory;
+      const optionsHtml = (serverState.verses || [])
+        .filter(Boolean)
+        .map(
+          (v) => `
+          <button class="btn vote-option ${pendingVoteSlot === v.slotIndex ? 'selected' : ''}" data-slot="${v.slotIndex}" type="button" ${
+            v.votable ? '' : 'disabled'
+          }>
+            ${escapeHtml(v.fullText)} ${v.isMine ? '(Seu verso)' : v.votable ? '' : '(sem autor)'}
+          </button>`
+        )
+        .join('');
+
+      stageEl.innerHTML = `
+        <div class="card" style="display:flex;flex-direction:column;gap:12px;">
+          <h2>${cat ? `${cat.emoji} ${escapeHtml(cat.title)}` : 'Vote no melhor verso!'}</h2>
+          ${cat ? `<p class="subtitle">${escapeHtml(cat.description)}</p>` : ''}
+          ${optionsHtml}
+          <button id="btn-confirm-vote" class="btn btn-primary btn-lg sticky-cta" type="button" ${
+            pendingVoteSlot === null ? 'disabled' : ''
+          }>Confirmar Voto</button>
+        </div>
+      `;
+
+      stageEl.querySelectorAll('.vote-option').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          pendingVoteSlot = Number(btn.dataset.slot);
+          render();
+        });
+      });
+
+      stageEl.querySelector('#btn-confirm-vote')?.addEventListener('click', () => {
+        if (pendingVoteSlot === null) return;
+        conn?.send({ type: MSG_TYPES.SUBMIT_VOTE, targetSlot: pendingVoteSlot });
+      });
+      return;
+    }
+
+    if (phase === PHASES.RESULTS) {
+      stageEl.innerHTML = `
+        <div class="card" style="text-align:center;">
+          <h2>🏆 Fim da Rodada!</h2>
+          <p class="subtitle">Confira o placar na TV.</p>
+        </div>
+      `;
+    }
+  }
+
+  function start(prefillRoom = '') {
+    renderJoinForm(prefillRoom);
+  }
+
+  function cleanup() {
+    if (conn && conn.open) {
+      try {
+        conn.send({ type: MSG_TYPES.LEAVE });
+        conn.close();
+      } catch {
+        // ignore
+      }
+    }
+    if (peer) {
+      try {
+        peer.destroy();
+      } catch {
+        // ignore
+      }
+      peer = null;
+    }
+    serverState = null;
+    if (onExit) onExit();
+  }
+
+  return { start, cleanup };
+}
