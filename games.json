@@ -24,11 +24,11 @@
     "enabled": true
   },
   {
-    "id": "magos-do-caderno",
-    "title": "Magos do Caderno",
-    "description": "Co-op Auto-Battler com física 2D: use o Grimório no celular para conjurar objetos com adjetivos contra ondas e chefões na TV!",
-    "icon": "🪄",
-    "path": "./games/magos-do-caderno/index.html",
+    "id": "rima-torta",
+    "title": "Rima Torta",
+    "description": "Versos colaborativos às cegas: uns escolhem os finais, outros inventam o meio e a TV junta tudo!",
+    "icon": "🎤",
+    "path": "./games/rima-torta/index.html",
     "enabled": true
   }
 ]

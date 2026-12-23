@@ -13,9 +13,9 @@
   <!-- LANDING -->
   <main id="screen-landing" class="screen screen-landing">
     <div class="landing-wrap">
-      <div class="landing-top">
-        <button id="btn-landing-back" class="btn-subtle hidden" type="button">← Central</button>
-        <button id="btn-landing-tutorial" class="btn-subtle" type="button">Como funciona</button>
+      <div class="landing-top" style="position:fixed;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:center;padding:16px 24px;z-index:30;pointer-events:none;">
+        <button id="btn-landing-back" style="pointer-events:auto;" class="btn-subtle hidden" type="button">← Central</button>
+        <button id="btn-landing-tutorial" class="btn-subtle" type="button" style="pointer-events:auto;margin-left:auto;">❓ Como Jogar</button>
       </div>
       <div class="landing-hero">
         <span class="kicker">HISTÓRIAS INTERATIVAS · TV + CELULAR</span>
@@ -37,7 +37,7 @@
       <div class="tv-bar-right">
         <span id="tv-world-metrics" class="goal-pill hidden"></span>
         <span id="tv-choose-timer" class="timer-pill hidden"></span>
-        <button id="btn-tv-tutorial" class="btn-subtle" type="button">?</button>
+        <button id="btn-tv-tutorial" class="btn-subtle" type="button">❓ Como Jogar</button>
         <button id="btn-tv-mute" class="btn-subtle" type="button" aria-label="Som">🔊</button>
       </div>
     </header>

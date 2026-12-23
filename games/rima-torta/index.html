@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Rima Torta — Arcana</title>
+  <link rel="stylesheet" href="./rima-torta.css" />
+  <script defer src="./vendor/peerjs.min.js"></script>
+  <script defer src="./vendor/qrcode.min.js"></script>
+  <script type="module" src="./js/main.js"></script>
+</head>
+<body>
+  <!-- LANDING -->
+  <section id="screen-landing" class="screen active">
+    <header class="top-bar" style="position:fixed;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:center;padding:16px 24px;z-index:30;pointer-events:none;">
+      <button id="btn-back-central-landing" style="pointer-events:auto;" class="btn btn-ghost" type="button">← Central</button>
+      <button id="btn-landing-tutorial" style="pointer-events:auto;margin-left:auto;" class="btn btn-ghost" type="button">❓ Como Jogar</button>
+    </header>
+    <main class="landing-main">
+      <div class="logo-badge">🎤</div>
+      <h1>Rima Torta</h1>
+      <p class="subtitle">Uns escolhem os finais, outros inventam o meio e a TV junta tudo!</p>
+      <div class="landing-actions">
+        <button id="btn-create-tv" class="btn btn-primary btn-lg" type="button">📺 Criar Sala na TV</button>
+        <button id="btn-join-phone" class="btn btn-secondary btn-lg" type="button">📱 Entrar no Celular</button>
+      </div>
+    </main>
+  </section>
+
+  <!-- TV HOST -->
+  <section id="screen-tv" class="screen">
+    <header class="tv-header">
+      <div class="tv-brand">
+        <button id="btn-back-central-tv" class="btn btn-ghost" type="button">← Central</button>
+        <span class="tv-title">🎤 Rima Torta</span>
+      </div>
+      <div class="tv-room-pill" style="display:flex;align-items:center;gap:10px;">
+        <button id="btn-tv-tutorial" class="btn btn-ghost" type="button">❓ Como Jogar</button>
+        <span>SALA:</span>
+        <strong id="tv-room-code">----</strong>
+      </div>
+    </header>
+
+    <main id="tv-stage" class="tv-stage">
+      <!-- Conteúdo dinâmico da TV -->
+    </main>
+  </section>
+
+  <!-- PHONE CONTROLLER -->
+  <section id="screen-phone" class="screen">
+    <header class="phone-header">
+      <button id="btn-phone-leave" class="btn btn-ghost btn-sm" type="button">Sair</button>
+      <span class="phone-title">🎤 Rima Torta</span>
+      <span id="phone-status-dot" class="status-dot" title="Status da conexão"></span>
+    </header>
+
+    <main id="phone-stage" class="phone-stage">
+      <!-- Conteúdo dinâmico do Celular -->
+    </main>
+  </section>
+  <!-- MODAL COMO JOGAR -->
+  <div id="modal-tutorial" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-tut-title">
+    <div class="card modal-card">
+      <h3 id="modal-tut-title">🎤 Como Jogar Rima Torta</h3>
+      <ul style="text-align:left;display:flex;flex-direction:column;gap:8px;margin:12px 0;">
+        <li><strong>1. Palavras:</strong> Cada jogador lança uma palavra-chave na roda.</li>
+        <li><strong>2. Rimas:</strong> Cada um cria uma rima para a palavra do colega.</li>
+        <li><strong>3. Versos:</strong> Todos escrevem o meio dos versos às cegas.</li>
+        <li><strong>4. Recital &amp; Voto:</strong> A TV revela o poema e todos votam no melhor verso!</li>
+      </ul>
+      <button id="btn-close-tutorial" class="btn btn-primary" type="button">Entendi!</button>
+    </div>
+  </div>
+</body>
+</html>

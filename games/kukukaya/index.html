@@ -80,11 +80,11 @@
   ========================================================== -->
   <main id="screen-landing" class="relative z-10 min-h-screen flex flex-col items-center justify-center p-5">
     <div class="max-w-xl w-full text-center anim-fade">
-      <div class="flex justify-end gap-2 mb-4">
-        <button id="btn-landing-tutorial" type="button" class="btn-ghost px-3 py-1.5 rounded-lg text-sm cursor-pointer">❓ Como Jogar</button>
-        <button id="btn-landing-back" class="hidden btn-ghost px-3 py-1.5 rounded-lg text-sm cursor-pointer" title="Voltar à central">
+      <div style="position:fixed;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:center;padding:16px 24px;z-index:30;pointer-events:none;">
+        <button id="btn-landing-back" style="pointer-events:auto;" class="hidden btn-ghost px-3 py-1.5 rounded-lg text-sm cursor-pointer" title="Voltar à central">
           <span aria-hidden="true">←</span> Central
         </button>
+        <button id="btn-landing-tutorial" style="pointer-events:auto;margin-left:auto;" type="button" class="btn-ghost px-3 py-1.5 rounded-lg text-sm cursor-pointer">❓ Como Jogar</button>
       </div>
       <div class="inline-flex items-center gap-2 px-4 py-1 rounded-full border border-amber-500/40 bg-amber-500/10 text-amber-300 text-xs tracking-[0.22em] uppercase mb-4 font-mono-code landing-pill">
         <span>🌙</span> Tarô de Improviso • 3 a 8 Jogadores
