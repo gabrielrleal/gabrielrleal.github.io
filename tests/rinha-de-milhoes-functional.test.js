@@ -391,6 +391,7 @@ test('Funcional: torneio completo de 8 jogadores (TV + 4 celulares + 4 bots) e e
     });
 
     // Reconexão por mesmo nome não duplica jogador
+    TV.players[0].connected = false;
     const reconnectConn = new env.FakeConn('phone-1-reconnected', TV.peer);
     reconnectConn.received = [];
     reconnectConn.send = payload => reconnectConn.received.push(payload);
@@ -1101,6 +1102,7 @@ test('Party Chaos E2E (#48/#52/#53/#54 + Fases 1-3): Plateia, Suborno 1x, Torcid
     TV.startNextMatch();
     TV.stopFightLoop();
     TV.sim.subState = 'combat';
+    TV.broadcastSync();
     const audFightSync = audConn.received.at(-1);
     assert.equal(audFightSync.canBribe, true);
     Phone.playerId = audFightSync.you.id;
@@ -1234,6 +1236,7 @@ test('UX de Prompts (Carta 15s / Jo-Ken-Pô 14s + subtítulo) e Reconexão Autom
     assert.ok(updatedBtns[1].className.includes('is-dimmed'));
 
     // Reconexão automática no Phone: queda silenciosa agenda retry sem mostrar banner de imediato
+    TV.players.find(p => p.name === 'Galo Um').connected = false;
     Phone.openPhoneMode(TV.roomCode);
     Phone.connectToHost(TV.roomCode, 'Galo Um', 'fighter');
     await new Promise(r => setTimeout(r, 20));

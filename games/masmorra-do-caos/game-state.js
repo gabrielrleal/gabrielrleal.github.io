@@ -112,7 +112,11 @@ export class StoryState {
     this.choices.delete(playerId);
     this.nextVotes.delete(playerId);
     if (this.players.length > 0 && !this.players.some(p => p.isLeader)) {
-      this.players[0].isLeader = true;
+      const nextLeader =
+        this.players.find(p => !p.isBot && p.connected !== false) ||
+        this.players.find(p => !p.isBot) ||
+        this.players[0];
+      nextLeader.isLeader = true;
     }
     return true;
   }

@@ -67,6 +67,18 @@ export const TV = {
   phaseController: null,
 
   startHost() {
+    clearInterval(this.timer);
+    this.timer = null;
+    clearTimeout(this.autoRevealTimer);
+    clearTimeout(this.peerReconnectTimer);
+    this.resetRevealProgressBar(0);
+    try { this.peer?.destroy(); } catch (e) {}
+    this.peer = null;
+    this.players = [];
+    this.cards = [];
+    this.round = 0;
+    this.unavailableIdAttempts = 0;
+
     if (window.KukukayaState) {
       this.phaseController = new window.KukukayaState.TvPhaseController({
         lobby: 'tv-view-lobby',
@@ -79,6 +91,9 @@ export const TV = {
       });
       this.phaseController.onChange = (phase) => { this.phase = phase; };
     }
+
+    this.setPhase('lobby');
+    this.showTvView('tv-view-lobby');
 
     SoundFX.init();
     document.getElementById('screen-landing').classList.add('hidden');
@@ -130,6 +145,7 @@ export const TV = {
 
     this.peer.on('open', () => {
       this.peerReconnectAttempts = 0;
+      this.unavailableIdAttempts = 0;
       clearTimeout(this.peerReconnectTimer);
       statusEl.textContent = '● Portal P2P ativo! Aguardando celulares...';
     });
@@ -153,17 +169,25 @@ export const TV = {
 
     this.peer.on('error', (err) => {
       if (err.type === 'unavailable-id') {
-        this.roomCode = generateRoomCode();
-        document.getElementById('tv-room-code-header').textContent = this.roomCode;
-        document.getElementById('tv-room-code-big').textContent = this.roomCode;
-        this.renderQRCode();
-        this.initPeer();
+        try { this.peer?.destroy(); } catch (e) {}
+        this.peer = null;
+        if (this.phase === 'lobby' && (this.unavailableIdAttempts || 0) < 3) {
+          this.unavailableIdAttempts = (this.unavailableIdAttempts || 0) + 1;
+          this.roomCode = generateRoomCode();
+          document.getElementById('tv-room-code-header').textContent = this.roomCode;
+          document.getElementById('tv-room-code-big').textContent = this.roomCode;
+          this.renderQRCode();
+          this.initPeer();
+        } else {
+          statusEl.textContent = peerErrorMessage(err?.type);
+        }
       } else {
         statusEl.textContent = peerErrorMessage(err?.type);
       }
     });
 
     this.peer.on('connection', (conn) => {
+      conn.on('error', () => {});
       conn.on('data', (msg) => this.handlePlayerMessage(conn, msg));
       conn.on('close', () => {
         const idx = this.players.findIndex(pl => !pl.isBot && pl.conn === conn);
@@ -177,7 +201,7 @@ export const TV = {
                 type: 'joined',
                 playerIdx: newIdx,
                 name: pl.name,
-                isLeader: newIdx === 0,
+                isLeader: newIdx === this.getLeaderIdx(),
                 roomCode: this.roomCode
               });
             }
@@ -221,10 +245,26 @@ export const TV = {
     }
   },
 
-  sendToPlayer(player, payload) {
-    if (player && !player.isBot && player.conn && player.conn.open) {
-      try { player.conn.send(payload); } catch (e) {}
+  safeSend(conn, payload) {
+    if (!conn) return;
+    if (conn.open) {
+      try { conn.send(payload); } catch (e) {}
+    } else if (typeof conn.once === 'function') {
+      conn.once('open', () => {
+        try { conn.send(payload); } catch (e) {}
+      });
     }
+  },
+
+  sendToPlayer(player, payload) {
+    if (player && !player.isBot && player.conn) {
+      this.safeSend(player.conn, payload);
+    }
+  },
+
+  getLeaderIdx() {
+    const firstHuman = this.players.findIndex(p => !p.isBot);
+    return firstHuman >= 0 ? firstHuman : 0;
   },
 
   broadcast(payload) {
@@ -241,18 +281,24 @@ export const TV = {
       const cleanName = msg.name;
       const existing = this.players.find(p => !p.isBot && p.name.toLowerCase() === cleanName.toLowerCase());
       if (existing) {
-        if (this.phase === 'lobby' && existing.conn && existing.conn.open && existing.id !== conn.peer) {
-          conn.send({ type: 'error', message: 'Este nome já está sendo usado na mesa.' });
+        const samePeer = existing.id === conn.peer || (msg.reconnectId && existing.reconnectId === msg.reconnectId);
+        const oldConnAlive = existing.conn && existing.conn.open && existing.conn.peerConnection?.connectionState !== 'closed' && existing.conn.peerConnection?.iceConnectionState !== 'disconnected';
+        if (existing.conn && existing.conn !== conn && oldConnAlive && !samePeer) {
+          this.safeSend(conn, { type: 'error', message: 'Nome já está em uso na sala!' });
           return;
+        }
+        if (existing.conn && existing.conn !== conn) {
+          try { existing.conn.close(); } catch (e) {}
         }
         existing.id = conn.peer;
         existing.conn = conn;
+        if (msg.reconnectId) existing.reconnectId = msg.reconnectId;
         const idx = this.players.indexOf(existing);
         this.sendToPlayer(existing, {
           type: 'joined',
           playerIdx: idx,
           name: existing.name,
-          isLeader: idx === 0,
+          isLeader: idx === this.getLeaderIdx(),
           roomCode: this.roomCode
         });
         showToast(`${existing.name} reconectou à mesa!`);
@@ -260,8 +306,13 @@ export const TV = {
         return;
       }
 
+      if (this.phase !== 'lobby') {
+        this.safeSend(conn, { type: 'error', message: 'A partida já começou!' });
+        return;
+      }
+
       if (this.players.length >= MAX_PLAYERS) {
-        conn.send({ type: 'error', message: `A mesa já está cheia (${MAX_PLAYERS} jogadores).` });
+        this.safeSend(conn, { type: 'error', message: `A mesa já está cheia (${MAX_PLAYERS} jogadores).` });
         return;
       }
 
@@ -282,7 +333,7 @@ export const TV = {
         type: 'joined',
         playerIdx: idx,
         name: newPlayer.name,
-        isLeader: idx === 0,
+        isLeader: idx === this.getLeaderIdx(),
         roomCode: this.roomCode
       });
 
@@ -291,7 +342,7 @@ export const TV = {
     }
 
     if (msg.type === 'host_start_from_phone') {
-      if (senderIdx === 0 && this.players.length >= MIN_PLAYERS && this.phase === 'lobby') {
+      if (senderIdx === this.getLeaderIdx() && this.players.length >= MIN_PLAYERS && this.phase === 'lobby') {
         this.startRound();
       }
     }
@@ -337,7 +388,8 @@ export const TV = {
       const p = this.players[senderIdx];
       if (senderIdx < 0 || !p || p.submitted) return;
       const votedCard = this.cards[msg.cardIdx];
-      if (votedCard && votedCard.endAuthorIdx !== senderIdx) {
+      const hasOtherOption = this.cards.some(c => c.endAuthorIdx !== senderIdx && c.startAuthorIdx !== senderIdx);
+      if (votedCard && votedCard.endAuthorIdx !== senderIdx && (!hasOtherOption || votedCard.startAuthorIdx !== senderIdx)) {
         votedCard.votes += 1;
         p.submitted = true;
         SoundFX.playCardFlip();
@@ -420,7 +472,7 @@ export const TV = {
     else if (this.phase === 'voting' && !p.submitted)
       this.sendToPlayer(p, { type: 'phase_vote', readings: this.getReadingsPayload(), myIdx: idx });
     else if (this.phase === 'results')
-      this.sendToPlayer(p, { type: 'phase_gallery', readings: this.getReadingsPayload(), canStartNewRound: idx === 0 });
+      this.sendToPlayer(p, { type: 'phase_gallery', readings: this.getReadingsPayload(), canStartNewRound: idx === this.getLeaderIdx() });
   },
 
   fillWithBots() {
@@ -453,7 +505,7 @@ export const TV = {
           type: 'joined',
           playerIdx: newIdx,
           name: pl.name,
-          isLeader: newIdx === 0,
+          isLeader: newIdx === this.getLeaderIdx(),
           roomCode: this.roomCode
         });
       }
@@ -1015,6 +1067,7 @@ export const TV = {
       creatorName: this.players[c.creatorIdx].name,
       startAuthorName: this.players[c.startAuthorIdx].name,
       endAuthorName: this.players[c.endAuthorIdx].name,
+      startAuthorIdx: c.startAuthorIdx,
       endAuthorIdx: c.endAuthorIdx,
       votes: c.votes
     }));
@@ -1068,7 +1121,8 @@ export const TV = {
         setTimeout(() => {
           if (this.phase !== 'voting' || p.submitted) return;
 
-          const valid = this.cards.filter(c => c.endAuthorIdx !== idx);
+          let valid = this.cards.filter(c => c.endAuthorIdx !== idx && c.startAuthorIdx !== idx);
+          if (!valid.length) valid = this.cards.filter(c => c.endAuthorIdx !== idx);
           if (valid.length) randomItem(valid).votes += 1;
           p.submitted = true;
           const totalVotes = this.players.filter(pl => pl.submitted).length;
@@ -1078,6 +1132,10 @@ export const TV = {
       } else {
         this.sendToPlayer(p, { type: 'phase_vote', readings, myIdx: idx });
       }
+    });
+
+    this.startTimer(45, () => {
+      if (this.phase === 'voting') this.finishVoting();
     });
   },
 

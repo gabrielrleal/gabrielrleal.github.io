@@ -139,10 +139,16 @@ export const TV = {
  },
  findParticipantByConn(conn) {
   return (
-   this.players.find(p => p.conn === conn || p.peerId === conn.peer) ||
-   this.audience.find(a => a.conn === conn || a.peerId === conn.peer) ||
+   this.players.find(p => p.conn === conn) ||
+   this.audience.find(a => a.conn === conn) ||
    null
   );
+ },
+ safeSend(conn, msg) {
+  if (!conn) return;
+  const send = () => { try { conn.send(msg); } catch (e) {} };
+  if (conn.open) send();
+  else if (typeof conn.once === 'function') conn.once('open', send);
  },
  ensurePhaseController() {
   if (!this.phaseCtrl) {
@@ -207,8 +213,9 @@ export const TV = {
   this.renderQRCode();
   this.initPeer();
  },
- async initPeer() {
+ async initPeer(attempt = 0) {
   const activeRoom = this.roomCode;
+  if (!activeRoom) return;
   if (typeof window.Peer !== 'function') {
    try {
     await loadScriptOnce('./vendor/peerjs.min.js');
@@ -239,6 +246,18 @@ export const TV = {
     conn.on('error', () => this.handleDisconnect(conn));
    });
    peer.on('error', err => {
+    if (err?.type === 'unavailable-id' && attempt < 3) {
+     try { peer.destroy(); } catch (e) {}
+     if (this.peer === peer) this.peer = null;
+     this.roomCode = generateRoomCode();
+     const el1 = document.getElementById('tv-room-code');
+     const el2 = document.getElementById('tv-room-code-big');
+     if (el1) el1.textContent = this.roomCode;
+     if (el2) el2.textContent = this.roomCode;
+     this.renderQRCode();
+     this.initPeer(attempt + 1);
+     return;
+    }
     showToast(translatePeerError(err));
    });
   } catch (err) {
@@ -344,6 +363,7 @@ export const TV = {
   if (role === 'audience') {
    const existingAud = this.audience.find(a => a.name.toLowerCase() === cleanName.toLowerCase());
    if (existingAud) {
+    if (existingAud.connected) { conn.send({ type: 'join_error', message: `Nome "${existingAud.name}" já em uso na plateia.` }); return; }
     existingAud.conn = conn;
     existingAud.peerId = conn.peer;
     existingAud.connected = true;
@@ -371,6 +391,7 @@ export const TV = {
    p => !p.isBot && p.name.toLowerCase() === cleanName.toLowerCase()
   );
   if (existing) {
+   if (existing.connected) { conn.send({ type: 'join_error', message: `Nome "${existing.name}" já em uso.` }); return; }
    existing.conn = conn;
    existing.peerId = conn.peer;
    existing.connected = true;
@@ -481,7 +502,7 @@ export const TV = {
    onResolve
   };
   this.broadcastSync();
-  // Se nenhum humano elegível está conectado, resolve imediatamente
+
   const connectedHumans = this.getAllConnectedParticipants().filter(
    p => !p.isBot && p.connected && eligibleSet.has(p.id)
   );
@@ -489,6 +510,8 @@ export const TV = {
    this.finishPrompt();
    return;
   }
+  this.promptDeadline = Date.now() + durationMs;
+  this.promptRemainingMs = durationMs;
   this.promptTimer = setTimeout(() => this.finishPrompt(), durationMs);
  },
  handlePromptChoice(sender, promptId, choiceId, customText = '') {
@@ -526,17 +549,17 @@ export const TV = {
   if (player.role === 'audience') {
    player.connected = false;
    this.audience = this.audience.filter(a => a.id !== player.id);
-   return;
-  }
-  if (this.phase === 'lobby') {
+  } else if (this.phase === 'lobby') {
    this.removePlayer(player);
    showToast(`📱 ${player.name} saiu da sala.`);
-   return;
+  } else {
+   player.connected = false;
+   this.renderLobby();
+   this.broadcastSync();
+   showToast(`📱 ${player.name} saiu — galo segue no automático!`);
   }
-  player.connected = false;
-  this.renderLobby();
-  this.broadcastSync();
-  showToast(`📱 ${player.name} saiu — galo segue no automático!`);
+  const pr = this.activePrompt;
+  if (pr && this.getAllConnectedParticipants().filter(p => !p.isBot && p.connected && pr.eligibleSet.has(p.id)).every(p => pr.choices[p.id])) this.finishPrompt();
  },
  handleDisconnect(conn) {
   const participant = this.findParticipantByConn(conn);
@@ -1111,8 +1134,10 @@ export const TV = {
   if (this.paused) {
    this.stopFightLoop();
    this.clearBracketAutoShow();
+   if (this.promptTimer !== null) { clearTimeout(this.promptTimer); this.promptTimer = null; if (this.activePrompt && this.promptDeadline) this.promptRemainingMs = Math.max(0, this.promptDeadline - Date.now()); }
    return;
   }
+  if (this.activePrompt && this.promptTimer === null) { const rem = Math.max(250, this.promptRemainingMs ?? 0); this.promptDeadline = Date.now() + rem; this.promptTimer = setTimeout(() => this.finishPrompt(), rem); }
   if (this.phase === 'fight') {
    this.startFightLoop();
   } else if (this.phase === 'bracket' && this.autoShow) {
@@ -1194,7 +1219,7 @@ export const TV = {
   if (this.paused || !this.sim || !this.activeMatch || !this.bracket) return;
   this.drainSimEvents();
   this.closePrompt();
-  // Avalia apostas da plateia/espectadores na luta com feedback imediato!
+
   if (!this.tournamentStats) this.resetTournamentStats();
   this.lastBetResults = {};
   let betWinners = 0;
@@ -1211,7 +1236,7 @@ export const TV = {
    showToast(`🎯 ${betWinners} pessoa(s) acertaram a aposta da luta!`);
   }
   this.matchBets = {};
-  // Registra menor HP vencedor ("Vitória no Sufoco")
+
   const winFighter = this.sim.fighters.find(f => f.id === this.sim.winnerId);
   if (winFighter && winFighter.hp > 0) {
    if (!this.tournamentStats.closestWin || winFighter.hp < this.tournamentStats.closestWin.hp) {
@@ -1297,7 +1322,7 @@ export const TV = {
    this.activeMatch &&
    (this.activeMatch.fighterA?.id === player.id || this.activeMatch.fighterB?.id === player.id)
   );
-  const canBribe = this.phase === 'fight' && !isFighting && Boolean(bribeKey) && !this.bribesUsed.has(bribeKey);
+  const canBribe = this.phase === 'fight' && this.sim?.subState === 'combat' && !isFighting && Boolean(bribeKey) && !this.bribesUsed.has(bribeKey);
   try {
    player.conn.send(buildStateSyncPayload({
     phase: this.phase,
@@ -1347,5 +1372,6 @@ export const TV = {
   this.audience = [];
   try { this.peer?.destroy(); } catch (e) {}
   this.peer = null;
+  this.roomCode = '';
  }
 };

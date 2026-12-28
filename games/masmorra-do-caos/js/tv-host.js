@@ -43,6 +43,7 @@ export const TV = {
   },
 
   async startHost() {
+    this.paused = false;
     document.getElementById('screen-landing')?.classList.add('hidden');
     document.getElementById('screen-phone')?.classList.add('hidden');
     document.getElementById('screen-tv')?.classList.remove('hidden');
@@ -74,9 +75,12 @@ export const TV = {
     this.cleanupPeer();
     this.roomCode = randomRoomCode();
     const peerId = `${PEER_PREFIX}${this.roomCode}`;
+    const attempt = (this.peerInitAttempts || 0) + 1;
+    this.peerInitAttempts = attempt;
 
     this.peer = new window.Peer(peerId);
     this.peer.on('open', () => {
+      this.peerInitAttempts = 0;
       if (statusEl) statusEl.textContent = `Sala ${this.roomCode} aberta`;
       this.renderQrAndCode();
     });
@@ -84,14 +88,40 @@ export const TV = {
     this.peer.on('connection', conn => {
       conn.on('data', raw => this.handleClientMessage(conn, raw));
       conn.on('close', () => this.handleDisconnect(conn));
+      conn.on('error', () => this.handleDisconnect(conn));
+    });
+
+    this.peer.on('disconnected', () => {
+      if (!this.peer?.destroyed) {
+        try { this.peer.reconnect(); } catch {}
+      }
     });
 
     this.peer.on('error', err => {
       if (err?.type === 'unavailable-id') {
-        this.initPeer();
+        const codeEl = document.getElementById('tv-room-code');
+        if (codeEl) codeEl.textContent = '----';
+        const qrBox = document.getElementById('tv-qr-box');
+        if (qrBox) qrBox.innerHTML = '';
+        if (this.peerInitAttempts < 3) {
+          setTimeout(() => this.initPeer(), 350);
+          return;
+        }
+        if (statusEl) statusEl.textContent = 'Não foi possível abrir a sala. Recarregue a página.';
         return;
       }
       if (statusEl) statusEl.textContent = mapPeerError(err);
+    });
+  },
+
+  safeSend(conn, payload) {
+    if (!conn) return;
+    if (conn.open) {
+      try { conn.send(payload); } catch {}
+      return;
+    }
+    conn.once('open', () => {
+      try { conn.send(payload); } catch {}
     });
   },
 
@@ -140,6 +170,10 @@ export const TV = {
             p.name.toLowerCase() === payload.name.toLowerCase())
       );
       if (existing) {
+        if (existing.connected === true) {
+          conn.send({ type: 'error', message: 'Esse nome já está em uso nesta sala.' });
+          return;
+        }
         existing.connected = true;
         if (payload.avatarPhoto) existing.avatarPhoto = payload.avatarPhoto;
         this.connections.set(conn.peer, { conn, playerId: existing.id });
@@ -254,7 +288,18 @@ export const TV = {
       this.state.removePlayer(entry.playerId);
     } else {
       const player = this.state.players.find(p => p.id === entry.playerId);
-      if (player) player.connected = false;
+      if (player) {
+        player.connected = false;
+        if (player.isLeader) {
+          const nextHuman = this.state.players.find(
+            p => !p.isBot && p.connected !== false && p.id !== player.id
+          );
+          if (nextHuman) {
+            player.isLeader = false;
+            nextHuman.isLeader = true;
+          }
+        }
+      }
     }
     this.connections.delete(conn.peer);
     this.broadcastState();
@@ -265,7 +310,9 @@ export const TV = {
     const snap = this.state.getSnapshot();
     for (const { conn, playerId } of this.connections.values()) {
       if (conn && conn.open) {
-        conn.send(buildStateDelta(snap, playerId));
+        try {
+          conn.send(buildStateDelta(snap, playerId));
+        } catch {}
       }
     }
   },
@@ -526,9 +573,10 @@ export const TV = {
         kickerEl.textContent = 'Prólogo';
         kickerEl.classList.remove('hidden');
       } else if (snap.scene && !isTitleSplash) {
+        const climax = GAME_CONFIG.climaxChapter || 6;
         const capLabel =
-          snap.chapterNumber <= 4
-            ? `Capítulo ${snap.chapterNumber} de 4`
+          snap.chapterNumber <= climax
+            ? `Capítulo ${snap.chapterNumber} de ${climax}`
             : `Capítulo ${snap.chapterNumber} · Modo Infinito`;
         kickerEl.textContent = `${capLabel} · ${snap.scene.title}`;
         kickerEl.classList.remove('hidden');
@@ -653,6 +701,9 @@ export const TV = {
 
   cleanupPeer() {
     for (const { conn } of this.connections.values()) {
+      try {
+        if (conn.open) conn.send({ type: 'room_closed' });
+      } catch {}
       try { conn.close(); } catch {}
     }
     this.connections.clear();
@@ -663,6 +714,7 @@ export const TV = {
   },
 
   cleanup() {
+    this.paused = false;
     this.clearTimers();
     this.cleanupPeer();
   }

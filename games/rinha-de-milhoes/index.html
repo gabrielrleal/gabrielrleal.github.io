@@ -10,7 +10,6 @@
 <script type="module" src="./js/main.js"></script>
 </head>
 <body>
-<!-- Sol em Xilogravura ao Fundo (sem animação pesada) -->
 <div class="sun-backdrop" aria-hidden="true">
 <svg class="sun-svg" viewBox="0 0 200 200" fill="none" xmlns="http://www.w3.org/2000/svg">
 <circle cx="100" cy="100" r="68" fill="#d4af37" fill-opacity="0.08" stroke="#d4af37" stroke-width="0.9" stroke-dasharray="3 3"/>
@@ -18,9 +17,7 @@
 <path d="M100 6 L100 32 M100 168 L100 194 M6 100 L32 100 M168 100 L194 100 M33 33 L52 52 M148 148 L167 167 M167 33 L148 52 M52 148 L33 167 M64 14 L74 38 M126 162 L136 186 M14 64 L38 74 M162 126 L186 136 M136 14 L126 38 M74 162 L64 186 M186 64 L162 74 M38 126 L14 136" stroke="#d4af37" stroke-width="1.2" stroke-linecap="round"/>
 </svg>
 </div>
-<!-- Notificações -->
 <div id="toast-container" role="status" aria-live="polite" aria-atomic="true"></div>
-<!-- Modal: Configurar Link Público (para Google Sites / file://) -->
 <div id="modal-url-config" class="hidden modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-url-title">
 <div class="xilo-frame modal-dialog">
 <h3 id="modal-url-title" class="font-ritual" style="margin: 0 0 6px; color: var(--gold-bright);">Link Público do Site</h3>
@@ -35,7 +32,6 @@ Como o jogo está rodando localmente ou em embed externo, informe o link públic
 </div>
 </div>
 </div>
-<!-- Modal: Confirmação ao Sair -->
 <div id="modal-exit-confirm" class="hidden modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-exit-title">
 <div class="xilo-frame modal-dialog" style="text-align: center;">
 <h3 id="modal-exit-title" class="font-ritual" style="margin: 0 0 8px; color: var(--gold-bright);">Encerrar o Torneio?</h3>
@@ -62,9 +58,6 @@ Os celulares conectados serão desconectados e o chaveamento atual será perdido
 </div>
 </div>
 </div>
-<!-- =========================================================
-TELA 0: LANDING
-========================================================== -->
 <main id="screen-landing" class="landing-shell">
 <div class="landing-top-row" style="position:fixed;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:center;padding:16px 24px;z-index:30;pointer-events:none;">
 <button id="btn-landing-back" style="pointer-events:auto;" type="button" class="hidden btn-ghost" title="Voltar à central">
@@ -97,9 +90,6 @@ TELA 0: LANDING
 </p>
 </div>
 </main>
-<!-- =========================================================
-TELA 1: TV (HOST)
-========================================================== -->
 <section id="screen-tv" class="hidden tv-shell">
 <header class="tv-topbar">
 <div class="tv-topbar-left">
@@ -116,7 +106,6 @@ TELA 1: TV (HOST)
 </div>
 </header>
 <div class="tv-main">
-<!-- FASE: LOBBY -->
 <div id="tv-lobby" class="tv-lobby-grid">
 <div class="xilo-card-tarot tv-qr-panel">
 <div class="field-label">Código da Arena</div>
@@ -140,7 +129,6 @@ TELA 1: TV (HOST)
 </div>
 </div>
 </div>
-<!-- FASE: OFICINA -->
 <div id="tv-workshop" class="hidden xilo-frame" style="padding: 24px;">
 <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;">
 <div>
@@ -154,7 +142,6 @@ TELA 1: TV (HOST)
 </div>
 <div id="tv-workshop-list" class="tv-workshop-grid"></div>
 </div>
-<!-- FASE: CHAVEAMENTO -->
 <div id="tv-bracket" class="hidden">
 <div class="tv-bracket-header">
 <h2 class="font-ritual tv-section-title">☀️ Rinha de Milhões — Torneio</h2>
@@ -166,7 +153,6 @@ TELA 1: TV (HOST)
 <button id="btn-start-match" type="button" class="btn-gold" style="font-size: 1.1rem; padding: 12px 28px;"><span aria-hidden="true">▶</span><span>Iniciar Agora</span></button>
 </div>
 </div>
-<!-- FASE: LUTA NO OCTÓGONO -->
 <div id="tv-fight" class="hidden">
 <div class="fight-hud">
 <div class="xilo-frame fighter-hud-card">
@@ -214,7 +200,6 @@ TELA 1: TV (HOST)
 </div>
 </div>
 </div>
-<!-- FASE: CAMPEÃO -->
 <div id="tv-champion" class="hidden">
 <div class="xilo-card-bone champion-card">
 <span class="cordel-corner is-tl" aria-hidden="true"></span>
@@ -243,9 +228,6 @@ TELA 1: TV (HOST)
 </div>
 </div>
 </section>
-<!-- =========================================================
-TELA 2: CELULAR (CONTROLLER)
-========================================================== -->
 <section id="screen-phone" class="hidden phone-shell">
 <header class="phone-topbar">
 <button id="btn-phone-back" type="button" class="btn-ghost" style="min-height: 44px; padding: 8px 12px;">
@@ -254,7 +236,6 @@ TELA 2: CELULAR (CONTROLLER)
 <span class="font-ritual" style="color: var(--gold-bright); font-weight: 700;">🐓 Rinha</span>
 <span id="phone-room-pill" class="hidden tv-badge font-mono-code" style="font-size: 0.78rem; padding: 5px 9px;">----</span>
 </header>
-<!-- CELULAR: ENTRAR NA SALA -->
 <div id="phone-join" class="phone-panel xilo-frame" style="padding: 18px; justify-content: center;">
 <h2 class="font-ritual" style="margin: 0 0 6px; color: var(--gold-bright);">Entrar na Arena</h2>
 <p class="tv-muted" style="font-size: 0.88rem;">Digite o código de 4 letras exibido na TV.</p>
@@ -274,7 +255,6 @@ TELA 2: CELULAR (CONTROLLER)
 <button id="btn-join-audience" type="button" class="btn-ghost">👀 Entrar na Plateia</button>
 </div>
 </div>
-<!-- CELULAR: OFICINA DO GALO -->
 <div id="phone-workshop" class="hidden phone-panel">
 <div class="name-row">
 <input id="input-rooster-name" type="text" maxlength="18" aria-label="Nome do galo" class="text-input" placeholder="Nome do seu galo">
@@ -306,20 +286,15 @@ TELA 2: CELULAR (CONTROLLER)
 <button id="btn-rooster-ready" type="button" class="btn-crimson">PRONTO PRA RINHA! 🐓</button>
 </div>
 </div>
-<!-- CELULAR: ESPECTADOR / PLATEIA / PROMPTS -->
 <div id="phone-spectator" class="hidden phone-panel xilo-frame" style="padding: 16px; text-align: center; justify-content: flex-start; gap: 12px;">
 <div>
 <div id="phone-spec-badge" class="landing-pill font-mono-code" style="margin-bottom: 6px;">Aguardando TV</div>
 <h2 id="phone-spec-title" class="font-ritual" style="margin: 0 0 4px; color: var(--gold-bright);">Olho na TV!</h2>
 <p id="phone-spec-desc" class="tv-muted" style="font-size: 0.88rem; margin: 0;">Seu galo está pronto pro sorteio.</p>
 </div>
-<!-- Prompt de escolha simultânea (14-15s) — Cartas, Jo-Ken-Pô, Caranguejos, Rima -->
 <div id="phone-prompt-slot" class="hidden phone-prompt-slot"></div>
-<!-- Resumo de Campeão + colocação + prêmios no celular -->
 <div id="phone-champion-slot" class="hidden phone-champion-slot"></div>
-<!-- Espaço de torcida interativa, aposta e suborno -->
 <div id="phone-cheer-slot" class="hidden phone-cheer-slot"></div>
-<!-- Controles do Líder pelo celular -->
 <div id="phone-leader-controls" class="hidden" style="display: flex; flex-direction: column; gap: 8px;">
 <button id="btn-phone-start-tournament" type="button" class="hidden btn-gold" style="width: 100%;">⚔️ Iniciar Torneio</button>
 <div id="phone-leader-bracket-row" class="hidden" style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">

@@ -118,9 +118,9 @@ export function downloadChroniclePng(snapshot) {
   ctx.stroke();
   y += 46;
 
-  // Capítulos (até 4 principais)
+  // Capítulos da crônica
   ctx.textAlign = 'left';
-  const chapters = (snapshot.chapters || []).slice(0, 4);
+  const chapters = snapshot.chapters || [];
   for (const ch of chapters) {
     ctx.fillStyle = '#1f1c18';
     ctx.font = '700 26px Georgia, serif';

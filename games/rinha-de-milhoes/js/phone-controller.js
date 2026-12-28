@@ -92,16 +92,39 @@ export const Phone = {
   confirmLeaveUntil: 0,
   confirmLeaveTimer: null,
   hasJoined: false,
+  isEditingRooster: false,
   leaving: false,
   reconnecting: false,
   reconnectAttempt: 0,
   reconnectTimer: null,
+  connectToken: 0,
+  handshakeTimer: null,
   lifecycleBound: false,
+
+  setJoinButtonsDisabled(disabled) {
+    if (typeof document === 'undefined') return;
+    ['btn-join-room', 'btn-join-audience'].forEach(id => {
+      const btn = document.getElementById(id);
+      if (btn) btn.disabled = Boolean(disabled);
+    });
+  },
+
+  clearHandshakeTimer() {
+    if (this.handshakeTimer !== null) {
+      clearTimeout(this.handshakeTimer);
+      this.handshakeTimer = null;
+    }
+  },
 
   openPhoneMode(prefillRoom = '') {
     document.getElementById('screen-landing')?.classList.add('hidden');
     document.getElementById('screen-tv')?.classList.add('hidden');
     document.getElementById('screen-phone')?.classList.remove('hidden');
+
+    if (!prefillRoom && typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      prefillRoom = params.get('sala') || params.get('room') || '';
+    }
 
     const codeInput = document.getElementById('input-room-code');
     if (prefillRoom && codeInput) {
@@ -127,6 +150,7 @@ export const Phone = {
     }
 
     this.resetLeaveButton();
+    this.setJoinButtonsDisabled(false);
     this.bindLifecycleEvents();
     this.showView('phone-join');
     this.initWorkshopUi();
@@ -307,6 +331,7 @@ export const Phone = {
 
   async connectToHost(code, name, role = 'fighter', { isReconnect = false } = {}) {
     this.cleanupPeer();
+    const token = ++this.connectToken;
     this.bindLifecycleEvents();
     this.roomCode = code;
     this.playerName = name;
@@ -319,6 +344,7 @@ export const Phone = {
       this.reconnecting = false;
       this.clearReconnectTimer();
       this.hideReconnectBanner();
+      this.setJoinButtonsDisabled(true);
     }
 
     if (typeof window.Peer !== 'function') {
@@ -326,6 +352,8 @@ export const Phone = {
       try {
         await loadScriptOnce('./vendor/peerjs.min.js');
       } catch (e) {
+        if (this.leaving || this.connectToken !== token) return;
+        this.setJoinButtonsDisabled(false);
         if (isReconnect) {
           this.reconnecting = false;
           this.scheduleReconnect();
@@ -334,22 +362,39 @@ export const Phone = {
         }
         return;
       }
+      if (this.leaving || this.connectToken !== token) return;
     }
 
     if (typeof window === 'undefined' || typeof window.Peer !== 'function') {
+      this.setJoinButtonsDisabled(false);
       if (!isReconnect) showToast('PeerJS não carregou. Recarregue a página.');
       return;
     }
+
+    this.clearHandshakeTimer();
+    this.handshakeTimer = setTimeout(() => {
+      if (this.leaving || this.connectToken !== token) return;
+      this.cleanupPeer();
+      this.setJoinButtonsDisabled(false);
+      if (isReconnect) {
+        this.reconnecting = false;
+        this.scheduleReconnect();
+      } else {
+        showToast('Tempo esgotado ao conectar com a TV. Verifique o código e tente novamente.');
+      }
+    }, 12000);
 
     try {
       const peer = new window.Peer();
       this.peer = peer;
 
       peer.on('open', () => {
+        if (this.leaving || this.connectToken !== token) return;
         const conn = peer.connect(PEER_PREFIX + code, { reliable: true });
         this.conn = conn;
 
         conn.on('open', () => {
+          if (this.leaving || this.connectToken !== token) return;
           this.roomCode = code;
           this.hasJoined = true;
           this.reconnecting = false;
@@ -365,19 +410,13 @@ export const Phone = {
           conn.send(this.role === 'audience'
             ? { type: 'join', name, role: 'audience' }
             : { type: 'join', name });
-          if (!isReconnect) {
-            if (this.role === 'audience') {
-              this.showView('phone-spectator');
-            } else {
-              this.showView('phone-workshop');
-              this.renderWorkshop();
-            }
-          }
         });
 
         conn.on('data', data => this.handleServerMessage(data));
         conn.on('close', () => {
-          if (this.leaving) return;
+          if (this.leaving || this.connectToken !== token) return;
+          this.clearHandshakeTimer();
+          this.setJoinButtonsDisabled(false);
           if (this.hasJoined) {
             this.reconnecting = false;
             this.handleConnectionLost();
@@ -386,7 +425,9 @@ export const Phone = {
           }
         });
         conn.on('error', err => {
-          if (this.leaving) return;
+          if (this.leaving || this.connectToken !== token) return;
+          this.clearHandshakeTimer();
+          this.setJoinButtonsDisabled(false);
           if (this.hasJoined) {
             this.reconnecting = false;
             this.handleConnectionLost();
@@ -397,7 +438,7 @@ export const Phone = {
       });
 
       peer.on('disconnected', () => {
-        if (this.leaving) return;
+        if (this.leaving || this.connectToken !== token) return;
         try {
           peer.reconnect();
         } catch (e) {}
@@ -408,7 +449,9 @@ export const Phone = {
       });
 
       peer.on('error', err => {
-        if (this.leaving) return;
+        if (this.leaving || this.connectToken !== token) return;
+        this.clearHandshakeTimer();
+        this.setJoinButtonsDisabled(false);
         if (this.hasJoined) {
           this.reconnecting = false;
           this.handleConnectionLost();
@@ -417,6 +460,8 @@ export const Phone = {
         }
       });
     } catch (err) {
+      this.clearHandshakeTimer();
+      this.setJoinButtonsDisabled(false);
       if (this.hasJoined && !this.leaving) {
         this.reconnecting = false;
         this.handleConnectionLost();
@@ -430,6 +475,8 @@ export const Phone = {
     if (!msg || typeof msg !== 'object') return;
 
     if (msg.type === 'join_error') {
+      this.clearHandshakeTimer();
+      this.setJoinButtonsDisabled(false);
       this.hasJoined = false;
       this.reconnecting = false;
       this.clearReconnectTimer();
@@ -441,6 +488,8 @@ export const Phone = {
     }
 
     if (msg.type === 'state_sync') {
+      this.clearHandshakeTimer();
+      this.setJoinButtonsDisabled(false);
       this.currentPhase = msg.phase || 'lobby';
       if (msg.you?.id) this.playerId = msg.you.id;
       if (msg.you?.rooster && msg.phase === 'lobby' && !this.rooster.stickers.length) {
@@ -448,7 +497,7 @@ export const Phone = {
       }
 
       if (msg.phase === 'lobby' || msg.phase === 'workshop') {
-        if (!msg.you?.ready) {
+        if (!msg.you?.ready || this.isEditingRooster) {
           this.showView('phone-workshop');
           this.renderWorkshop();
         } else {
@@ -456,6 +505,7 @@ export const Phone = {
           this.showView('phone-spectator');
         }
       } else {
+        this.isEditingRooster = false;
         this.renderSpectator(msg);
         this.showView('phone-spectator');
       }
@@ -775,6 +825,8 @@ export const Phone = {
     this.rooster.name = sanitizeName(rawName, 'Galo Brabo');
     const clean = sanitizeRooster(this.rooster, this.rooster.name, this.playerId);
     this.rooster = clean;
+    this.playerName = clean.name;
+    this.isEditingRooster = false;
 
     this.send({ type: 'submit_rooster', rooster: clean });
     this.renderSpectator({
@@ -1300,6 +1352,8 @@ export const Phone = {
   },
 
   cleanupPeer() {
+    this.connectToken++;
+    this.clearHandshakeTimer();
     try { this.conn?.close(); } catch (e) {}
     try { this.peer?.destroy(); } catch (e) {}
     this.conn = null;

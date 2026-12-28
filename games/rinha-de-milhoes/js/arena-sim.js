@@ -364,7 +364,7 @@ export function startGenreHijack(sim, hijackSpec) {
  if (!sim || sim.finished || !hijackSpec) return null;
  sim.hijackTriggered = true;
  sim.subState = 'hijack_whistle';
- // Pausa tudo do combate (projéteis/armadilhas) para o evento brilhar limpo
+
  sim.projectiles = [];
  for (const f of sim.fighters) {
   f.vx = 0;
@@ -584,7 +584,7 @@ function applyDamage(sim, target, amount, knockX = 0, knockY = 0, label = null, 
  spawnDust(sim, target.x, target.y, isHeavy ? 4 : 2);
  triggerShake(sim, isHeavy ? 9 : 4.5, isHeavy ? 0.20 : 0.12);
  triggerHitstop(sim, target.hp <= 0 ? 0.085 : (isHeavy ? 0.065 : 0.04));
- // Humor físico: provocação interrompida ou acessório voando em crítico
+
  if (target.tauntTimer > 0) {
   target.tauntTimer = 0;
   pushBalloon(sim, target.id, sim.dialogue.pickCombatBark('taunt'), 1.1);
@@ -966,7 +966,7 @@ export function stepFightSim(sim, dt) {
   sim.shakeTimer = Math.max(0, sim.shakeTimer - rawDt);
   if (sim.shakeTimer <= 0) sim.shakeIntensity = 0;
  }
- // Momento de destaque do Juiz Pintinho: pausa a luta para todos lerem o anúncio
+
  if (sim.refSpotlight) {
   sim.refSpotlight.timer -= rawDt;
   if (sim.subState === 'hijack_whistle' && sim.hijack) {
@@ -982,7 +982,7 @@ export function stepFightSim(sim, dt) {
   }
   return sim;
  }
- // 1. Abertura sincronizada 3-2-1-RINHA! com bate-boca
+
  if (sim.subState === 'intro_banter') {
   sim.introTimer = Math.max(0, sim.introTimer - rawDt);
   const step = sim.introTimer > 1.4 ? 3 : sim.introTimer > 0.85 ? 2 : sim.introTimer > 0.35 ? 1 : 0;
@@ -1000,7 +1000,7 @@ export function stepFightSim(sim, dt) {
   }
   return sim;
  }
- // 2. Sequestro de Gênero (tudo da luta para; galos se afastam para os lados em pose de duelo)
+
  if (sim.subState === 'hijack_whistle' || sim.subState === 'hijack_choice' || sim.subState === 'hijack_resolve') {
   const h = sim.hijack;
   const [a, b] = sim.fighters;
@@ -1019,7 +1019,7 @@ export function stepFightSim(sim, dt) {
   h.timer = Math.max(0, h.timer - rawDt);
   if (sim.subState === 'hijack_resolve') {
    h.resolveElapsed = (h.resolveElapsed || 0) + rawDt;
-   // Dano do Jo-Ken-Pô sincronizado no instante em que a magia de emojis acerta o perdedor!
+
    if (h.id === 'rps' && h.pendingRpsHit && h.resolveElapsed >= 2.05) {
     h.pendingRpsHit = false;
     if (h.winner === 'a') {
@@ -1088,7 +1088,7 @@ export function stepFightSim(sim, dt) {
   }
   return sim;
  }
- // 3. Final Secreto Raro
+
  if (sim.subState === 'secret_ending' && sim.secretEnding) {
   sim.secretEnding.elapsed += rawDt;
   const [a, b] = sim.fighters;
@@ -1115,7 +1115,7 @@ export function stepFightSim(sim, dt) {
   }
   return sim;
  }
- // 4. Slow-Motion de 0.65s no KO (em vez de congelar)
+
  if (sim.subState === 'ko_slowmo') {
   const slowDt = rawDt * 0.25;
   sim.koSlowMoTimer = Math.max(0, sim.koSlowMoTimer - rawDt);
@@ -1138,7 +1138,7 @@ export function stepFightSim(sim, dt) {
  sim.elapsed += safeDt;
  sim.combatElapsed += rawDt;
  sim.timeRemaining = Math.max(0, sim.timeRemaining - rawDt);
- // Cartas "na Sacanagem" (disparo após 3s)
+
  if (sim.delayedCards.length) {
   const stillWaiting = [];
   for (const item of sim.delayedCards) {
@@ -1244,7 +1244,7 @@ export function stepFightSim(sim, dt) {
    pushNarrator(sim, `${f.name} virou panqueca na cerca!`, 'high');
   }
  }
- // Colisão direta entre os dois galos
+
  const cdx = b.x - a.x;
  const cdy = (b.y - a.y) * 1.35;
  const cdist = Math.hypot(cdx, cdy);
