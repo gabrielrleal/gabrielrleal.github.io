@@ -20,18 +20,33 @@ export function createPhoneController({ stageEl, statusDotEl, onExit }) {
   let editingSlot = null;
   let draftText = '';
   let draftSlot = null;
+  let connectToken = 0;
+  let isConnecting = false;
+  let connectTimeoutId = null;
+
+  function clearConnectTimeout() {
+    if (connectTimeoutId) {
+      clearTimeout(connectTimeoutId);
+      connectTimeoutId = null;
+    }
+  }
 
   function setStatus(status) {
     statusDotEl.className = `status-dot ${status}`;
   }
 
   function connect(code, name) {
+    const token = ++connectToken;
+    clearConnectTimeout();
+    isConnecting = true;
     roomCode = code.trim().toUpperCase();
     playerName = name.trim();
     errorMsg = '';
     setStatus('');
+    render();
 
     if (typeof window.Peer !== 'function') {
+      isConnecting = false;
       errorMsg = 'Biblioteca de rede indisponível.';
       renderJoinForm();
       return;
@@ -45,20 +60,43 @@ export function createPhoneController({ stageEl, statusDotEl, onExit }) {
       }
     }
 
+    connectTimeoutId = setTimeout(() => {
+      if (token !== connectToken) return;
+      isConnecting = false;
+      setStatus('error');
+      errorMsg = 'Tempo esgotado ao conectar. Tente novamente.';
+      if (peer) {
+        try {
+          peer.destroy();
+        } catch {
+          // ignore
+        }
+        peer = null;
+      }
+      render();
+    }, 12000);
+
     peer = new window.Peer();
     peer.on('open', () => {
+      if (token !== connectToken) return;
       conn = peer.connect(`arcana-rima-${roomCode}`, { reliable: true });
       conn.on('open', () => {
+        if (token !== connectToken) return;
         setStatus('connected');
         conn.send({ type: MSG_TYPES.JOIN, name: playerName });
       });
       conn.on('data', (data) => {
+        if (token !== connectToken) return;
         if (data?.type === MSG_TYPES.ERROR) {
+          clearConnectTimeout();
+          isConnecting = false;
           errorMsg = data.error || 'Erro na sala.';
           render();
           return;
         }
         if (data?.type === MSG_TYPES.STATE_SYNC) {
+          clearConnectTimeout();
+          isConnecting = false;
           errorMsg = '';
           serverState = data;
           if (data.phase !== PHASES.VOTE) pendingVoteSlot = null;
@@ -78,15 +116,39 @@ export function createPhoneController({ stageEl, statusDotEl, onExit }) {
         }
       });
       conn.on('close', () => {
+        if (token !== connectToken) return;
+        clearConnectTimeout();
+        isConnecting = false;
         setStatus('error');
         errorMsg = 'Conexão com a TV foi encerrada.';
         render();
       });
+      conn.on('error', (err) => {
+        if (token !== connectToken) return;
+        clearConnectTimeout();
+        isConnecting = false;
+        setStatus('error');
+        errorMsg = friendlyPeerError(err);
+        render();
+      });
+    });
+
+    peer.on('disconnected', () => {
+      if (token !== connectToken) return;
+      if (peer && !peer.destroyed) {
+        peer.reconnect();
+      }
     });
 
     peer.on('error', (err) => {
+      if (token !== connectToken) return;
+      clearConnectTimeout();
+      isConnecting = false;
       setStatus('error');
       errorMsg = friendlyPeerError(err);
+      if (err?.type === 'peer-unavailable') {
+        serverState = null;
+      }
       render();
     });
   }
@@ -104,7 +166,7 @@ export function createPhoneController({ stageEl, statusDotEl, onExit }) {
           <label for="input-name">Seu Nome</label>
           <input id="input-name" class="input" type="text" maxlength="18" autocomplete="nickname" value="${escapeHtml(playerName)}" placeholder="Ex: Gabriel" />
         </div>
-        <button id="btn-join-submit" class="btn btn-primary btn-lg sticky-cta" type="button">Entrar</button>
+        <button id="btn-join-submit" class="btn btn-primary btn-lg sticky-cta" type="button" ${isConnecting ? 'disabled' : ''}>${isConnecting ? 'Conectando...' : 'Entrar'}</button>
       </div>
     `;
 
@@ -126,11 +188,11 @@ export function createPhoneController({ stageEl, statusDotEl, onExit }) {
       return;
     }
 
-    if (errorMsg) {
+    if (errorMsg || (isConnecting && serverState)) {
       stageEl.innerHTML = `
         <div class="card" style="display:flex;flex-direction:column;gap:14px;">
-          <div class="error-banner">${escapeHtml(errorMsg)}</div>
-          <button id="btn-reconnect" class="btn btn-primary btn-lg" type="button">Reconectar</button>
+          ${errorMsg ? `<div class="error-banner">${escapeHtml(errorMsg)}</div>` : ''}
+          <button id="btn-reconnect" class="btn btn-primary btn-lg" type="button" ${isConnecting ? 'disabled' : ''}>${isConnecting ? 'Reconectando...' : 'Reconectar'}</button>
         </div>
       `;
       stageEl.querySelector('#btn-reconnect')?.addEventListener('click', () => {
@@ -461,6 +523,9 @@ export function createPhoneController({ stageEl, statusDotEl, onExit }) {
   }
 
   function cleanup() {
+    connectToken++;
+    clearConnectTimeout();
+    isConnecting = false;
     if (conn && conn.open) {
       try {
         conn.send({ type: MSG_TYPES.LEAVE });

@@ -169,11 +169,30 @@ export function createTvHost({ stageEl, roomCodeEl }) {
     return `${base}?room=${encodeURIComponent(roomCode)}`;
   }
 
+  function safeSend(conn, payload) {
+    if (!conn) return;
+    if (conn.open) {
+      try {
+        conn.send(payload);
+      } catch {
+        // ignore
+      }
+      return;
+    }
+    conn.once('open', () => {
+      try {
+        conn.send(payload);
+      } catch {
+        // ignore
+      }
+    });
+  }
+
   function broadcastState() {
     state.players.forEach((player) => {
       if (player.isBot) return;
       const conn = connections.get(player.id);
-      if (!conn || !conn.open) return;
+      if (!conn) return;
 
       const mySlots = state.assignments[player.id] || [];
       const payload = {
@@ -219,7 +238,7 @@ export function createTvHost({ stageEl, roomCodeEl }) {
           : [],
         votedSlot: state.votes[player.id] ?? null,
       };
-      conn.send(payload);
+      safeSend(conn, payload);
     });
   }
 
@@ -277,7 +296,7 @@ export function createTvHost({ stageEl, roomCodeEl }) {
           const slots = state.assignments[bot.id] || [];
           slots.forEach((slot) => {
             if (!state.verses[slot]) {
-              const rhymeWord = state.rhymeWords?.[slot] || '';
+              const rhymeWord = state.endings?.[slot] || '';
               const line = pickBotLineForVerse(state.contextCard?.id, rhymeWord, usedLines);
               usedLines.add(line);
               state = submitVerse(state, bot.id, slot, line);
@@ -307,14 +326,14 @@ export function createTvHost({ stageEl, roomCodeEl }) {
   function handleClientMessage(conn, raw) {
     const parsed = validateClientMessage(raw);
     if (!parsed.ok) {
-      conn.send({ type: MSG_TYPES.ERROR, error: parsed.error });
+      safeSend(conn, { type: MSG_TYPES.ERROR, error: parsed.error });
       return;
     }
 
     if (parsed.type === MSG_TYPES.JOIN) {
       const res = addOrReconnectPlayer(state, { id: conn.peer, name: parsed.name });
       if (res.error) {
-        conn.send({ type: MSG_TYPES.ERROR, error: res.error });
+        safeSend(conn, { type: MSG_TYPES.ERROR, error: res.error });
         return;
       }
       state = res.state;
@@ -668,12 +687,14 @@ export function createTvHost({ stageEl, roomCodeEl }) {
       }
 
       stageEl.querySelector('#btn-tts')?.addEventListener('click', () => {
+        clearTimers();
         ttsEnabled = !ttsEnabled;
         if (!ttsEnabled) window.speechSynthesis?.cancel();
         lastSpokenKey = '';
         render();
       });
       const goNextReveal = () => {
+        clearTimers();
         state = advanceReveal(state);
         render();
         broadcastState();
@@ -811,25 +832,51 @@ export function createTvHost({ stageEl, roomCodeEl }) {
     }
   }
 
-  function start() {
-    roomCode = generateRoomCode();
-    roomCodeEl.textContent = roomCode;
-    render();
-
+  function initPeer(attempt = 0) {
     if (typeof window.Peer !== 'function') {
       return;
     }
 
+    if (peer) {
+      try {
+        peer.destroy();
+      } catch {
+        // ignore
+      }
+    }
+
     peer = new window.Peer(`arcana-rima-${roomCode}`);
+    peer.on('error', (err) => {
+      if (err?.type === 'unavailable-id' && attempt < 3) {
+        roomCode = generateRoomCode();
+        roomCodeEl.textContent = roomCode;
+        render();
+        initPeer(attempt + 1);
+      }
+    });
+    peer.on('disconnected', () => {
+      if (peer && !peer.destroyed) {
+        peer.reconnect();
+      }
+    });
     peer.on('connection', (conn) => {
-      conn.on('data', (data) => handleClientMessage(conn, data));
-      conn.on('close', () => {
+      const handleDisconnect = () => {
         state = removePlayer(state, conn.peer);
         connections.delete(conn.peer);
         render();
         broadcastState();
-      });
+      };
+      conn.on('data', (data) => handleClientMessage(conn, data));
+      conn.on('close', handleDisconnect);
+      conn.on('error', handleDisconnect);
     });
+  }
+
+  function start() {
+    roomCode = generateRoomCode();
+    roomCodeEl.textContent = roomCode;
+    render();
+    initPeer(0);
   }
 
   function cleanup() {

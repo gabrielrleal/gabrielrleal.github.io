@@ -494,12 +494,12 @@ test('TDD funcional: simulação completa de 4 jogadores na TV (lobby até placa
     TV.handlePlayerMessage(conns[0], { type: 'submit_vote', cardIdx: selfCardIdx });
     assert.equal(TV.players[0].submitted, false);
 
-    // Todos os 4 votam validamente na carta 0 (ou 1 se endAuthorIdx === 0)
-    const targetForP0 = selfCardIdx === 0 ? 1 : 0;
-    TV.handlePlayerMessage(conns[0], { type: 'submit_vote', cardIdx: targetForP0 });
-    TV.handlePlayerMessage(conns[1], { type: 'submit_vote', cardIdx: TV.cards[0].endAuthorIdx === 1 ? 1 : 0 });
-    TV.handlePlayerMessage(conns[2], { type: 'submit_vote', cardIdx: TV.cards[0].endAuthorIdx === 2 ? 1 : 0 });
-    TV.handlePlayerMessage(conns[3], { type: 'submit_vote', cardIdx: TV.cards[0].endAuthorIdx === 3 ? 1 : 0 });
+    // Todos os 4 votam validamente em uma carta que não iniciaram nem fecharam
+    [0, 1, 2, 3].forEach((idx) => {
+      const validCard = TV.cards.find(c => c.endAuthorIdx !== idx && c.startAuthorIdx !== idx)
+        || TV.cards.find(c => c.endAuthorIdx !== idx);
+      TV.handlePlayerMessage(conns[idx], { type: 'submit_vote', cardIdx: validCard.idx });
+    });
 
     await new Promise(r => setTimeout(r, 650));
     assert.equal(TV.phase, 'results');
@@ -760,7 +760,8 @@ test('Mesas dinâmicas de 3 a 8 jogadores e lista de conectados no celular (#32)
       assert.equal(TV.phase, 'voting');
 
       conns.forEach((conn, idx) => {
-        const validCard = TV.cards.find(c => c.endAuthorIdx !== idx);
+        const validCard = TV.cards.find(c => c.endAuthorIdx !== idx && c.startAuthorIdx !== idx)
+          || TV.cards.find(c => c.endAuthorIdx !== idx);
         TV.handlePlayerMessage(conn, { type: 'submit_vote', cardIdx: validCard.idx });
       });
       await new Promise(r => setTimeout(r, 650));

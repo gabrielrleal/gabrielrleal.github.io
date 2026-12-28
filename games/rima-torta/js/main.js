@@ -54,7 +54,10 @@ function startPhone(prefillRoom = '') {
 }
 
 document.getElementById('btn-create-tv')?.addEventListener('click', startTv);
-document.getElementById('btn-join-phone')?.addEventListener('click', () => startPhone(''));
+document.getElementById('btn-join-phone')?.addEventListener('click', () => {
+  const room = new URLSearchParams(window.location.search).get('room') || '';
+  startPhone(room);
+});
 document.getElementById('btn-back-central-landing')?.addEventListener('click', closeToCentral);
 document.getElementById('btn-back-central-tv')?.addEventListener('click', closeToCentral);
 
@@ -77,6 +80,10 @@ document.getElementById('btn-phone-leave')?.addEventListener('click', () => {
 
 window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' || e.key === 'BrowserBack' || e.key === 'XF86Back') {
+    if (modalTutorial && !modalTutorial.classList.contains('hidden')) {
+      modalTutorial.classList.add('hidden');
+      return;
+    }
     closeToCentral();
   }
 });

@@ -59,6 +59,9 @@ export const BOT_NAMES = [
   'Rima AI',
   'DJ Circuito',
   'Bardo 3000',
+  'Verso Binário',
+  'Trovador.js',
+  'Lírica 8-Bit',
 ];
 
 // Inícios que funcionam com QUALQUER palavra final (terminam em ":" / "gritando")

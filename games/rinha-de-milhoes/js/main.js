@@ -248,6 +248,7 @@ window.addEventListener('DOMContentLoaded', () => {
  });
  document.getElementById('btn-edit-again')?.addEventListener('click', async () => {
   const Phone = await loadPhone();
+  Phone.isEditingRooster = true;
   Phone.showView('phone-workshop');
   Phone.renderWorkshop();
  });

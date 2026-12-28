@@ -24,6 +24,8 @@ export const Phone = {
   selectedSealId: '',
   selectedVoteIdx: null,
   leaving: false,
+  connAttemptId: 0,
+  connTimeout: null,
   lastReadings: [],
   currentStep2Starters: [],
   selectedStep2Starter: null,
@@ -33,15 +35,26 @@ export const Phone = {
   openPhoneMode(prefillRoom = '') {
     document.getElementById('screen-landing').classList.add('hidden');
     document.getElementById('screen-phone').classList.remove('hidden');
+    this.showView('phone-view-join');
+    const btn = document.getElementById('btn-join-room');
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = '🔮 Entrar no Ritual';
+    }
     const codeInput = document.getElementById('input-room-code');
     const nameInput = document.getElementById('input-player-name');
     try {
       const saved = localStorage.getItem('kukukaya_name');
-               if (saved) nameInput.value = saved;
+      if (saved) nameInput.value = saved;
     } catch (e) {}
+    let roomToFill = prefillRoom;
+    if (!roomToFill && typeof window !== 'undefined' && window.location?.search) {
+      const params = new URLSearchParams(window.location.search);
+      roomToFill = params.get('room') || params.get('sala') || '';
+    }
     const badge = document.getElementById('phone-player-badge');
-    if (prefillRoom) {
-      const normalized = prefillRoom.trim().toUpperCase().slice(0, 4);
+    if (roomToFill) {
+      const normalized = roomToFill.trim().toUpperCase().slice(0, 4);
       codeInput.value = normalized;
       if (badge) badge.textContent = normalized ? `Sala ${normalized} • Pronto para entrar` : 'Pronto para entrar';
       setTimeout(() => nameInput.focus(), 120);
@@ -168,7 +181,12 @@ export const Phone = {
     if (!name) return showToast('Digite seu nome para entrar na mesa.');
 
     this.leaving = false;
+    const attemptId = ++this.connAttemptId;
+    clearTimeout(this.connTimeout);
+    try { this.conn?.close(); } catch (e) {}
     try { this.peer?.destroy(); } catch (e) {}
+    this.conn = null;
+    this.peer = null;
     this.roomCode = code;
     this.playerName = name;
     try { localStorage.setItem('kukukaya_name', name); } catch (e) {}
@@ -179,41 +197,74 @@ export const Phone = {
     btn.disabled = true;
     btn.textContent = 'Conectando à Bruxa...';
 
+    const resetJoinUi = (message) => {
+      clearTimeout(this.connTimeout);
+      if (message) showToast(message);
+      if (badge) badge.textContent = `Sala ${code} • Pronto para entrar`;
+      btn.disabled = false;
+      btn.textContent = '🔮 Entrar no Ritual';
+    };
+
+    this.connTimeout = setTimeout(() => {
+      if (attemptId !== this.connAttemptId || this.playerIdx >= 0) return;
+      this.connAttemptId += 1;
+      try { this.conn?.close(); } catch (e) {}
+      try { this.peer?.destroy(); } catch (e) {}
+      this.conn = null;
+      this.peer = null;
+      resetJoinUi('Tempo esgotado ao conectar à TV. Verifique o código e tente novamente.');
+    }, 12000);
+
     const startPeerConnection = () => {
+      if (attemptId !== this.connAttemptId) return;
+      let peer;
       try {
-        this.peer = new Peer();
+        peer = new Peer();
+        this.peer = peer;
       } catch (e) {
-        showToast('Erro ao iniciar a conexão P2P. Tente novamente.');
-        if (badge) badge.textContent = `Sala ${code} • Pronto para entrar`;
-        btn.disabled = false;
-        btn.textContent = '🔮 Entrar no Ritual';
+        resetJoinUi('Erro ao iniciar a conexão P2P. Tente novamente.');
         return;
       }
 
-      this.peer.on('open', () => {
-        this.conn = this.peer.connect('kukukaya-' + code, { reliable: true });
-        this.conn.on('open', () => this.conn.send({ type: 'join', name }));
-        this.conn.on('data', msg => this.handleHostMessage(msg));
-        this.conn.on('close', () => this.handleHostDisconnect());
-        this.conn.on('error', err => {
+      peer.on('open', () => {
+        if (attemptId !== this.connAttemptId) return;
+        const conn = peer.connect('kukukaya-' + code, { reliable: true });
+        this.conn = conn;
+        conn.on('open', () => {
+          if (attemptId !== this.connAttemptId) return;
+          conn.send({ type: 'join', name });
+        });
+        conn.on('data', msg => {
+          if (attemptId !== this.connAttemptId) return;
+          this.handleHostMessage(msg);
+        });
+        conn.on('close', () => {
+          if (attemptId !== this.connAttemptId) return;
+          this.handleHostDisconnect();
+        });
+        conn.on('error', err => {
+          if (attemptId !== this.connAttemptId) return;
           if (this.playerIdx >= 0) {
             this.handleHostDisconnect();
           } else {
-            showToast(peerErrorMessage(err?.type));
-            if (badge) badge.textContent = `Sala ${code} • Pronto para entrar`;
-            btn.disabled = false;
-            btn.textContent = '🔮 Entrar no Ritual';
+            resetJoinUi(peerErrorMessage(err?.type));
           }
         });
       });
-      this.peer.on('error', err => {
+
+      peer.on('disconnected', () => {
+        if (attemptId !== this.connAttemptId) return;
+        if (!this.leaving && !peer.destroyed) {
+          try { peer.reconnect(); } catch (e) {}
+        }
+      });
+
+      peer.on('error', err => {
+        if (attemptId !== this.connAttemptId) return;
         if (this.playerIdx >= 0) {
           this.handleHostDisconnect();
         } else {
-          showToast(peerErrorMessage(err?.type));
-          if (badge) badge.textContent = `Sala ${code} • Pronto para entrar`;
-          btn.disabled = false;
-          btn.textContent = '🔮 Entrar no Ritual';
+          resetJoinUi(peerErrorMessage(err?.type));
         }
       });
     };
@@ -221,20 +272,16 @@ export const Phone = {
     if (typeof Peer === 'undefined') {
       loadScriptOnce('./vendor/peerjs.min.js')
         .then(() => {
+          if (attemptId !== this.connAttemptId) return;
           if (typeof Peer === 'undefined') {
-            showToast('Não foi possível carregar a conexão P2P local. Tente novamente.');
-            if (badge) badge.textContent = `Sala ${code} • Pronto para entrar`;
-            btn.disabled = false;
-            btn.textContent = '🔮 Entrar no Ritual';
+            resetJoinUi('Não foi possível carregar a conexão P2P local. Tente novamente.');
             return;
           }
           startPeerConnection();
         })
         .catch(() => {
-          showToast('Não foi possível carregar a conexão P2P local. Tente novamente.');
-          if (badge) badge.textContent = `Sala ${code} • Pronto para entrar`;
-          btn.disabled = false;
-          btn.textContent = '🔮 Entrar no Ritual';
+          if (attemptId !== this.connAttemptId) return;
+          resetJoinUi('Não foi possível carregar a conexão P2P local. Tente novamente.');
         });
       return;
     }
@@ -256,6 +303,8 @@ export const Phone = {
 
   leaveRoom() {
     this.leaving = true;
+    this.connAttemptId += 1;
+    clearTimeout(this.connTimeout);
     try { this.conn?.close(); } catch (e) {}
     try { this.peer?.destroy(); } catch (e) {}
     this.conn = null;
@@ -305,6 +354,7 @@ export const Phone = {
     const msg = parseHostMessage(rawMsg);
     if (!msg) return;
     if (msg.type === 'error') {
+      clearTimeout(this.connTimeout);
       showToast(msg.message);
       if (this.playerIdx < 0) {
         const badge = document.getElementById('phone-player-badge');
@@ -317,6 +367,7 @@ export const Phone = {
     }
     const hideReconnect = () => document.getElementById('btn-phone-reconnect').classList.add('hidden');
     if (msg.type === 'joined') {
+      clearTimeout(this.connTimeout);
       this.playerIdx = msg.playerIdx;
       this.playerName = msg.name;
       hideReconnect();
@@ -417,15 +468,19 @@ export const Phone = {
       btnConfirm.textContent = '🗳️ Confirmar Voto';
       const list = document.getElementById('phone-vote-list');
       list.innerHTML = '';
+      const hasOtherOption = msg.readings.some(r => r.endAuthorIdx !== msg.myIdx && r.startAuthorIdx !== msg.myIdx);
       msg.readings.forEach(r => {
-        const isMine = r.endAuthorIdx === msg.myIdx;
+        const isEndMine = r.endAuthorIdx === msg.myIdx;
+        const isStartMine = r.startAuthorIdx === msg.myIdx;
+        const isMine = isEndMine || (hasOtherOption && isStartMine);
         const seal = DESTINY_SEALS.find(s => s.id === r.sealId) || DESTINY_SEALS[0];
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.disabled = isMine;
         btn.setAttribute('aria-pressed', 'false');
         btn.className = `text-left rounded-2xl p-4 border ${isMine ? 'bg-[#101322] border-amber-500/15 opacity-50 cursor-not-allowed' : 'xilo-card-tarot hover:border-amber-300 cursor-pointer active:scale-[0.98]'}`;
-        btn.innerHTML = `<div class="flex justify-between items-center text-xs font-mono-code text-amber-300"><span class="truncate">${escapeHtml(r.targetName)}</span><span class="text-lg">${r.emojis[0]}${r.emojis[1]} ${seal.icon}</span></div><p class="text-xs italic text-[#f4ecd8]/65 mb-1.5">“${escapeHtml(r.question)}”</p><p class="font-serif-drama text-sm text-[#f4ecd8] leading-snug">“${formatStartHtmlWithCardName(cleanStartText(r.startText), r.cardName, 'text-amber-300 font-bold')} <strong class="text-amber-300">${escapeHtml(formatBridgeWord(r.bridge.word))}</strong> ${escapeHtml(r.endText)}”</p>${isMine ? '<div class="text-[11px] font-mono-code text-amber-400/75 mt-2">🔒 Você fechou esta profecia</div>' : ''}`;
+        const lockLabel = isEndMine ? '🔒 Você fechou esta profecia' : '🔒 Você iniciou esta profecia';
+        btn.innerHTML = `<div class="flex justify-between items-center text-xs font-mono-code text-amber-300"><span class="truncate">${escapeHtml(r.targetName)}</span><span class="text-lg">${r.emojis[0]}${r.emojis[1]} ${seal.icon}</span></div><p class="text-xs italic text-[#f4ecd8]/65 mb-1.5">“${escapeHtml(r.question)}”</p><p class="font-serif-drama text-sm text-[#f4ecd8] leading-snug">“${formatStartHtmlWithCardName(cleanStartText(r.startText), r.cardName, 'text-amber-300 font-bold')} <strong class="text-amber-300">${escapeHtml(formatBridgeWord(r.bridge.word))}</strong> ${escapeHtml(r.endText)}”</p>${isMine ? `<div class="text-[11px] font-mono-code text-amber-400/75 mt-2">${lockLabel}</div>` : ''}`;
         if (!isMine) {
           btn.onclick = () => {
             vibrateMobile(30);
