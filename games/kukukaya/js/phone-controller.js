@@ -54,6 +54,7 @@ function summarizeIceServers(iceServers) {
 export const Phone = {
   peer: null,
   conn: null,
+  peerId: '',
   roomCode: '',
   playerIdx: -1,
   playerName: '',
@@ -62,13 +63,27 @@ export const Phone = {
   leaving: false,
   connAttemptId: 0,
   connTimeout: null,
+  connTimeoutMs: 15000,
   connStatus: 'disconnected',
+  connectStage: 'Aguardando',
   lastError: '',
   lastReadings: [],
   currentStep2Starters: [],
   selectedStep2Starter: null,
   currentStep3Bridge: null,
   lastReactionSentAt: 0,
+
+  getIceConnectionState() {
+    return this.conn?.peerConnection?.iceConnectionState || '—';
+  },
+
+  setConnectStage(stage) {
+    this.connectStage = stage || 'Aguardando';
+    const diagModal = document.getElementById('phone-conn-diag');
+    if (diagModal && !diagModal.classList.contains('hidden')) {
+      this.renderConnectionDiagnostics();
+    }
+  },
 
   setConnectionStatus(status, errorMessage = null) {
     const normalized = STATUS_LABELS[status] ? status : 'disconnected';
@@ -99,8 +114,11 @@ export const Phone = {
     return {
       status,
       statusLabel: STATUS_LABELS[status],
+      stage: this.connectStage || 'Aguardando',
       room,
+      peerId: this.peer?.id || this.peerId || '—',
       ice: summarizeIceServers(PEER_ICE_SERVERS),
+      iceState: this.getIceConnectionState(),
       lastError: this.lastError || 'Nenhum',
       hasError: Boolean(this.lastError)
     };
@@ -110,8 +128,11 @@ export const Phone = {
     const info = this.getConnectionDiagnostics();
     const statusEl = document.getElementById('phone-diag-status');
     const pillEl = document.getElementById('phone-diag-pill');
+    const stageEl = document.getElementById('phone-diag-stage');
     const roomEl = document.getElementById('phone-diag-room');
+    const peerIdEl = document.getElementById('phone-diag-peer-id');
     const iceEl = document.getElementById('phone-diag-ice');
+    const iceStateEl = document.getElementById('phone-diag-ice-state');
     const errorEl = document.getElementById('phone-diag-error');
 
     if (statusEl) statusEl.textContent = info.statusLabel;
@@ -119,8 +140,11 @@ export const Phone = {
       pillEl.className = DIAG_PILL_CLASSES[info.status];
       pillEl.textContent = info.statusLabel;
     }
+    if (stageEl) stageEl.textContent = info.stage;
     if (roomEl) roomEl.textContent = info.room;
+    if (peerIdEl) peerIdEl.textContent = info.peerId;
     if (iceEl) iceEl.textContent = info.ice;
+    if (iceStateEl) iceStateEl.textContent = info.iceState;
     if (errorEl) {
       errorEl.textContent = info.lastError;
       errorEl.className = info.hasError ? 'conn-diag-error-text' : 'conn-diag-error-empty';
@@ -180,6 +204,8 @@ export const Phone = {
       this.roomCode = '';
       if (badge) badge.textContent = 'Pronto para entrar';
     }
+    this.peerId = '';
+    this.setConnectStage('Aguardando');
     this.setConnectionStatus('disconnected', '');
   },
 
@@ -307,8 +333,10 @@ export const Phone = {
     try { this.peer?.destroy(); } catch (e) {}
     this.conn = null;
     this.peer = null;
+    this.peerId = '';
     this.roomCode = code;
     this.playerName = name;
+    this.setConnectStage('1/3 Broker PeerJS');
     this.setConnectionStatus('connecting', '');
     try { localStorage.setItem('kukukaya_name', name); } catch (e) {}
 
@@ -330,12 +358,14 @@ export const Phone = {
     this.connTimeout = setTimeout(() => {
       if (attemptId !== this.connAttemptId || this.playerIdx >= 0) return;
       this.connAttemptId += 1;
+      const stage = this.connectStage || 'Aguardando';
+      const iceState = this.getIceConnectionState();
       try { this.conn?.close(); } catch (e) {}
       try { this.peer?.destroy(); } catch (e) {}
       this.conn = null;
       this.peer = null;
-      resetJoinUi('Tempo esgotado ao conectar à TV. Verifique o código e tente novamente.');
-    }, 12000);
+      resetJoinUi(`Tempo esgotado em ${stage} (ICE: ${iceState}). Verifique o código e tente novamente.`);
+    }, this.connTimeoutMs);
 
     const startPeerConnection = () => {
       if (attemptId !== this.connAttemptId) return;
@@ -350,12 +380,22 @@ export const Phone = {
         return;
       }
 
-      peer.on('open', () => {
+      peer.on('open', (id) => {
         if (attemptId !== this.connAttemptId) return;
+        this.peerId = id || peer.id || '';
+        this.setConnectStage('2/3 WebRTC ICE');
         const conn = peer.connect('kukukaya-' + code, { reliable: true });
         this.conn = conn;
+        conn.peerConnection?.addEventListener?.('iceconnectionstatechange', () => {
+          if (attemptId !== this.connAttemptId) return;
+          const diagModal = document.getElementById('phone-conn-diag');
+          if (diagModal && !diagModal.classList.contains('hidden')) {
+            this.renderConnectionDiagnostics();
+          }
+        });
         conn.on('open', () => {
           if (attemptId !== this.connAttemptId) return;
+          this.setConnectStage('3/3 Aguardando TV');
           this.setConnectionStatus('connected', '');
           conn.send({ type: 'join', name });
         });
@@ -440,8 +480,10 @@ export const Phone = {
     try { this.peer?.destroy(); } catch (e) {}
     this.conn = null;
     this.peer = null;
+    this.peerId = '';
     this.roomCode = '';
     this.playerIdx = -1;
+    this.setConnectStage('Aguardando');
     this.setConnectionStatus('disconnected', '');
     this.closeConnectionDiagnostics();
     const btn = document.getElementById('btn-join-room');
@@ -508,6 +550,7 @@ export const Phone = {
       this.playerIdx = msg.playerIdx;
       this.playerName = msg.name;
       this.roomCode = msg.roomCode || this.roomCode;
+      this.setConnectStage('Conectado');
       this.setConnectionStatus('connected', '');
       hideReconnect();
       document.getElementById('phone-player-badge').textContent = `${msg.name} • Sala ${msg.roomCode}`;

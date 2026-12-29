@@ -115,6 +115,7 @@ export const Phone = {
   handshakeTimer: null,
   lifecycleBound: false,
   connectionStatus: 'disconnected',
+  connectStage: 'Aguardando',
   lastError: '',
   diagOpen: false,
   diagEl: null,
@@ -160,6 +161,7 @@ export const Phone = {
     this.reconnecting = false;
     this.reconnectAttempt = 0;
     this.lastError = '';
+    this.connectStage = 'Aguardando';
     this.clearReconnectTimer();
     this.hideReconnectBanner();
     this.hideConnectionDiagnostics();
@@ -284,6 +286,11 @@ export const Phone = {
     return dot;
   },
 
+  setConnectStage(stage) {
+    this.connectStage = stage;
+    if (this.diagOpen) this.renderConnectionDiagnostics();
+  },
+
   setConnectionStatus(status = 'disconnected') {
     const normalized = ['connecting', 'connected', 'error'].includes(status)
       ? status
@@ -377,7 +384,10 @@ export const Phone = {
     const rows = [
       header,
       makeRow('Status', statusLabels[this.connectionStatus] || statusLabels.disconnected),
+      makeRow('Etapa', this.connectStage || 'Aguardando'),
       makeRow('Sala', this.roomCode || 'Nenhuma'),
+      makeRow('Peer ID', this.peer?.id || '—'),
+      makeRow('Estado ICE', this.conn?.peerConnection?.iceConnectionState || '—'),
       makeRow('ICE', getIceSummary())
     ];
     if (this.lastError) {
@@ -457,6 +467,7 @@ export const Phone = {
       this.reconnecting = false;
       this.handleConnectionLost();
     } else {
+      this.connectStage = 'Aguardando';
       this.setConnectionStatus('error');
       showToast(msg);
     }
@@ -468,6 +479,7 @@ export const Phone = {
 
     if (this.reconnectAttempt >= RECONNECT_DELAYS_MS.length) {
       this.reconnecting = false;
+      this.connectStage = 'Aguardando';
       this.setConnectionStatus('error');
       this.showReconnectBanner('Conexão com a TV perdida. Toque para reconectar.');
       return;
@@ -516,6 +528,7 @@ export const Phone = {
       this.hideReconnectBanner();
       this.setJoinButtonsDisabled(true);
     }
+    this.connectStage = '1/3 Broker PeerJS';
     this.setConnectionStatus('connecting');
 
     if (typeof window.Peer !== 'function') {
@@ -530,6 +543,7 @@ export const Phone = {
           this.reconnecting = false;
           this.scheduleReconnect();
         } else {
+          this.connectStage = 'Aguardando';
           this.setConnectionStatus('error');
           showToast('Não foi possível carregar a conexão P2P. Recarregue a página.');
         }
@@ -541,6 +555,7 @@ export const Phone = {
     if (typeof window === 'undefined' || typeof window.Peer !== 'function') {
       this.setJoinButtonsDisabled(false);
       this.lastError = 'PeerJS indisponível.';
+      this.connectStage = 'Aguardando';
       this.setConnectionStatus('error');
       if (!isReconnect) showToast('PeerJS não carregou. Recarregue a página.');
       return;
@@ -549,17 +564,20 @@ export const Phone = {
     this.clearHandshakeTimer();
     this.handshakeTimer = setTimeout(() => {
       if (this.leaving || this.connectToken !== token) return;
+      const stage = this.connectStage || 'Aguardando';
+      const iceState = this.conn?.peerConnection?.iceConnectionState || '—';
       this.cleanupPeer();
       this.setJoinButtonsDisabled(false);
-      this.lastError = 'Tempo esgotado ao conectar com a TV.';
+      this.lastError = `Tempo esgotado ao conectar com a TV (${stage}, ICE: ${iceState}).`;
       if (isReconnect) {
         this.reconnecting = false;
         this.scheduleReconnect();
       } else {
+        this.connectStage = 'Aguardando';
         this.setConnectionStatus('error');
         showToast('Tempo esgotado ao conectar com a TV. Verifique o código e tente novamente.');
       }
-    }, 12000);
+    }, 15000);
 
     try {
       const peer = new window.Peer(undefined, { config: { iceServers: PEER_ICE_SERVERS } });
@@ -567,8 +585,12 @@ export const Phone = {
 
       peer.on('open', () => {
         if (this.leaving || this.connectToken !== token) return;
+        this.setConnectStage('2/3 WebRTC ICE');
         const conn = peer.connect(PEER_PREFIX + code, { reliable: true });
         this.conn = conn;
+        conn.peerConnection?.addEventListener?.('iceconnectionstatechange', () => {
+          if (this.diagOpen) this.renderConnectionDiagnostics();
+        });
 
         conn.on('open', () => {
           if (this.leaving || this.connectToken !== token) return;
@@ -579,6 +601,7 @@ export const Phone = {
           this.lastError = '';
           this.clearReconnectTimer();
           this.hideReconnectBanner();
+          this.setConnectStage('3/3 Aguardando TV');
           this.setConnectionStatus('connected');
 
           const pill = document.getElementById('phone-room-pill');
@@ -642,6 +665,7 @@ export const Phone = {
       this.lastError = msg.message || 'Não foi possível entrar na sala.';
       this.clearReconnectTimer();
       this.hideReconnectBanner();
+      this.connectStage = 'Aguardando';
       this.setConnectionStatus('error');
       showToast(this.lastError);
       document.getElementById('phone-room-pill')?.classList.add('hidden');
@@ -653,6 +677,7 @@ export const Phone = {
       this.clearHandshakeTimer();
       this.setJoinButtonsDisabled(false);
       this.lastError = '';
+      this.setConnectStage('Conectado');
       if (this.conn?.open) this.setConnectionStatus('connected');
       this.currentPhase = msg.phase || 'lobby';
       if (msg.you?.id) this.playerId = msg.you.id;
@@ -1508,6 +1533,7 @@ export const Phone = {
     this.cleanupPeer();
     this.roomCode = '';
     this.playerName = '';
+    this.connectStage = 'Aguardando';
     this.setConnectionStatus('disconnected');
     const pill = document.getElementById('phone-room-pill');
     if (pill) {

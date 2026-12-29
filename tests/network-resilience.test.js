@@ -6,19 +6,20 @@ import { PEER_ICE_SERVERS as RINHA_ICE } from '../games/rinha-de-milhoes/js/util
 import { GAME_CONFIG as CAOS_CONFIG } from '../games/masmorra-do-caos/js/config.js';
 import { ICE_SERVERS as RIMA_ICE } from '../games/rima-torta/js/protocol.js';
 
-function assertHasTurnAndStun(iceServers, label) {
-  assert.ok(Array.isArray(iceServers) && iceServers.length >= 4, `${label}: deve ter STUN + TURN`);
+function assertReliableStun(iceServers, label) {
+  assert.ok(Array.isArray(iceServers) && iceServers.length >= 4, `${label}: deve ter pelo menos 4 STUNs`);
   const urls = iceServers.map((s) => (Array.isArray(s.urls) ? s.urls.join(',') : s.urls)).join(',');
-  assert.ok(urls.includes('stun:'), `${label}: deve incluir servidor STUN`);
-  assert.ok(urls.includes('turn:') || urls.includes('turns:'), `${label}: deve incluir servidor TURN`);
+  assert.ok(urls.includes('stun:stun.l.google.com:19302'), `${label}: deve incluir STUN do Google`);
+  assert.ok(urls.includes('stun:global.stun.twilio.com:3478'), `${label}: deve incluir STUN da Twilio`);
+  assert.ok(!urls.includes('openrelay.metered.ca'), `${label}: não deve usar openrelay.metered.ca (401 descontinuado)`);
 }
 
-describe('Resiliência de Rede — Configuração ICE (STUN + TURN)', () => {
-  it('todos os 4 jogos configuram STUN e TURN para 4G/5G e iCloud Private Relay', () => {
-    assertHasTurnAndStun(KUKUKAYA_ICE, 'Kukukaya');
-    assertHasTurnAndStun(RINHA_ICE, 'Rinha de Milhões');
-    assertHasTurnAndStun(CAOS_CONFIG.iceServers, 'Era Uma Vez... o Caos');
-    assertHasTurnAndStun(RIMA_ICE, 'Rima Torta');
+describe('Resiliência de Rede — Configuração ICE (STUN confiável)', () => {
+  it('todos os 4 jogos configuram STUN confiável sem TURN 401 quebrado', () => {
+    assertReliableStun(KUKUKAYA_ICE, 'Kukukaya');
+    assertReliableStun(RINHA_ICE, 'Rinha de Milhões');
+    assertReliableStun(CAOS_CONFIG.iceServers, 'Era Uma Vez... o Caos');
+    assertReliableStun(RIMA_ICE, 'Rima Torta');
   });
 });
 
