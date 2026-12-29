@@ -1,6 +1,6 @@
 import { MODES, PHASES } from '../game-state.js';
 import { GAME_CONFIG, pickHint } from './data.js';
-import { MSG_TYPES, escapeHtml } from './protocol.js';
+import { ICE_SERVERS, MSG_TYPES, escapeHtml } from './protocol.js';
 
 function friendlyPeerError(err) {
   const type = err?.type || '';
@@ -76,7 +76,9 @@ export function createPhoneController({ stageEl, statusDotEl, onExit }) {
       render();
     }, 12000);
 
-    peer = new window.Peer();
+    peer = new window.Peer({
+      config: { iceServers: ICE_SERVERS },
+    });
     peer.on('open', () => {
       if (token !== connectToken) return;
       conn = peer.connect(`arcana-rima-${roomCode}`, { reliable: true });

@@ -78,7 +78,7 @@ export const TV = {
     const attempt = (this.peerInitAttempts || 0) + 1;
     this.peerInitAttempts = attempt;
 
-    this.peer = new window.Peer(peerId);
+    this.peer = new window.Peer(peerId, { config: { iceServers: GAME_CONFIG.iceServers } });
     this.peer.on('open', () => {
       this.peerInitAttempts = 0;
       if (statusEl) statusEl.textContent = `Sala ${this.roomCode} aberta`;

@@ -1,3 +1,4 @@
+import { GAME_CONFIG } from './config.js';
 import { renderAvatarSvg } from './illustrations.js';
 import { CHARACTER_STYLES } from './world-data.js';
 import { escapeHtml, loadScriptOnce, mapPeerError, showToast } from './utils.js';
@@ -221,7 +222,7 @@ export const Phone = {
       }
     }, 12000);
 
-    const peer = new window.Peer();
+    const peer = new window.Peer({ config: { iceServers: GAME_CONFIG.iceServers } });
     this.peer = peer;
     peer.on('open', () => {
       if (this.connectToken !== token) return;

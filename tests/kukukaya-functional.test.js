@@ -1257,3 +1257,65 @@ test('Tutorial e Modo Automático proporcional ao texto no Kukukaya', async () =
     env.restore();
   }
 });
+
+test('TV.initPeer e Phone.joinRoom configuram iceServers (Google STUN e OpenRelay TURN)', async () => {
+  const env = installFakeBrowserEnv();
+  const prevPeer = globalThis.Peer;
+  const { TV } = await import('../games/kukukaya/js/tv-host.js');
+  const { Phone } = await import('../games/kukukaya/js/phone-controller.js');
+  const prevTvPeer = TV.peer;
+  const prevTvRoomCode = TV.roomCode;
+  const prevPhonePeer = Phone.peer;
+  const prevPhoneConn = Phone.conn;
+  const prevPhoneAttemptId = Phone.connAttemptId;
+
+  const peerCalls = [];
+  try {
+    globalThis.Peer = function FakePeer(...args) {
+      peerCalls.push(args);
+      return {
+        destroyed: false,
+        disconnected: false,
+        on() {},
+        connect() { return { on() {} }; },
+        destroy() {}
+      };
+    };
+
+    TV.roomCode = 'ICET';
+    TV.initPeer();
+    assert.equal(peerCalls.length, 1);
+    assert.equal(peerCalls[0][0], 'kukukaya-ICET');
+    const tvIce = peerCalls[0][1]?.config?.iceServers;
+    assert.ok(Array.isArray(tvIce));
+
+    env.getOrCreate('input-room-code', 'input').value = 'ICET';
+    env.getOrCreate('input-player-name', 'input').value = 'Bia';
+    Phone.joinRoom();
+    assert.equal(peerCalls.length, 2);
+    const phoneOpts = typeof peerCalls[1][0] === 'object' ? peerCalls[1][0] : peerCalls[1][1];
+    const phoneIce = phoneOpts?.config?.iceServers;
+    assert.ok(Array.isArray(phoneIce));
+
+    for (const iceServers of [tvIce, phoneIce]) {
+      assert.deepEqual(iceServers, [
+        { urls: 'stun:stun.l.google.com:19302' },
+        { urls: 'stun:stun1.l.google.com:19302' },
+        { urls: 'turn:openrelay.metered.ca:80', username: 'openrelayproject', credential: 'openrelayproject' },
+        { urls: 'turn:openrelay.metered.ca:443', username: 'openrelayproject', credential: 'openrelayproject' },
+        { urls: 'turns:openrelay.metered.ca:443?transport=tcp', username: 'openrelayproject', credential: 'openrelayproject' }
+      ]);
+    }
+  } finally {
+    clearTimeout(TV.peerReconnectTimer);
+    clearTimeout(Phone.connTimeout);
+    Phone.connAttemptId = prevPhoneAttemptId + 1;
+    TV.peer = prevTvPeer;
+    TV.roomCode = prevTvRoomCode;
+    Phone.peer = prevPhonePeer;
+    Phone.conn = prevPhoneConn;
+    if (prevPeer === undefined) delete globalThis.Peer;
+    else globalThis.Peer = prevPeer;
+    env.restore();
+  }
+});

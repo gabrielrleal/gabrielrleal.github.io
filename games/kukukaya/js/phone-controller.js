@@ -11,7 +11,8 @@ import {
   cleanStartText,
   cleanEndText,
   formatStartHtmlWithCardName,
-  loadScriptOnce
+  loadScriptOnce,
+  PEER_ICE_SERVERS
 } from './utils.js';
 import { parseHostMessage, applyVotesDelta, ALLOWED_REACTIONS } from './protocol.js';
 
@@ -219,7 +220,9 @@ export const Phone = {
       if (attemptId !== this.connAttemptId) return;
       let peer;
       try {
-        peer = new Peer();
+        peer = new Peer({
+          config: { iceServers: PEER_ICE_SERVERS }
+        });
         this.peer = peer;
       } catch (e) {
         resetJoinUi('Erro ao iniciar a conexão P2P. Tente novamente.');

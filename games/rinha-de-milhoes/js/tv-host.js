@@ -34,6 +34,7 @@ import { drawArena, renderRoosterThumb } from './rooster-render.js';
 import { SECRET_ENDINGS, computeTournamentAwards } from './secret-endings.js';
 import { RinhaSound } from './sound.js';
 import {
+ PEER_ICE_SERVERS,
  formatTimer,
  generateRoomCode,
  getPublicInviteUrl,
@@ -41,6 +42,7 @@ import {
  loadScriptOnce,
  showToast
 } from './utils.js';
+const $ = id => (typeof document !== 'undefined' ? document.getElementById(id) : null);
 const PEER_PREFIX = 'rinha-milhoes-';
 const BRACKET_AUTO_SEC = 6;
 const VIEW_MAP = {
@@ -121,7 +123,7 @@ export const TV = {
  },
  toggleMute() {
   const isMuted = RinhaSound.toggleMute();
-  const btn = document.getElementById('btn-tv-mute');
+  const btn = $('btn-tv-mute');
   if (btn) {
    btn.textContent = isMuted ? '🔇' : '🔊';
    btn.setAttribute('aria-label', isMuted ? 'Ativar som' : 'Silenciar som');
@@ -184,18 +186,18 @@ export const TV = {
    this.focusTimer = setTimeout(() => {
     this.focusTimer = null;
     if (typeof document === 'undefined') return;
-    const exitModal = document.getElementById('modal-exit-confirm');
+    const exitModal = $('modal-exit-confirm');
     if (exitModal && !exitModal.classList.contains('hidden')) return;
-    document.getElementById(id)?.focus();
+    $(id)?.focus();
    }, 40);
   }
  },
  startHost() {
   RinhaSound.unlockAudio();
   this.cleanup();
-  document.getElementById('screen-landing')?.classList.add('hidden');
-  document.getElementById('screen-phone')?.classList.add('hidden');
-  document.getElementById('screen-tv')?.classList.remove('hidden');
+  $('screen-landing')?.classList.add('hidden');
+  $('screen-phone')?.classList.add('hidden');
+  $('screen-tv')?.classList.remove('hidden');
   this.roomCode = generateRoomCode();
   this.players = [];
   this.bracket = null;
@@ -203,10 +205,10 @@ export const TV = {
   this.botCounter = 0;
   this.autoShow = true;
   this.paused = false;
-  document.getElementById('tv-room-code').textContent = this.roomCode;
-  document.getElementById('tv-room-code-big').textContent = this.roomCode;
+  $('tv-room-code').textContent = this.roomCode;
+  $('tv-room-code-big').textContent = this.roomCode;
   if (isEmbeddedOrLocal()) {
-   document.getElementById('btn-config-url')?.classList.remove('hidden');
+   $('btn-config-url')?.classList.remove('hidden');
   }
   this.setPhase('lobby');
   this.renderLobby();
@@ -232,7 +234,9 @@ export const TV = {
    return;
   }
   try {
-   const peer = new window.Peer(PEER_PREFIX + this.roomCode);
+   const peer = new window.Peer(PEER_PREFIX + this.roomCode, {
+    config: { iceServers: PEER_ICE_SERVERS }
+   });
    this.peer = peer;
    peer.on('open', () => {});
    peer.on('disconnected', () => {
@@ -250,8 +254,8 @@ export const TV = {
      try { peer.destroy(); } catch (e) {}
      if (this.peer === peer) this.peer = null;
      this.roomCode = generateRoomCode();
-     const el1 = document.getElementById('tv-room-code');
-     const el2 = document.getElementById('tv-room-code-big');
+     const el1 = $('tv-room-code');
+     const el2 = $('tv-room-code-big');
      if (el1) el1.textContent = this.roomCode;
      if (el2) el2.textContent = this.roomCode;
      this.renderQRCode();
@@ -265,7 +269,7 @@ export const TV = {
   }
  },
  async renderQRCode() {
-  const box = document.getElementById('tv-qrcode');
+  const box = $('tv-qrcode');
   if (!box) return;
   box.replaceChildren();
   const url = getPublicInviteUrl(this.roomCode);
@@ -442,7 +446,7 @@ export const TV = {
   const last = this.cheerCooldowns.get(sender.id) || 0;
   if (now - last < 950) return;
   this.cheerCooldowns.set(sender.id, now);
-  const layer = typeof document !== 'undefined' ? document.getElementById('tv-cheer-layer') : null;
+  const layer = typeof document !== 'undefined' ? $('tv-cheer-layer') : null;
   if (!layer) return;
   while (layer.children.length >= 8) {
    layer.removeChild(layer.firstChild);
@@ -466,7 +470,7 @@ export const TV = {
  },
  updateBracketBetSummary() {
   if (this.phase !== 'bracket' || !this.activeMatch) return;
-  const sub = document.getElementById('tv-bracket-subtitle');
+  const sub = $('tv-bracket-subtitle');
   if (!sub) return;
   const entries = Object.values(this.matchBets);
   if (!entries.length) return;
@@ -588,15 +592,15 @@ export const TV = {
   this.renderLobby();
   this.broadcastSync();
   showToast(`🤖 Chave completa com ${this.players.length} galos!`);
-  document.getElementById('btn-lobby-start')?.focus();
+  $('btn-lobby-start')?.focus();
  },
  renderLobby() {
-  document.getElementById('tv-player-count').textContent = String(this.players.length);
-  const fillBtn = document.getElementById('btn-fill-bots');
+  $('tv-player-count').textContent = String(this.players.length);
+  const fillBtn = $('btn-fill-bots');
   if (fillBtn) fillBtn.disabled = this.players.length >= MAX_PLAYERS;
-  const startBtn = document.getElementById('btn-lobby-start');
+  const startBtn = $('btn-lobby-start');
   if (startBtn) startBtn.disabled = this.players.length < 2;
-  const hintEl = document.getElementById('tv-lobby-hint');
+  const hintEl = $('tv-lobby-hint');
   if (hintEl) {
    if (this.players.length < 2) {
     hintEl.textContent = 'Conecte pelo menos 2 galos ou complete com Bots.';
@@ -607,7 +611,7 @@ export const TV = {
      : `${this.players.length} galos prontos! Clique em Iniciar Torneio quando quiser começar.`;
    }
   }
-  const list = document.getElementById('tv-lobby-players');
+  const list = $('tv-lobby-players');
   if (!list) return;
   list.replaceChildren();
   const leaderId = this.getLeaderPlayer()?.id;
@@ -677,7 +681,7 @@ export const TV = {
   this.renderWorkshop();
  },
  renderWorkshop() {
-  const grid = document.getElementById('tv-workshop-list');
+  const grid = $('tv-workshop-list');
   if (!grid) return;
   grid.replaceChildren();
   for (const p of this.players) {
@@ -749,11 +753,11 @@ export const TV = {
   }
  },
  updateBracketAutoUi() {
-  const autoBtn = document.getElementById('btn-bracket-auto');
+  const autoBtn = $('btn-bracket-auto');
   if (autoBtn) {
    setEmojiLabel(autoBtn, this.autoShow ? '⏸️' : '▶️', this.autoShow ? 'Pausar Show' : 'Retomar Show');
   }
-  const sub = document.getElementById('tv-bracket-subtitle');
+  const sub = $('tv-bracket-subtitle');
   const nextMatch = this.activeMatch || window.RinhaState.getNextMatch(this.bracket);
   const vsLabel = nextMatch?.fighterA && nextMatch?.fighterB
    ? `${nextMatch.fighterA.name} vs ${nextMatch.fighterB.name}`
@@ -771,7 +775,7 @@ export const TV = {
   if (!nextMatch) return;
   const waitSec = this.activePrompt ? Math.ceil((this.activePrompt.durationMs || 22000) / 1000) + 2 : BRACKET_AUTO_SEC;
   this.autoShowRemaining = waitSec;
-  const sub = document.getElementById('tv-bracket-subtitle');
+  const sub = $('tv-bracket-subtitle');
   const vsLabel = `${nextMatch.fighterA?.name || 'A'} vs ${nextMatch.fighterB?.name || 'B'}`;
   const txt = () => (this.activePrompt
    ? `🃏 ${vsLabel} — Escolha sua Carta (${this.autoShowRemaining}s)`
@@ -790,7 +794,7 @@ export const TV = {
   }, waitSec * 1000);
  },
  renderBracket() {
-  const container = document.getElementById('tv-bracket-rounds');
+  const container = $('tv-bracket-rounds');
   if (!container || !this.bracket) return;
   container.replaceChildren();
   const isEight = this.bracket.size >= 8;
@@ -843,7 +847,7 @@ export const TV = {
     container.appendChild(connectorCol);
    }
   });
-  const btnStart = document.getElementById('btn-start-match');
+  const btnStart = $('btn-start-match');
   if (btnStart) {
    btnStart.disabled = !nextMatch;
   }
@@ -897,7 +901,7 @@ export const TV = {
   }
   if (eligibleIds.length === 0) return;
   this.clearBracketAutoShow();
-  const sub = document.getElementById('tv-bracket-subtitle');
+  const sub = $('tv-bracket-subtitle');
   if (sub) sub.textContent = '🃏 Lutadores escolhendo Carta na Manga no celular...';
   this.openPrompt({
    kind: 'round_card',
@@ -935,21 +939,21 @@ export const TV = {
    dialogueDirector: decks.dialogue
   });
   this.lastHud = null;
-  document.getElementById('fight-ko-banner')?.classList.add('hidden');
-  const cheerLayer = document.getElementById('tv-cheer-layer');
+  $('fight-ko-banner')?.classList.add('hidden');
+  const cheerLayer = $('tv-cheer-layer');
   if (cheerLayer) cheerLayer.replaceChildren();
   this.setPhase('fight');
-  document.getElementById('hud-left-name').textContent = match.fighterA.name;
-  document.getElementById('hud-right-name').textContent = match.fighterB.name;
+  $('hud-left-name').textContent = match.fighterA.name;
+  $('hud-right-name').textContent = match.fighterB.name;
   this.renderFightHudIdentity(match.fighterA, match.fighterB);
   this.applyFightHudColors(match.fighterA, match.fighterB);
   this.updateFightHud();
   this.startFightLoop();
  },
  renderFightHudIdentity(fighterA, fighterB) {
-  const leftAvatar = document.getElementById('hud-left-avatar');
+  const leftAvatar = $('hud-left-avatar');
   if (leftAvatar) renderRoosterThumb(leftAvatar, fighterA?.rooster, 1);
-  const rightAvatar = document.getElementById('hud-right-avatar');
+  const rightAvatar = $('hud-right-avatar');
   if (rightAvatar) renderRoosterThumb(rightAvatar, fighterB?.rooster, -1);
   const formatPowers = fighter => {
    const stickers = Array.isArray(fighter?.rooster?.stickers) ? fighter.rooster.stickers : [];
@@ -958,13 +962,13 @@ export const TV = {
    const all = [...powers, ...cardEmojis];
    return all.length ? all.join(' ') : '🐓';
   };
-  const leftPowers = document.getElementById('hud-left-powers');
+  const leftPowers = $('hud-left-powers');
   if (leftPowers) leftPowers.textContent = formatPowers(fighterA);
-  const rightPowers = document.getElementById('hud-right-powers');
+  const rightPowers = $('hud-right-powers');
   if (rightPowers) rightPowers.textContent = formatPowers(fighterB);
-  const leftTrail = document.getElementById('hud-left-trail');
+  const leftTrail = $('hud-left-trail');
   if (leftTrail) leftTrail.style.width = '100%';
-  const rightTrail = document.getElementById('hud-right-trail');
+  const rightTrail = $('hud-right-trail');
   if (rightTrail) rightTrail.style.width = '100%';
  },
  applyFightHudColors(fighterA, fighterB) {
@@ -973,12 +977,12 @@ export const TV = {
   const sameColor = colorA.id === colorB.id;
   const altRightColor = colorB.id === 'crimson' ? '#6ca0ff' : '#e04f54';
   const altRightTint = colorB.id === 'crimson' ? '#3b6fd8' : '#b5262a';
-  const leftBar = document.getElementById('hud-left-bar');
+  const leftBar = $('hud-left-bar');
   if (leftBar?.style?.setProperty) {
    leftBar.style.setProperty('--hp-bar-color', colorA.ring);
    leftBar.style.setProperty('--hp-bar-tint', colorA.tint);
   }
-  const rightBar = document.getElementById('hud-right-bar');
+  const rightBar = $('hud-right-bar');
   if (rightBar?.style?.setProperty) {
    rightBar.style.setProperty('--hp-bar-color', sameColor ? altRightColor : colorB.ring);
    rightBar.style.setProperty('--hp-bar-tint', sameColor ? altRightTint : colorB.tint);
@@ -1112,7 +1116,7 @@ export const TV = {
    stepFightSim(this.sim, dt);
    this.maybeOrchestrateHijack();
    this.drainSimEvents();
-   const canvas = document.getElementById('arena-canvas');
+   const canvas = $('arena-canvas');
    if (canvas) {
     const ctx = canvas.getContext('2d');
     drawArena(ctx, canvas.width, canvas.height, this.sim);
@@ -1146,9 +1150,9 @@ export const TV = {
  },
  showKoBanner() {
   if (!this.sim) return;
-  const banner = document.getElementById('fight-ko-banner');
-  const titleEl = document.getElementById('fight-ko-title');
-  const winnerEl = document.getElementById('fight-ko-winner');
+  const banner = $('fight-ko-banner');
+  const titleEl = $('fight-ko-title');
+  const winnerEl = $('fight-ko-winner');
   const winner = this.sim.replacementFighter || this.sim.fighters.find(f => f.id === this.sim.winnerId);
   if (titleEl) {
    if (this.sim.winReason === 'secret') {
@@ -1172,19 +1176,19 @@ export const TV = {
   const prev = this.lastHud || {};
   if (prev.hpA !== a.hp) {
    const pctA = `${(a.hp / a.maxHp) * 100}%`;
-   document.getElementById('hud-left-hp').textContent = String(a.hp);
-   document.getElementById('hud-left-bar').style.width = pctA;
-   const leftTrail = document.getElementById('hud-left-trail');
+   $('hud-left-hp').textContent = String(a.hp);
+   $('hud-left-bar').style.width = pctA;
+   const leftTrail = $('hud-left-trail');
    if (leftTrail) leftTrail.style.width = pctA;
   }
   if (prev.hpB !== b.hp) {
    const pctB = `${(b.hp / b.maxHp) * 100}%`;
-   document.getElementById('hud-right-hp').textContent = String(b.hp);
-   document.getElementById('hud-right-bar').style.width = pctB;
-   const rightTrail = document.getElementById('hud-right-trail');
+   $('hud-right-hp').textContent = String(b.hp);
+   $('hud-right-bar').style.width = pctB;
+   const rightTrail = $('hud-right-trail');
    if (rightTrail) rightTrail.style.width = pctB;
   }
-  const timerEl = document.getElementById('hud-timer');
+  const timerEl = $('hud-timer');
   if (timerEl && (prev.timerText !== timerText || prev.suddenDeath !== this.sim.suddenDeath)) {
    timerEl.textContent = timerText;
    timerEl.classList.toggle('is-sudden', this.sim.suddenDeath);
@@ -1254,8 +1258,8 @@ export const TV = {
    this.lastAwards = computeTournamentAwards(this.tournamentStats, this.players, this.audience);
    RinhaSound.playChampionFanfare();
    this.setPhase('champion');
-   document.getElementById('champion-name').textContent = champion.name;
-   const subEl = document.getElementById('champion-sub');
+   $('champion-name').textContent = champion.name;
+   const subEl = $('champion-sub');
    if (subEl) {
     let wins = 0;
     for (const round of this.bracket.rounds || []) {
@@ -1272,7 +1276,7 @@ export const TV = {
     if (cardIcons.length) parts.push(`Cartas: ${cardIcons.join(' ')}`);
     subEl.textContent = parts.join(' • ');
    }
-   const awardsEl = document.getElementById('champion-awards');
+   const awardsEl = $('champion-awards');
    if (awardsEl) {
     awardsEl.replaceChildren();
     for (const aw of this.lastAwards) {
@@ -1282,7 +1286,7 @@ export const TV = {
      awardsEl.appendChild(pill);
     }
    }
-   const champCanvas = document.getElementById('champion-canvas');
+   const champCanvas = $('champion-canvas');
    if (champCanvas) renderRoosterThumb(champCanvas, champion.rooster);
    return;
   }
