@@ -33,6 +33,8 @@ export function summarizeIceServers(iceServers = []) {
 
 export function buildConnectionDiagnostics({
   status = 'disconnected',
+  connectStage = 'Aguardando',
+  peerId = '',
   roomCode = '',
   iceServers = GAME_CONFIG.iceServers,
   iceConnectionState = '',
@@ -40,13 +42,18 @@ export function buildConnectionDiagnostics({
 } = {}) {
   const normalizedStatus = Object.hasOwn(CONNECTION_STATUS_LABELS, status) ? status : 'disconnected';
   const iceSummary = summarizeIceServers(iceServers);
+  const cleanStage = String(connectStage || '').trim() || 'Aguardando';
+  const cleanPeerId = String(peerId || '').trim() || '—';
   const cleanRoom = String(roomCode || '').trim().toUpperCase();
   const cleanIceState = String(iceConnectionState || '').trim();
   const cleanError = String(lastError || '').trim();
   return {
     status: normalizedStatus,
     statusLabel: CONNECTION_STATUS_LABELS[normalizedStatus],
+    stage: cleanStage,
+    peerId: cleanPeerId,
     room: cleanRoom || '—',
+    iceState: cleanIceState || '—',
     ice: cleanIceState ? `${iceSummary} (${cleanIceState})` : iceSummary,
     lastError: cleanError
   };
@@ -67,15 +74,24 @@ export const Phone = {
   wakeLock: null,
   visibilityBound: false,
   connectionStatus: 'disconnected',
+  connectStage: 'Aguardando',
   lastError: '',
 
-  setConnectionStatus(status, errorMessage) {
+  setConnectionStatus(status, errorMessage, connectStage) {
     const normalized = Object.hasOwn(CONNECTION_STATUS_LABELS, status) ? status : 'disconnected';
     this.connectionStatus = normalized;
     if (errorMessage !== undefined) {
       this.lastError = String(errorMessage || '');
     }
+    if (connectStage !== undefined) {
+      this.connectStage = String(connectStage || 'Aguardando');
+    }
     this.updateStatusDot();
+    this.renderDiagnosticsIfOpen();
+  },
+
+  setConnectStage(stage) {
+    this.connectStage = String(stage || 'Aguardando');
     this.renderDiagnosticsIfOpen();
   },
 
@@ -97,6 +113,8 @@ export const Phone = {
         : '';
     return buildConnectionDiagnostics({
       status: this.connectionStatus,
+      connectStage: this.connectStage,
+      peerId: this.peer?.id || '',
       roomCode: this.roomCode || inputRoom,
       iceServers: GAME_CONFIG.iceServers,
       iceConnectionState: this.conn?.peerConnection?.iceConnectionState || '',
@@ -119,8 +137,11 @@ export const Phone = {
 
     listEl.innerHTML = [
       { label: 'Status', value: diag.statusLabel },
+      { label: 'Etapa', value: diag.stage },
       { label: 'Sala', value: diag.room },
-      { label: 'ICE STUN+TURN', value: diag.ice }
+      { label: 'Peer ID', value: diag.peerId },
+      { label: 'Estado ICE', value: diag.iceState },
+      { label: 'Servidores ICE', value: diag.ice }
     ]
       .map(
         row => `<div class="diag-row"><dt>${escapeHtml(row.label)}</dt><dd>${escapeHtml(row.value)}</dd></div>`
@@ -199,8 +220,9 @@ export const Phone = {
     const statusEl = document.getElementById('phone-connect-status');
     if (statusEl) statusEl.textContent = '';
     if (!this.conn?.open) {
-      this.setConnectionStatus('disconnected', '');
+      this.setConnectionStatus('disconnected', '', 'Aguardando');
     } else {
+      this.setConnectStage('Conectado');
       this.updateStatusDot();
     }
     this.renderStyles();
@@ -361,7 +383,7 @@ export const Phone = {
     if (joinBtn) joinBtn.disabled = true;
     const statusEl = document.getElementById('phone-connect-status');
     if (statusEl) statusEl.textContent = isReconnect ? 'Reconectando...' : 'Conectando à TV...';
-    this.setConnectionStatus('connecting', isReconnect ? undefined : '');
+    this.setConnectionStatus('connecting', isReconnect ? undefined : '', '1/3 Broker PeerJS');
 
     try {
       await loadScriptOnce('./vendor/peerjs.min.js');
@@ -380,23 +402,32 @@ export const Phone = {
     clearTimeout(this.connectTimeout);
     this.connectTimeout = setTimeout(() => {
       if (this.connectToken !== token) return;
+      const stage = this.connectStage || 'Aguardando';
+      const iceState = this.conn?.peerConnection?.iceConnectionState || '—';
       this.cleanupPeer({ keepSession: true, preserveStatus: true });
       if (joinBtn) joinBtn.disabled = false;
-      const timeoutMsg = 'Tempo esgotado. Confirme o código da sala e o Wi-Fi da TV.';
+      const timeoutMsg = `Tempo esgotado na etapa ${stage} (ICE: ${iceState}). Confirme o código da sala e o Wi-Fi da TV.`;
       if (statusEl) {
         statusEl.textContent = timeoutMsg;
       }
       this.setConnectionStatus('error', timeoutMsg);
-    }, 12000);
+    }, 15000);
 
     const peer = new window.Peer({ config: { iceServers: GAME_CONFIG.iceServers } });
     this.peer = peer;
     peer.on('open', () => {
       if (this.connectToken !== token) return;
+      this.setConnectStage('2/3 WebRTC ICE');
       const conn = peer.connect(`${PEER_PREFIX}${room}`, { reliable: true });
       this.conn = conn;
+      conn.peerConnection?.addEventListener?.('iceconnectionstatechange', () => {
+        if (this.connectToken === token) {
+          this.renderDiagnosticsIfOpen();
+        }
+      });
       conn.on('open', () => {
         if (this.connectToken !== token) return;
+        this.setConnectStage('3/3 Aguardando TV');
         const saved = this.loadSession();
         const reconnectId =
           this.playerId || (saved?.room === room && saved?.name === name ? saved.playerId : null);
@@ -435,7 +466,7 @@ export const Phone = {
 
     peer.on('disconnected', () => {
       if (!this.manualLeave && !peer.destroyed) {
-        this.setConnectionStatus('connecting', 'Sinalização desconectada — reconectando...');
+        this.setConnectionStatus('connecting', 'Sinalização desconectada — reconectando...', '1/3 Broker PeerJS');
         try { peer.reconnect(); } catch {}
       }
     });
@@ -465,7 +496,7 @@ export const Phone = {
     if (!msg || typeof msg !== 'object') return;
     if (msg.type === 'room_closed') {
       this.cleanupPeer({ keepSession: false, preserveStatus: true });
-      this.setConnectionStatus('disconnected', 'A sala foi encerrada pelo anfitrião.');
+      this.setConnectionStatus('disconnected', 'A sala foi encerrada pelo anfitrião.', 'Aguardando');
       document.getElementById('phone-play-panel')?.classList.add('hidden');
       document.getElementById('phone-connect-panel')?.classList.remove('hidden');
       showToast('A sala foi encerrada pelo anfitrião.');
@@ -499,7 +530,7 @@ export const Phone = {
         playerId: this.playerId
       });
       this.requestWakeLock();
-      this.setConnectionStatus('connected', '');
+      this.setConnectionStatus('connected', '', 'Conectado');
       document.getElementById('phone-connect-panel')?.classList.add('hidden');
       document.getElementById('phone-play-panel')?.classList.remove('hidden');
       return;
@@ -507,7 +538,7 @@ export const Phone = {
     if (msg.type === 'state') {
       this.lastState = msg;
       if (this.connectionStatus !== 'connected' && this.conn?.open) {
-        this.setConnectionStatus('connected', '');
+        this.setConnectionStatus('connected', '', 'Conectado');
       }
       this.renderPlayView();
     }
@@ -696,7 +727,7 @@ export const Phone = {
       this.peer = null;
     }
     if (!preserveStatus) {
-      this.setConnectionStatus('disconnected', keepSession ? undefined : '');
+      this.setConnectionStatus('disconnected', keepSession ? undefined : '', 'Aguardando');
     }
   }
 };

@@ -45,6 +45,8 @@ export function createPhoneController({
   let errorMsg = '';
   let lastError = '';
   let connectionStatus = 'disconnected';
+  let connectStage = 'Aguardando';
+  let peerId = '';
   let pendingVoteSlot = null;
   let editingSlot = null;
   let draftText = '';
@@ -73,7 +75,10 @@ export function createPhoneController({
       '—';
     return {
       status,
+      stage: connectStage,
       roomCode: currentRoom,
+      peerId: peer?.id || peerId || '—',
+      iceState: conn?.peerConnection?.iceConnectionState || '—',
       iceServers: describeIceServers(ICE_SERVERS),
       lastError: lastError || null,
     };
@@ -90,8 +95,20 @@ export function createPhoneController({
         <dd>${escapeHtml(info.status)}</dd>
       </div>
       <div class="diag-row">
+        <dt>Etapa</dt>
+        <dd>${escapeHtml(info.stage)}</dd>
+      </div>
+      <div class="diag-row">
         <dt>Código da sala</dt>
         <dd>${escapeHtml(info.roomCode)}</dd>
+      </div>
+      <div class="diag-row">
+        <dt>Peer ID</dt>
+        <dd>${escapeHtml(info.peerId)}</dd>
+      </div>
+      <div class="diag-row">
+        <dt>Estado ICE</dt>
+        <dd>${escapeHtml(info.iceState)}</dd>
       </div>
       <div class="diag-row">
         <dt>Servidores ICE</dt>
@@ -102,6 +119,12 @@ export function createPhoneController({
         <dd>${escapeHtml(info.lastError || 'Nenhum')}</dd>
       </div>
     `;
+  }
+
+  function refreshDiagnostic() {
+    if (diagModalEl && !diagModalEl.classList.contains('hidden')) {
+      renderDiagnostic();
+    }
   }
 
   function openDiagnostic() {
@@ -139,9 +162,7 @@ export function createPhoneController({
       connectionStatus = 'disconnected';
       if (statusDotEl) statusDotEl.className = 'status-dot';
     }
-    if (diagModalEl && !diagModalEl.classList.contains('hidden')) {
-      renderDiagnostic();
-    }
+    refreshDiagnostic();
   }
 
   function connect(code, name) {
@@ -150,6 +171,9 @@ export function createPhoneController({
     isConnecting = true;
     roomCode = code.trim().toUpperCase();
     playerName = name.trim();
+    conn = null;
+    peerId = '';
+    connectStage = '1/3 Broker PeerJS';
     errorMsg = '';
     lastError = '';
     setStatus('connecting');
@@ -157,6 +181,7 @@ export function createPhoneController({
 
     if (typeof window.Peer !== 'function') {
       isConnecting = false;
+      connectStage = 'Aguardando';
       errorMsg = 'Biblioteca de rede indisponível.';
       lastError = errorMsg;
       setStatus('error');
@@ -175,8 +200,10 @@ export function createPhoneController({
     connectTimeoutId = setTimeout(() => {
       if (token !== connectToken) return;
       isConnecting = false;
-      errorMsg = 'Tempo esgotado ao conectar. Tente novamente.';
-      lastError = errorMsg;
+      const iceState = conn?.peerConnection?.iceConnectionState || '—';
+      const timeoutMsg = `Tempo esgotado em ${connectStage} (ICE: ${iceState})`;
+      errorMsg = timeoutMsg;
+      lastError = timeoutMsg;
       setStatus('error');
       if (peer) {
         try {
@@ -187,16 +214,23 @@ export function createPhoneController({
         peer = null;
       }
       render();
-    }, 12000);
+    }, 15000);
 
     peer = new window.Peer({
       config: { iceServers: ICE_SERVERS },
     });
-    peer.on('open', () => {
+    peer.on('open', (id) => {
       if (token !== connectToken) return;
+      peerId = id || peer?.id || '';
+      connectStage = '2/3 WebRTC ICE';
       conn = peer.connect(`arcana-rima-${roomCode}`, { reliable: true });
+      refreshDiagnostic();
+      conn?.peerConnection?.addEventListener?.('iceconnectionstatechange', () => {
+        if (token === connectToken) refreshDiagnostic();
+      });
       conn.on('open', () => {
         if (token !== connectToken) return;
+        connectStage = '3/3 Aguardando TV';
         lastError = '';
         setStatus('connected');
         conn.send({ type: MSG_TYPES.JOIN, name: playerName });
@@ -208,17 +242,17 @@ export function createPhoneController({
           isConnecting = false;
           errorMsg = data.error || 'Erro na sala.';
           lastError = errorMsg;
+          setStatus('error');
           render();
           return;
         }
         if (data?.type === MSG_TYPES.STATE_SYNC) {
           clearConnectTimeout();
           isConnecting = false;
+          connectStage = 'Conectado';
           errorMsg = '';
           lastError = '';
-          if (connectionStatus !== 'connected') {
-            setStatus('connected');
-          }
+          setStatus('connected');
           serverState = data;
           if (data.phase !== PHASES.VOTE) pendingVoteSlot = null;
           if (data.phase !== PHASES.VERSES) {
@@ -645,6 +679,8 @@ export function createPhoneController({
   function start(prefillRoom = '') {
     roomCode = (prefillRoom || '').trim().toUpperCase();
     lastError = '';
+    peerId = '';
+    connectStage = 'Aguardando';
     setStatus('');
     renderJoinForm(prefillRoom);
   }
@@ -673,6 +709,9 @@ export function createPhoneController({
       }
       peer = null;
     }
+    conn = null;
+    peerId = '';
+    connectStage = 'Aguardando';
     serverState = null;
     setStatus('');
     if (onExit) onExit();

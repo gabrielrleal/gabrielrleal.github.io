@@ -1265,7 +1265,7 @@ test('UX de Prompts (Carta 15s / Jo-Ken-Pô 14s + subtítulo) e Reconexão Autom
   }
 });
 
-test('TV.initPeer e Phone.connectToHost configuram iceServers (Google STUN e OpenRelay TURN)', async () => {
+test('TV.initPeer e Phone.connectToHost configuram iceServers (Google STUN e Twilio STUN)', async () => {
   const env = setupRinhaDom();
   const peerCalls = [];
   const OrigFakePeer = env.FakePeer;
@@ -1299,9 +1299,8 @@ test('TV.initPeer e Phone.connectToHost configuram iceServers (Google STUN e Ope
       assert.deepEqual(iceServers, [
         { urls: 'stun:stun.l.google.com:19302' },
         { urls: 'stun:stun1.l.google.com:19302' },
-        { urls: 'turn:openrelay.metered.ca:80', username: 'openrelayproject', credential: 'openrelayproject' },
-        { urls: 'turn:openrelay.metered.ca:443', username: 'openrelayproject', credential: 'openrelayproject' },
-        { urls: 'turns:openrelay.metered.ca:443?transport=tcp', username: 'openrelayproject', credential: 'openrelayproject' }
+        { urls: 'stun:stun2.l.google.com:19302' },
+        { urls: 'stun:global.stun.twilio.com:3478' }
       ]);
     }
 
@@ -1313,7 +1312,7 @@ test('TV.initPeer e Phone.connectToHost configuram iceServers (Google STUN e Ope
   }
 });
 
-test('Phone: #phone-status-dot reflete estados de conexão e exibe diagnóstico ao clicar', async () => {
+test('Phone: #phone-status-dot reflete estados de conexão, etapas, ICE e diagnóstico ao clicar', async () => {
   const env = setupRinhaDom();
   const { TV } = await importEsm('games/rinha-de-milhoes/js/tv-host.js');
   const { Phone } = await importEsm('games/rinha-de-milhoes/js/phone-controller.js');
@@ -1326,17 +1325,21 @@ test('Phone: #phone-status-dot reflete estados de conexão e exibe diagnóstico 
 
     Phone.openPhoneMode('STAT');
     assert.equal(Phone.connectionStatus, 'disconnected');
+    assert.equal(Phone.connectStage, 'Aguardando');
     assert.equal(dot.classList.contains('is-connecting'), false);
     assert.equal(dot.classList.contains('is-connected'), false);
     assert.equal(dot.classList.contains('is-error'), false);
 
-    // Clicar antes de conectar abre diagnóstico com status desconectado e ICE STUN+TURN
+    // Clicar antes de conectar abre diagnóstico com status desconectado, etapa, Peer ID e ICE STUN
     dot.dispatchEvent({ type: 'click' });
     assert.ok(Phone.diagEl, 'Deve criar painel de diagnóstico');
     assert.equal(Phone.diagEl.classList.contains('hidden'), false);
     const initialText = Phone.diagEl.children.map(c => c.textContent).join(' | ');
     assert.ok(initialText.includes('Desconectado'));
-    assert.ok(initialText.includes('STUN+TURN'));
+    assert.ok(initialText.includes('Etapa: Aguardando'));
+    assert.ok(initialText.includes('Peer ID: —'));
+    assert.ok(initialText.includes('Estado ICE: —'));
+    assert.ok(initialText.includes('STUN (4 STUN, 0 TURN)'));
     assert.ok(!initialText.includes('Último erro'));
 
     // Segundo clique fecha o diagnóstico
@@ -1347,11 +1350,13 @@ test('Phone: #phone-status-dot reflete estados de conexão e exibe diagnóstico 
     await TV.startHost();
     const connectPromise = Phone.connectToHost(TV.roomCode, 'Galo Status', 'fighter');
     assert.equal(Phone.connectionStatus, 'connecting');
+    assert.equal(Phone.connectStage, '1/3 Broker PeerJS');
     assert.equal(dot.classList.contains('is-connecting'), true);
 
     await connectPromise;
     await new Promise(r => setTimeout(r, 25));
     assert.equal(Phone.connectionStatus, 'connected');
+    assert.equal(Phone.connectStage, 'Conectado');
     assert.equal(dot.classList.contains('is-connected'), true);
     assert.equal(dot.classList.contains('is-connecting'), false);
 
@@ -1360,8 +1365,11 @@ test('Phone: #phone-status-dot reflete estados de conexão e exibe diagnóstico 
     assert.equal(Phone.diagEl.classList.contains('hidden'), false);
     const connectedText = Phone.diagEl.children.map(c => c.textContent).join(' | ');
     assert.ok(connectedText.includes('Conectado'));
+    assert.ok(connectedText.includes('Etapa: Conectado'));
     assert.ok(connectedText.includes(TV.roomCode));
-    assert.ok(connectedText.includes('STUN+TURN'));
+    assert.ok(connectedText.includes(`Peer ID: ${Phone.peer.id}`));
+    assert.ok(connectedText.includes('Estado ICE: —'));
+    assert.ok(connectedText.includes('STUN (4 STUN, 0 TURN)'));
 
     // Queda com erro atualiza ao vivo para reconectando e registra último erro
     Phone.conn.emit('error', { type: 'network' });
@@ -1385,7 +1393,76 @@ test('Phone: #phone-status-dot reflete estados de conexão e exibe diagnóstico 
     // Sair reseta status e fecha diagnóstico
     Phone.leaveRoom();
     assert.equal(Phone.connectionStatus, 'disconnected');
+    assert.equal(Phone.connectStage, 'Aguardando');
     assert.equal(Phone.diagEl.classList.contains('hidden'), true);
+
+    // Verifica etapas intermediárias (2/3 WebRTC ICE -> 3/3 Aguardando TV) e timeout de 15s com iceConnectionState
+    const scheduledTimeouts = [];
+    const origSetTimeout = global.setTimeout;
+    const origClearTimeout = global.clearTimeout;
+    global.setTimeout = (fn, ms, ...args) => {
+      scheduledTimeouts.push({ fn, ms });
+      return origSetTimeout(fn, ms, ...args);
+    };
+    class ManualPeer {
+      constructor() {
+        this.id = 'manual-peer-1';
+        this.handlers = new Map();
+      }
+      on(ev, fn) {
+        if (!this.handlers.has(ev)) this.handlers.set(ev, []);
+        this.handlers.get(ev).push(fn);
+      }
+      emit(ev, payload) {
+        for (const fn of this.handlers.get(ev) || []) fn(payload);
+      }
+      connect() {
+        this.lastConn = {
+          peerConnection: { iceConnectionState: 'checking' },
+          handlers: new Map(),
+          on(ev, fn) {
+            if (!this.handlers.has(ev)) this.handlers.set(ev, []);
+            this.handlers.get(ev).push(fn);
+          },
+          emit(ev, payload) {
+            for (const fn of this.handlers.get(ev) || []) fn(payload);
+          },
+          send() {},
+          close() {}
+        };
+        return this.lastConn;
+      }
+      destroy() {}
+    }
+    const prevPeer = env.fakeWin.Peer;
+    env.fakeWin.Peer = ManualPeer;
+    try {
+      await Phone.connectToHost('WAIT', 'Galo Timeout', 'fighter');
+      const handshakeEntry = scheduledTimeouts.find(t => t.ms === 15000);
+      assert.ok(handshakeEntry, 'Timeout de handshake deve ser 15000ms');
+      assert.equal(Phone.connectStage, '1/3 Broker PeerJS');
+
+      Phone.peer.emit('open', Phone.peer.id);
+      assert.equal(Phone.connectStage, '2/3 WebRTC ICE');
+
+      // Dispara timeout em 2/3 WebRTC ICE com iceConnectionState = 'checking'
+      handshakeEntry.fn();
+      assert.ok(Phone.lastError.includes('2/3 WebRTC ICE'), 'lastError deve incluir etapa');
+      assert.ok(Phone.lastError.includes('checking'), 'lastError deve incluir iceConnectionState');
+      assert.equal(Phone.connectionStatus, 'error');
+
+      // Verifica também 3/3 Aguardando TV antes do state_sync
+      await Phone.connectToHost('WAIT', 'Galo Stage3', 'fighter');
+      Phone.peer.emit('open', Phone.peer.id);
+      Phone.conn.emit('open');
+      assert.equal(Phone.connectStage, '3/3 Aguardando TV');
+      Phone.leaveRoom();
+    } finally {
+      global.setTimeout = origSetTimeout;
+      global.clearTimeout = origClearTimeout;
+      env.fakeWin.Peer = prevPeer;
+    }
+
     TV.cleanup();
   } finally {
     clearRenderCaches();

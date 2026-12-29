@@ -295,13 +295,17 @@ describe('Rima Torta — Diagnóstico de conexão no celular', () => {
   }
 
   it('resume servidores ICE corretamente', () => {
-    assert.equal(describeIceServers(ICE_SERVERS), 'STUN + TURN');
+    assert.equal(describeIceServers(ICE_SERVERS), 'STUN');
+    assert.equal(
+      describeIceServers([{ urls: 'stun:stun.example.com' }, { urls: 'turn:turn.example.com' }]),
+      'STUN + TURN'
+    );
     assert.equal(describeIceServers([{ urls: 'stun:stun.example.com' }]), 'STUN');
     assert.equal(describeIceServers([{ urls: 'turn:turn.example.com' }]), 'TURN');
     assert.equal(describeIceServers([]), 'Nenhum');
   });
 
-  it('exibe diagnóstico ao clicar em #phone-status-dot e atualiza status, sala e erro', () => {
+  it('exibe diagnóstico ao clicar em #phone-status-dot e atualiza status, etapa, peerId, ICE e erro', (t) => {
     const prevWindow = globalThis.window;
     const prevDocument = globalThis.document;
     const peerHandlers = {};
@@ -310,12 +314,14 @@ describe('Rima Torta — Diagnóstico de conexão no celular', () => {
     globalThis.document = { activeElement: null };
     globalThis.window = {
       Peer: function FakePeer() {
+        this.id = 'peer-123';
         this.destroyed = false;
         this.on = (ev, fn) => {
           peerHandlers[ev] = fn;
         };
         this.connect = () => ({
           open: false,
+          peerConnection: { iceConnectionState: 'checking' },
           on: (ev, fn) => {
             connHandlers[ev] = fn;
           },
@@ -350,19 +356,40 @@ describe('Rima Torta — Diagnóstico de conexão no celular', () => {
       statusDotEl.dispatch('click');
       assert.equal(diagModalEl.classList.contains('hidden'), false);
       assert.match(detailsEl.innerHTML, /Desconectado/);
+      assert.match(detailsEl.innerHTML, /Aguardando/);
       assert.match(detailsEl.innerHTML, /ABCD/);
-      assert.match(detailsEl.innerHTML, /STUN \+ TURN/);
+      assert.match(detailsEl.innerHTML, /STUN/);
       assert.match(detailsEl.innerHTML, /Nenhum/);
 
+      t.mock.timers.enable({ apis: ['setTimeout'] });
       inputRoom.value = 'WXYZ';
       inputName.value = 'Ana';
       joinBtn.dispatch('click');
       assert.match(detailsEl.innerHTML, /Conectando/);
+      assert.match(detailsEl.innerHTML, /1\/3 Broker PeerJS/);
       assert.match(detailsEl.innerHTML, /WXYZ/);
 
-      peerHandlers.open();
+      peerHandlers.open('peer-123');
+      assert.match(detailsEl.innerHTML, /2\/3 WebRTC ICE/);
+      assert.match(detailsEl.innerHTML, /peer-123/);
+      assert.match(detailsEl.innerHTML, /checking/);
+
       connHandlers.open();
       assert.match(detailsEl.innerHTML, /Conectado/);
+      assert.match(detailsEl.innerHTML, /3\/3 Aguardando TV/);
+
+      connHandlers.data({ type: MSG_TYPES.STATE_SYNC, phase: PHASES.LOBBY });
+      assert.equal(ctrl.getDiagnosticInfo().stage, 'Conectado');
+
+      // Testa timeout de 15s incluindo etapa e estado ICE
+      joinBtn.dispatch('click');
+      peerHandlers.open('peer-123');
+      t.mock.timers.tick(15000);
+      assert.equal(
+        ctrl.getDiagnosticInfo().lastError,
+        'Tempo esgotado em 2/3 WebRTC ICE (ICE: checking)'
+      );
+      assert.match(detailsEl.innerHTML, /Tempo esgotado em 2\/3 WebRTC ICE \(ICE: checking\)/);
 
       peerHandlers.error({ type: 'peer-unavailable' });
       assert.match(detailsEl.innerHTML, /Desconectado/);
