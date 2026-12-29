@@ -47,6 +47,7 @@ function startPhone(prefillRoom = '') {
   const controller = createPhoneController({
     stageEl: document.getElementById('phone-stage'),
     statusDotEl: document.getElementById('phone-status-dot'),
+    diagModalEl: document.getElementById('modal-connection-diag'),
     onExit: () => showScreen('landing'),
   });
   activeCleanup = controller.cleanup;
@@ -80,6 +81,11 @@ document.getElementById('btn-phone-leave')?.addEventListener('click', () => {
 
 window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' || e.key === 'BrowserBack' || e.key === 'XF86Back') {
+    const modalDiag = document.getElementById('modal-connection-diag');
+    if (modalDiag && !modalDiag.classList.contains('hidden')) {
+      modalDiag.classList.add('hidden');
+      return;
+    }
     if (modalTutorial && !modalTutorial.classList.contains('hidden')) {
       modalTutorial.classList.add('hidden');
       return;

@@ -6,6 +6,52 @@ import { escapeHtml, loadScriptOnce, mapPeerError, showToast } from './utils.js'
 const PEER_PREFIX = 'arcana-euv-';
 const SESSION_KEY = 'arcana_euv_session';
 
+const CONNECTION_STATUS_LABELS = {
+  connected: 'Conectado',
+  connecting: 'Conectando...',
+  disconnected: 'Desconectado',
+  error: 'Erro de conexão'
+};
+
+export function summarizeIceServers(iceServers = []) {
+  let stunCount = 0;
+  let turnCount = 0;
+  for (const entry of iceServers) {
+    const urls = Array.isArray(entry?.urls) ? entry.urls : [entry?.urls];
+    for (const raw of urls) {
+      const url = String(raw || '').toLowerCase();
+      if (url.startsWith('stun:')) stunCount += 1;
+      else if (url.startsWith('turn:') || url.startsWith('turns:')) turnCount += 1;
+    }
+  }
+  if (stunCount === 0 && turnCount === 0) return 'Não configurado';
+  const parts = [];
+  if (stunCount > 0) parts.push(`STUN (${stunCount})`);
+  if (turnCount > 0) parts.push(`TURN (${turnCount})`);
+  return parts.join(' + ');
+}
+
+export function buildConnectionDiagnostics({
+  status = 'disconnected',
+  roomCode = '',
+  iceServers = GAME_CONFIG.iceServers,
+  iceConnectionState = '',
+  lastError = ''
+} = {}) {
+  const normalizedStatus = Object.hasOwn(CONNECTION_STATUS_LABELS, status) ? status : 'disconnected';
+  const iceSummary = summarizeIceServers(iceServers);
+  const cleanRoom = String(roomCode || '').trim().toUpperCase();
+  const cleanIceState = String(iceConnectionState || '').trim();
+  const cleanError = String(lastError || '').trim();
+  return {
+    status: normalizedStatus,
+    statusLabel: CONNECTION_STATUS_LABELS[normalizedStatus],
+    room: cleanRoom || '—',
+    ice: cleanIceState ? `${iceSummary} (${cleanIceState})` : iceSummary,
+    lastError: cleanError
+  };
+}
+
 export const Phone = {
   peer: null,
   conn: null,
@@ -20,6 +66,116 @@ export const Phone = {
   connectTimeout: null,
   wakeLock: null,
   visibilityBound: false,
+  connectionStatus: 'disconnected',
+  lastError: '',
+
+  setConnectionStatus(status, errorMessage) {
+    const normalized = Object.hasOwn(CONNECTION_STATUS_LABELS, status) ? status : 'disconnected';
+    this.connectionStatus = normalized;
+    if (errorMessage !== undefined) {
+      this.lastError = String(errorMessage || '');
+    }
+    this.updateStatusDot();
+    this.renderDiagnosticsIfOpen();
+  },
+
+  updateStatusDot() {
+    if (typeof document === 'undefined') return;
+    const dot = document.getElementById('phone-status-dot');
+    if (!dot) return;
+    const label = CONNECTION_STATUS_LABELS[this.connectionStatus] || CONNECTION_STATUS_LABELS.disconnected;
+    dot.classList.remove('is-connected', 'is-connecting', 'is-disconnected', 'is-error');
+    dot.classList.add(`is-${this.connectionStatus}`);
+    dot.setAttribute('aria-label', `Status da conexão: ${label}`);
+    dot.setAttribute('title', `Status da conexão: ${label} (toque para diagnóstico)`);
+  },
+
+  getConnectionDiagnostics() {
+    const inputRoom =
+      typeof document !== 'undefined'
+        ? document.getElementById('phone-room-input')?.value || ''
+        : '';
+    return buildConnectionDiagnostics({
+      status: this.connectionStatus,
+      roomCode: this.roomCode || inputRoom,
+      iceServers: GAME_CONFIG.iceServers,
+      iceConnectionState: this.conn?.peerConnection?.iceConnectionState || '',
+      lastError: this.lastError
+    });
+  },
+
+  renderDiagnostics() {
+    if (typeof document === 'undefined') return;
+    const badgeEl = document.getElementById('phone-diag-badge');
+    const listEl = document.getElementById('phone-diag-list');
+    const errEl = document.getElementById('phone-diag-error');
+    if (!listEl) return;
+
+    const diag = this.getConnectionDiagnostics();
+    if (badgeEl) {
+      badgeEl.className = `diag-badge is-${diag.status}`;
+      badgeEl.textContent = diag.statusLabel;
+    }
+
+    listEl.innerHTML = [
+      { label: 'Status', value: diag.statusLabel },
+      { label: 'Sala', value: diag.room },
+      { label: 'ICE STUN+TURN', value: diag.ice }
+    ]
+      .map(
+        row => `<div class="diag-row"><dt>${escapeHtml(row.label)}</dt><dd>${escapeHtml(row.value)}</dd></div>`
+      )
+      .join('');
+
+    if (errEl) {
+      if (diag.lastError) {
+        errEl.innerHTML = `<strong>Último erro:</strong> ${escapeHtml(diag.lastError)}`;
+        errEl.classList.remove('hidden');
+      } else {
+        errEl.textContent = '';
+        errEl.classList.add('hidden');
+      }
+    }
+  },
+
+  renderDiagnosticsIfOpen() {
+    if (typeof document === 'undefined') return;
+    const modal = document.getElementById('modal-phone-diag');
+    if (modal && !modal.classList.contains('hidden')) {
+      this.renderDiagnostics();
+    }
+  },
+
+  openDiagnostics() {
+    if (typeof document === 'undefined') return;
+    const modal = document.getElementById('modal-phone-diag');
+    if (!modal) return;
+    this.renderDiagnostics();
+    modal.classList.remove('hidden');
+    document.getElementById('phone-status-dot')?.setAttribute('aria-expanded', 'true');
+    document.getElementById('btn-close-phone-diag')?.focus();
+  },
+
+  closeDiagnostics() {
+    if (typeof document === 'undefined') return;
+    const modal = document.getElementById('modal-phone-diag');
+    if (!modal) return;
+    modal.classList.add('hidden');
+    const dot = document.getElementById('phone-status-dot');
+    dot?.setAttribute('aria-expanded', 'false');
+    dot?.focus();
+  },
+
+  toggleDiagnostics() {
+    if (typeof document === 'undefined') return;
+    const modal = document.getElementById('modal-phone-diag');
+    if (!modal) return;
+    if (modal.classList.contains('hidden')) {
+      this.openDiagnostics();
+    } else {
+      this.closeDiagnostics();
+    }
+  },
 
   openPhoneMode(prefillRoom = '') {
     document.getElementById('screen-landing')?.classList.add('hidden');
@@ -42,6 +198,11 @@ export const Phone = {
     }
     const statusEl = document.getElementById('phone-connect-status');
     if (statusEl) statusEl.textContent = '';
+    if (!this.conn?.open) {
+      this.setConnectionStatus('disconnected', '');
+    } else {
+      this.updateStatusDot();
+    }
     this.renderStyles();
     this.showConnectForm();
     this.bindVisibilityReconnect();
@@ -200,26 +361,32 @@ export const Phone = {
     if (joinBtn) joinBtn.disabled = true;
     const statusEl = document.getElementById('phone-connect-status');
     if (statusEl) statusEl.textContent = isReconnect ? 'Reconectando...' : 'Conectando à TV...';
+    this.setConnectionStatus('connecting', isReconnect ? undefined : '');
 
     try {
       await loadScriptOnce('./vendor/peerjs.min.js');
     } catch {
-      if (this.connectToken === token && joinBtn) joinBtn.disabled = false;
-      if (statusEl) statusEl.textContent = 'Erro ao carregar rede P2P.';
+      if (this.connectToken === token) {
+        if (joinBtn) joinBtn.disabled = false;
+        if (statusEl) statusEl.textContent = 'Erro ao carregar rede P2P.';
+        this.setConnectionStatus('error', 'Erro ao carregar rede P2P.');
+      }
       return;
     }
 
     if (this.connectToken !== token) return;
 
-    this.cleanupPeer({ keepSession: true });
+    this.cleanupPeer({ keepSession: true, preserveStatus: true });
     clearTimeout(this.connectTimeout);
     this.connectTimeout = setTimeout(() => {
       if (this.connectToken !== token) return;
-      this.cleanupPeer({ keepSession: true });
+      this.cleanupPeer({ keepSession: true, preserveStatus: true });
       if (joinBtn) joinBtn.disabled = false;
+      const timeoutMsg = 'Tempo esgotado. Confirme o código da sala e o Wi-Fi da TV.';
       if (statusEl) {
-        statusEl.textContent = 'Tempo esgotado. Confirme o código da sala e o Wi-Fi da TV.';
+        statusEl.textContent = timeoutMsg;
       }
+      this.setConnectionStatus('error', timeoutMsg);
     }, 12000);
 
     const peer = new window.Peer({ config: { iceServers: GAME_CONFIG.iceServers } });
@@ -246,19 +413,29 @@ export const Phone = {
         if (this.connectToken !== token) return;
         if (statusEl) statusEl.textContent = 'Conexão perdida — reconectando...';
         if (!this.manualLeave && this.playerId) {
+          this.setConnectionStatus('connecting', 'Conexão perdida — reconectando...');
           this.scheduleReconnect();
+        } else if (!this.playerId) {
+          clearTimeout(this.connectTimeout);
+          if (joinBtn) joinBtn.disabled = false;
+          if (this.connectionStatus !== 'error') {
+            this.setConnectionStatus('disconnected', 'Conexão encerrada antes de entrar na sala.');
+          }
         }
       });
-      conn.on('error', () => {
+      conn.on('error', err => {
         if (this.connectToken !== token) return;
         clearTimeout(this.connectTimeout);
         if (joinBtn) joinBtn.disabled = false;
-        if (statusEl) statusEl.textContent = 'Erro na conexão com a TV.';
+        const msg = 'Erro na conexão com a TV.';
+        if (statusEl) statusEl.textContent = msg;
+        this.setConnectionStatus('error', err?.message || msg);
       });
     });
 
     peer.on('disconnected', () => {
       if (!this.manualLeave && !peer.destroyed) {
+        this.setConnectionStatus('connecting', 'Sinalização desconectada — reconectando...');
         try { peer.reconnect(); } catch {}
       }
     });
@@ -268,12 +445,16 @@ export const Phone = {
       clearTimeout(this.connectTimeout);
       if (joinBtn) joinBtn.disabled = false;
       if (err?.type === 'peer-unavailable') {
-        this.cleanupPeer({ keepSession: false });
+        this.cleanupPeer({ keepSession: false, preserveStatus: true });
         this.showConnectForm();
-        if (statusEl) statusEl.textContent = 'Sala não encontrada. Confira o código na TV.';
+        const notFoundMsg = 'Sala não encontrada. Confira o código na TV.';
+        if (statusEl) statusEl.textContent = notFoundMsg;
+        this.setConnectionStatus('error', notFoundMsg);
         return;
       }
-      if (statusEl) statusEl.textContent = `${mapPeerError(err)} (use o mesmo Wi-Fi da TV)`;
+      const mapped = mapPeerError(err);
+      if (statusEl) statusEl.textContent = `${mapped} (use o mesmo Wi-Fi da TV)`;
+      this.setConnectionStatus('error', err?.message ? `${mapped} (${err.message})` : mapped);
       if (!this.manualLeave && this.playerId) {
         this.scheduleReconnect();
       }
@@ -283,14 +464,27 @@ export const Phone = {
   handleServerMessage(msg) {
     if (!msg || typeof msg !== 'object') return;
     if (msg.type === 'room_closed') {
-      this.cleanupPeer({ keepSession: false });
+      this.cleanupPeer({ keepSession: false, preserveStatus: true });
+      this.setConnectionStatus('disconnected', 'A sala foi encerrada pelo anfitrião.');
       document.getElementById('phone-play-panel')?.classList.add('hidden');
       document.getElementById('phone-connect-panel')?.classList.remove('hidden');
       showToast('A sala foi encerrada pelo anfitrião.');
       return;
     }
     if (msg.type === 'error') {
-      showToast(msg.message || 'Ops, tente novamente');
+      const errText = msg.message || 'Ops, tente novamente';
+      if (!this.playerId) {
+        clearTimeout(this.connectTimeout);
+        const joinBtn = document.getElementById('btn-phone-join');
+        if (joinBtn) joinBtn.disabled = false;
+        const statusEl = document.getElementById('phone-connect-status');
+        if (statusEl) statusEl.textContent = errText;
+        this.setConnectionStatus('error', errText);
+      } else {
+        this.lastError = errText;
+        this.renderDiagnosticsIfOpen();
+      }
+      showToast(errText);
       return;
     }
     if (msg.type === 'joined') {
@@ -305,12 +499,16 @@ export const Phone = {
         playerId: this.playerId
       });
       this.requestWakeLock();
+      this.setConnectionStatus('connected', '');
       document.getElementById('phone-connect-panel')?.classList.add('hidden');
       document.getElementById('phone-play-panel')?.classList.remove('hidden');
       return;
     }
     if (msg.type === 'state') {
       this.lastState = msg;
+      if (this.connectionStatus !== 'connected' && this.conn?.open) {
+        this.setConnectionStatus('connected', '');
+      }
       this.renderPlayView();
     }
   },
@@ -318,6 +516,7 @@ export const Phone = {
   sendRaw(payload) {
     if (!this.conn || !this.conn.open) {
       showToast('Sem conexão — reconectando...');
+      this.setConnectionStatus('connecting', 'Sem conexão com a TV — reconectando...');
       this.scheduleReconnect();
       return;
     }
@@ -479,7 +678,7 @@ export const Phone = {
     </div>`;
   },
 
-  cleanupPeer({ keepSession = false } = {}) {
+  cleanupPeer({ keepSession = false, preserveStatus = false } = {}) {
     clearTimeout(this.reconnectTimer);
     clearTimeout(this.connectTimeout);
     if (!keepSession) {
@@ -495,6 +694,9 @@ export const Phone = {
     if (this.peer) {
       try { this.peer.destroy(); } catch {}
       this.peer = null;
+    }
+    if (!preserveStatus) {
+      this.setConnectionStatus('disconnected', keepSession ? undefined : '');
     }
   }
 };

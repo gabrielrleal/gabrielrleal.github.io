@@ -16,6 +16,41 @@ import {
 } from './utils.js';
 import { parseHostMessage, applyVotesDelta, ALLOWED_REACTIONS } from './protocol.js';
 
+const STATUS_LABELS = {
+  connected: 'Conectado',
+  connecting: 'Conectando...',
+  disconnected: 'Desconectado',
+  error: 'Erro / Desconectado'
+};
+
+const STATUS_DOT_CLASSES = {
+  connected: 'status-dot status-dot-connected',
+  connecting: 'status-dot status-dot-connecting',
+  disconnected: 'status-dot status-dot-disconnected',
+  error: 'status-dot status-dot-error'
+};
+
+const DIAG_PILL_CLASSES = {
+  connected: 'conn-diag-pill conn-diag-pill-connected font-mono-code text-xs',
+  connecting: 'conn-diag-pill conn-diag-pill-connecting font-mono-code text-xs',
+  disconnected: 'conn-diag-pill conn-diag-pill-disconnected font-mono-code text-xs',
+  error: 'conn-diag-pill conn-diag-pill-error font-mono-code text-xs'
+};
+
+function summarizeIceServers(iceServers) {
+  const servers = Array.isArray(iceServers) ? iceServers : [];
+  const urls = servers
+    .flatMap(s => (Array.isArray(s?.urls) ? s.urls : [s?.urls]))
+    .filter(Boolean)
+    .map(String);
+  const stunCount = urls.filter(u => u.startsWith('stun:')).length;
+  const turnCount = urls.filter(u => u.startsWith('turn:') || u.startsWith('turns:')).length;
+  if (stunCount && turnCount) return `STUN + TURN (${stunCount} STUN, ${turnCount} TURN)`;
+  if (stunCount) return `STUN (${stunCount})`;
+  if (turnCount) return `TURN (${turnCount})`;
+  return 'Nenhum';
+}
+
 export const Phone = {
   peer: null,
   conn: null,
@@ -27,15 +62,96 @@ export const Phone = {
   leaving: false,
   connAttemptId: 0,
   connTimeout: null,
+  connStatus: 'disconnected',
+  lastError: '',
   lastReadings: [],
   currentStep2Starters: [],
   selectedStep2Starter: null,
   currentStep3Bridge: null,
   lastReactionSentAt: 0,
 
+  setConnectionStatus(status, errorMessage = null) {
+    const normalized = STATUS_LABELS[status] ? status : 'disconnected';
+    this.connStatus = normalized;
+    if (errorMessage !== null) {
+      this.lastError = String(errorMessage || '');
+    }
+
+    const label = STATUS_LABELS[normalized];
+    const dot = document.getElementById('phone-status-dot');
+    if (dot) {
+      dot.className = STATUS_DOT_CLASSES[normalized];
+      dot.setAttribute('data-status', normalized);
+      dot.setAttribute('aria-label', `Status da conexão: ${label}`);
+      dot.title = `${label} (toque para diagnóstico)`;
+    }
+
+    const diagModal = document.getElementById('phone-conn-diag');
+    if (diagModal && !diagModal.classList.contains('hidden')) {
+      this.renderConnectionDiagnostics();
+    }
+  },
+
+  getConnectionDiagnostics() {
+    const status = STATUS_LABELS[this.connStatus] ? this.connStatus : 'disconnected';
+    const inputRoom = document.getElementById('input-room-code')?.value?.trim().toUpperCase() || '';
+    const room = this.roomCode || inputRoom || '—';
+    return {
+      status,
+      statusLabel: STATUS_LABELS[status],
+      room,
+      ice: summarizeIceServers(PEER_ICE_SERVERS),
+      lastError: this.lastError || 'Nenhum',
+      hasError: Boolean(this.lastError)
+    };
+  },
+
+  renderConnectionDiagnostics() {
+    const info = this.getConnectionDiagnostics();
+    const statusEl = document.getElementById('phone-diag-status');
+    const pillEl = document.getElementById('phone-diag-pill');
+    const roomEl = document.getElementById('phone-diag-room');
+    const iceEl = document.getElementById('phone-diag-ice');
+    const errorEl = document.getElementById('phone-diag-error');
+
+    if (statusEl) statusEl.textContent = info.statusLabel;
+    if (pillEl) {
+      pillEl.className = DIAG_PILL_CLASSES[info.status];
+      pillEl.textContent = info.statusLabel;
+    }
+    if (roomEl) roomEl.textContent = info.room;
+    if (iceEl) iceEl.textContent = info.ice;
+    if (errorEl) {
+      errorEl.textContent = info.lastError;
+      errorEl.className = info.hasError ? 'conn-diag-error-text' : 'conn-diag-error-empty';
+    }
+  },
+
+  openConnectionDiagnostics() {
+    this.renderConnectionDiagnostics();
+    document.getElementById('phone-conn-diag')?.classList.remove('hidden');
+    document.getElementById('phone-status-dot')?.setAttribute('aria-expanded', 'true');
+    document.getElementById('btn-close-phone-diag')?.focus();
+  },
+
+  closeConnectionDiagnostics() {
+    document.getElementById('phone-conn-diag')?.classList.add('hidden');
+    document.getElementById('phone-status-dot')?.setAttribute('aria-expanded', 'false');
+  },
+
+  toggleConnectionDiagnostics() {
+    const diagModal = document.getElementById('phone-conn-diag');
+    if (!diagModal || diagModal.classList.contains('hidden')) {
+      this.openConnectionDiagnostics();
+    } else {
+      this.closeConnectionDiagnostics();
+    }
+  },
+
   openPhoneMode(prefillRoom = '') {
     document.getElementById('screen-landing').classList.add('hidden');
     document.getElementById('screen-phone').classList.remove('hidden');
+    this.closeConnectionDiagnostics();
     this.showView('phone-view-join');
     const btn = document.getElementById('btn-join-room');
     if (btn) {
@@ -56,12 +172,15 @@ export const Phone = {
     const badge = document.getElementById('phone-player-badge');
     if (roomToFill) {
       const normalized = roomToFill.trim().toUpperCase().slice(0, 4);
+      this.roomCode = normalized;
       codeInput.value = normalized;
       if (badge) badge.textContent = normalized ? `Sala ${normalized} • Pronto para entrar` : 'Pronto para entrar';
       setTimeout(() => nameInput.focus(), 120);
-    } else if (badge) {
-      badge.textContent = 'Pronto para entrar';
+    } else {
+      this.roomCode = '';
+      if (badge) badge.textContent = 'Pronto para entrar';
     }
+    this.setConnectionStatus('disconnected', '');
   },
 
   showView(viewId) {
@@ -190,6 +309,7 @@ export const Phone = {
     this.peer = null;
     this.roomCode = code;
     this.playerName = name;
+    this.setConnectionStatus('connecting', '');
     try { localStorage.setItem('kukukaya_name', name); } catch (e) {}
 
     const badge = document.getElementById('phone-player-badge');
@@ -201,6 +321,7 @@ export const Phone = {
     const resetJoinUi = (message) => {
       clearTimeout(this.connTimeout);
       if (message) showToast(message);
+      this.setConnectionStatus('error', message || 'Não foi possível conectar à TV. Tente novamente.');
       if (badge) badge.textContent = `Sala ${code} • Pronto para entrar`;
       btn.disabled = false;
       btn.textContent = '🔮 Entrar no Ritual';
@@ -235,6 +356,7 @@ export const Phone = {
         this.conn = conn;
         conn.on('open', () => {
           if (attemptId !== this.connAttemptId) return;
+          this.setConnectionStatus('connected', '');
           conn.send({ type: 'join', name });
         });
         conn.on('data', msg => {
@@ -243,14 +365,15 @@ export const Phone = {
         });
         conn.on('close', () => {
           if (attemptId !== this.connAttemptId) return;
-          this.handleHostDisconnect();
+          this.handleHostDisconnect('Conexão com a TV encerrada.');
         });
         conn.on('error', err => {
           if (attemptId !== this.connAttemptId) return;
+          const msg = peerErrorMessage(err?.type);
           if (this.playerIdx >= 0) {
-            this.handleHostDisconnect();
+            this.handleHostDisconnect(msg);
           } else {
-            resetJoinUi(peerErrorMessage(err?.type));
+            resetJoinUi(msg);
           }
         });
       });
@@ -258,16 +381,20 @@ export const Phone = {
       peer.on('disconnected', () => {
         if (attemptId !== this.connAttemptId) return;
         if (!this.leaving && !peer.destroyed) {
+          if (!this.conn || !this.conn.open) {
+            this.setConnectionStatus('connecting');
+          }
           try { peer.reconnect(); } catch (e) {}
         }
       });
 
       peer.on('error', err => {
         if (attemptId !== this.connAttemptId) return;
+        const msg = peerErrorMessage(err?.type);
         if (this.playerIdx >= 0) {
-          this.handleHostDisconnect();
+          this.handleHostDisconnect(msg);
         } else {
-          resetJoinUi(peerErrorMessage(err?.type));
+          resetJoinUi(msg);
         }
       });
     };
@@ -292,8 +419,9 @@ export const Phone = {
     startPeerConnection();
   },
 
-  handleHostDisconnect() {
+  handleHostDisconnect(reason = '') {
     if (this.leaving) return;
+    this.setConnectionStatus('error', reason || this.lastError || 'Conexão com a TV perdida.');
     document.getElementById('phone-timer-pill').classList.add('hidden');
     document.getElementById('phone-reaction-bar')?.classList.add('hidden');
     document.getElementById('phone-leader-reveal-controls')?.classList.add('hidden');
@@ -312,7 +440,10 @@ export const Phone = {
     try { this.peer?.destroy(); } catch (e) {}
     this.conn = null;
     this.peer = null;
+    this.roomCode = '';
     this.playerIdx = -1;
+    this.setConnectionStatus('disconnected', '');
+    this.closeConnectionDiagnostics();
     const btn = document.getElementById('btn-join-room');
     btn.disabled = false;
     btn.textContent = '🔮 Entrar no Ritual';
@@ -360,8 +491,11 @@ export const Phone = {
       clearTimeout(this.connTimeout);
       showToast(msg.message);
       if (this.playerIdx < 0) {
+        this.setConnectionStatus('error', msg.message);
         const badge = document.getElementById('phone-player-badge');
         if (badge) badge.textContent = this.roomCode ? `Sala ${this.roomCode} • Pronto para entrar` : 'Pronto para entrar';
+      } else {
+        this.lastError = String(msg.message || '');
       }
       const btn = document.getElementById('btn-join-room');
       btn.disabled = false;
@@ -373,6 +507,8 @@ export const Phone = {
       clearTimeout(this.connTimeout);
       this.playerIdx = msg.playerIdx;
       this.playerName = msg.name;
+      this.roomCode = msg.roomCode || this.roomCode;
+      this.setConnectionStatus('connected', '');
       hideReconnect();
       document.getElementById('phone-player-badge').textContent = `${msg.name} • Sala ${msg.roomCode}`;
       vibrateMobile(80);

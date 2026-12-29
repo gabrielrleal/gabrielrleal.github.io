@@ -468,10 +468,44 @@
         <h1 class="font-ritual text-lg text-amber-300 leading-none">KUKUKAYA</h1>
         <span id="phone-player-badge" class="text-xs font-mono-code text-[#f4ecd8]/65">Pronto para entrar</span>
       </div>
-      <div id="phone-timer-pill" class="hidden px-3 py-1 rounded-full bg-rose-900/60 border border-amber-400/50 font-mono-code text-sm font-bold text-amber-200">
-        ⏱ <span id="phone-timer-val">90</span>s
+      <div class="phone-header-actions">
+        <div id="phone-timer-pill" class="hidden px-3 py-1 rounded-full bg-rose-900/60 border border-amber-400/50 font-mono-code text-sm font-bold text-amber-200">
+          ⏱ <span id="phone-timer-val">90</span>s
+        </div>
+        <button id="phone-status-dot" type="button" class="status-dot status-dot-disconnected" data-status="disconnected" aria-label="Status da conexão: Desconectado" aria-expanded="false" aria-controls="phone-conn-diag" title="Status da conexão (toque para diagnóstico)"></button>
       </div>
     </header>
+
+    <!-- Diagnóstico de Conexão -->
+    <div id="phone-conn-diag" class="hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="phone-diag-title">
+      <div class="xilo-frame rounded-2xl bg-[#111527] max-w-md w-full p-5 anim-fade text-left">
+        <div class="flex items-center justify-between gap-2 mb-3">
+          <h3 id="phone-diag-title" class="font-ritual text-lg text-amber-300">📡 Conexão</h3>
+          <span id="phone-diag-pill" class="conn-diag-pill conn-diag-pill-disconnected font-mono-code text-xs">Desconectado</span>
+        </div>
+        <dl class="conn-diag-list text-xs font-mono-code">
+          <div class="conn-diag-row">
+            <dt>Status</dt>
+            <dd id="phone-diag-status">Desconectado</dd>
+          </div>
+          <div class="conn-diag-row">
+            <dt>Sala</dt>
+            <dd id="phone-diag-room">—</dd>
+          </div>
+          <div class="conn-diag-row">
+            <dt>ICE</dt>
+            <dd id="phone-diag-ice">STUN + TURN</dd>
+          </div>
+          <div class="conn-diag-row">
+            <dt>Último erro</dt>
+            <dd id="phone-diag-error" class="conn-diag-error-text">Nenhum</dd>
+          </div>
+        </dl>
+        <div class="flex justify-end mt-4">
+          <button id="btn-close-phone-diag" type="button" class="btn-gold px-4 py-2 rounded-xl text-xs font-mono-code touch-target cursor-pointer">Fechar</button>
+        </div>
+      </div>
+    </div>
 
     <!-- PHONE VIEW 1: ENTRAR NA SALA -->
     <div id="phone-view-join" class="flex-1 flex flex-col justify-center anim-fade">

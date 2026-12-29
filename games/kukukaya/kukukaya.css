@@ -1084,4 +1084,137 @@ textarea:focus-visible,
   border: 1px solid rgba(212, 175, 55, 0.35);
 }
 
+/* Indicador de status de conexão no header do celular */
+.phone-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.status-dot {
+  position: relative;
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  border-radius: 9999px;
+  border: 2px solid rgba(244, 236, 216, 0.35);
+  background: #64748b;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.status-dot::after {
+  content: '';
+  position: absolute;
+  inset: -15px;
+}
+
+.status-dot-connected {
+  background: #22c55e;
+  border-color: rgba(187, 247, 208, 0.75);
+  box-shadow: 0 0 10px rgba(34, 197, 94, 0.7);
+}
+
+@keyframes statusPulse {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.55;
+    transform: scale(1.18);
+  }
+}
+
+.status-dot-connecting {
+  background: #fbbf24;
+  border-color: rgba(254, 243, 199, 0.8);
+  box-shadow: 0 0 8px rgba(251, 191, 36, 0.55);
+  animation: statusPulse 1.4s ease-in-out infinite;
+}
+
+.status-dot-disconnected {
+  background: #64748b;
+  border-color: rgba(203, 213, 225, 0.45);
+}
+
+.status-dot-error {
+  background: #ef4444;
+  border-color: rgba(254, 202, 202, 0.75);
+  box-shadow: 0 0 10px rgba(239, 68, 68, 0.7);
+}
+
+.conn-diag-pill {
+  padding: 2px 10px;
+  border-radius: 9999px;
+  border: 1px solid rgba(212, 175, 55, 0.35);
+  white-space: nowrap;
+}
+
+.conn-diag-pill-connected {
+  background: rgba(34, 197, 94, 0.16);
+  border-color: rgba(74, 222, 128, 0.5);
+  color: #bbf7d0;
+}
+
+.conn-diag-pill-connecting {
+  background: rgba(251, 191, 36, 0.16);
+  border-color: rgba(251, 191, 36, 0.5);
+  color: #fde68a;
+}
+
+.conn-diag-pill-disconnected {
+  background: rgba(100, 116, 139, 0.22);
+  border-color: rgba(148, 163, 184, 0.45);
+  color: #cbd5e1;
+}
+
+.conn-diag-pill-error {
+  background: rgba(239, 68, 68, 0.18);
+  border-color: rgba(248, 113, 113, 0.55);
+  color: #fecaca;
+}
+
+.conn-diag-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 12px;
+  border-radius: 12px;
+  background: rgba(9, 11, 20, 0.72);
+  border: 1px solid rgba(212, 175, 55, 0.25);
+}
+
+.conn-diag-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.conn-diag-row dt {
+  color: rgba(253, 230, 138, 0.78);
+  text-transform: uppercase;
+  flex-shrink: 0;
+}
+
+.conn-diag-row dd {
+  margin: 0;
+  color: var(--bone);
+  text-align: right;
+  word-break: break-word;
+}
+
+.conn-diag-error-text {
+  color: #fca5a5;
+}
+
+.conn-diag-error-empty {
+  color: rgba(244, 236, 216, 0.6);
+}
+
 .hidden { display: none !important; }

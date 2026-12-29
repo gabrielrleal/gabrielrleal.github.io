@@ -1312,3 +1312,83 @@ test('TV.initPeer e Phone.connectToHost configuram iceServers (Google STUN e Ope
     env.teardown();
   }
 });
+
+test('Phone: #phone-status-dot reflete estados de conexão e exibe diagnóstico ao clicar', async () => {
+  const env = setupRinhaDom();
+  const { TV } = await importEsm('games/rinha-de-milhoes/js/tv-host.js');
+  const { Phone } = await importEsm('games/rinha-de-milhoes/js/phone-controller.js');
+  const { clearRenderCaches } = await importEsm('games/rinha-de-milhoes/js/rooster-render.js');
+
+  clearRenderCaches();
+  try {
+    const dot = env.elements.get('phone-status-dot');
+    assert.ok(dot, '#phone-status-dot deve existir em index.html');
+
+    Phone.openPhoneMode('STAT');
+    assert.equal(Phone.connectionStatus, 'disconnected');
+    assert.equal(dot.classList.contains('is-connecting'), false);
+    assert.equal(dot.classList.contains('is-connected'), false);
+    assert.equal(dot.classList.contains('is-error'), false);
+
+    // Clicar antes de conectar abre diagnóstico com status desconectado e ICE STUN+TURN
+    dot.dispatchEvent({ type: 'click' });
+    assert.ok(Phone.diagEl, 'Deve criar painel de diagnóstico');
+    assert.equal(Phone.diagEl.classList.contains('hidden'), false);
+    const initialText = Phone.diagEl.children.map(c => c.textContent).join(' | ');
+    assert.ok(initialText.includes('Desconectado'));
+    assert.ok(initialText.includes('STUN+TURN'));
+    assert.ok(!initialText.includes('Último erro'));
+
+    // Segundo clique fecha o diagnóstico
+    dot.dispatchEvent({ type: 'click' });
+    assert.equal(Phone.diagEl.classList.contains('hidden'), true);
+
+    // Inicia TV e conecta celular: conectando -> conectado
+    await TV.startHost();
+    const connectPromise = Phone.connectToHost(TV.roomCode, 'Galo Status', 'fighter');
+    assert.equal(Phone.connectionStatus, 'connecting');
+    assert.equal(dot.classList.contains('is-connecting'), true);
+
+    await connectPromise;
+    await new Promise(r => setTimeout(r, 25));
+    assert.equal(Phone.connectionStatus, 'connected');
+    assert.equal(dot.classList.contains('is-connected'), true);
+    assert.equal(dot.classList.contains('is-connecting'), false);
+
+    // Abre diagnóstico conectado
+    dot.dispatchEvent({ type: 'click' });
+    assert.equal(Phone.diagEl.classList.contains('hidden'), false);
+    const connectedText = Phone.diagEl.children.map(c => c.textContent).join(' | ');
+    assert.ok(connectedText.includes('Conectado'));
+    assert.ok(connectedText.includes(TV.roomCode));
+    assert.ok(connectedText.includes('STUN+TURN'));
+
+    // Queda com erro atualiza ao vivo para reconectando e registra último erro
+    Phone.conn.emit('error', { type: 'network' });
+    assert.equal(Phone.connectionStatus, 'connecting');
+    assert.equal(dot.classList.contains('is-connecting'), true);
+    const reconnectText = Phone.diagEl.children.map(c => c.textContent).join(' | ');
+    assert.ok(reconnectText.includes('Reconectando'));
+    assert.ok(reconnectText.includes('Último erro'));
+
+    // Esgotar tentativas muda para estado de erro (vermelho)
+    Phone.clearReconnectTimer();
+    Phone.reconnecting = false;
+    Phone.reconnectAttempt = 5;
+    Phone.scheduleReconnect();
+    assert.equal(Phone.connectionStatus, 'error');
+    assert.equal(dot.classList.contains('is-error'), true);
+    const errorText = Phone.diagEl.children.map(c => c.textContent).join(' | ');
+    assert.ok(errorText.includes('Erro'));
+    assert.ok(errorText.includes('Último erro'));
+
+    // Sair reseta status e fecha diagnóstico
+    Phone.leaveRoom();
+    assert.equal(Phone.connectionStatus, 'disconnected');
+    assert.equal(Phone.diagEl.classList.contains('hidden'), true);
+    TV.cleanup();
+  } finally {
+    clearRenderCaches();
+    env.teardown();
+  }
+});

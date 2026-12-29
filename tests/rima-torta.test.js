@@ -30,11 +30,16 @@ import {
 } from '../games/rima-torta/game-state.js';
 
 import {
+  ICE_SERVERS,
   MSG_TYPES,
   sanitizeText,
   escapeHtml,
   validateClientMessage,
 } from '../games/rima-torta/js/protocol.js';
+import {
+  createPhoneController,
+  describeIceServers,
+} from '../games/rima-torta/js/phone-controller.js';
 import {
   GAME_CONFIG,
   RHYME_PAIRS,
@@ -244,5 +249,132 @@ describe('Rima Torta — Protocolo, Dados e Sanitização', () => {
     ]);
     assert.ok(highlights.some((h) => h.badge.includes('Direto ao Ponto')));
     assert.ok(highlights.some((h) => h.badge.includes('Textão Poético')));
+  });
+});
+
+describe('Rima Torta — Diagnóstico de conexão no celular', () => {
+  function createMockEl(initialClass = '') {
+    const listeners = new Map();
+    const classSet = new Set(initialClass.split(/\s+/).filter(Boolean));
+    const el = {
+      innerHTML: '',
+      value: '',
+      className: initialClass,
+      classList: {
+        add(cls) {
+          classSet.add(cls);
+        },
+        remove(cls) {
+          classSet.delete(cls);
+        },
+        contains(cls) {
+          return classSet.has(cls);
+        },
+      },
+      childrenBySelector: new Map(),
+      addEventListener(type, fn) {
+        if (!listeners.has(type)) listeners.set(type, new Set());
+        listeners.get(type).add(fn);
+      },
+      removeEventListener(type, fn) {
+        listeners.get(type)?.delete(fn);
+      },
+      dispatch(type, event = {}) {
+        for (const fn of [...(listeners.get(type) || [])]) {
+          fn({ target: el, ...event });
+        }
+      },
+      querySelector(sel) {
+        return el.childrenBySelector.get(sel) || null;
+      },
+      querySelectorAll() {
+        return [];
+      },
+    };
+    return el;
+  }
+
+  it('resume servidores ICE corretamente', () => {
+    assert.equal(describeIceServers(ICE_SERVERS), 'STUN + TURN');
+    assert.equal(describeIceServers([{ urls: 'stun:stun.example.com' }]), 'STUN');
+    assert.equal(describeIceServers([{ urls: 'turn:turn.example.com' }]), 'TURN');
+    assert.equal(describeIceServers([]), 'Nenhum');
+  });
+
+  it('exibe diagnóstico ao clicar em #phone-status-dot e atualiza status, sala e erro', () => {
+    const prevWindow = globalThis.window;
+    const prevDocument = globalThis.document;
+    const peerHandlers = {};
+    const connHandlers = {};
+
+    globalThis.document = { activeElement: null };
+    globalThis.window = {
+      Peer: function FakePeer() {
+        this.destroyed = false;
+        this.on = (ev, fn) => {
+          peerHandlers[ev] = fn;
+        };
+        this.connect = () => ({
+          open: false,
+          on: (ev, fn) => {
+            connHandlers[ev] = fn;
+          },
+          send: () => {},
+          close: () => {},
+        });
+        this.destroy = () => {
+          this.destroyed = true;
+        };
+      },
+    };
+
+    try {
+      const stageEl = createMockEl();
+      const inputRoom = createMockEl();
+      const inputName = createMockEl();
+      const joinBtn = createMockEl();
+      stageEl.childrenBySelector.set('#input-room', inputRoom);
+      stageEl.childrenBySelector.set('#input-name', inputName);
+      stageEl.childrenBySelector.set('#btn-join-submit', joinBtn);
+
+      const statusDotEl = createMockEl('status-dot');
+      const diagModalEl = createMockEl('modal-backdrop hidden');
+      const detailsEl = createMockEl('diag-list');
+      const closeBtn = createMockEl('btn btn-primary');
+      diagModalEl.childrenBySelector.set('#diag-details', detailsEl);
+      diagModalEl.childrenBySelector.set('#btn-close-diag', closeBtn);
+
+      const ctrl = createPhoneController({ stageEl, statusDotEl, diagModalEl });
+      ctrl.start('abcd');
+
+      statusDotEl.dispatch('click');
+      assert.equal(diagModalEl.classList.contains('hidden'), false);
+      assert.match(detailsEl.innerHTML, /Desconectado/);
+      assert.match(detailsEl.innerHTML, /ABCD/);
+      assert.match(detailsEl.innerHTML, /STUN \+ TURN/);
+      assert.match(detailsEl.innerHTML, /Nenhum/);
+
+      inputRoom.value = 'WXYZ';
+      inputName.value = 'Ana';
+      joinBtn.dispatch('click');
+      assert.match(detailsEl.innerHTML, /Conectando/);
+      assert.match(detailsEl.innerHTML, /WXYZ/);
+
+      peerHandlers.open();
+      connHandlers.open();
+      assert.match(detailsEl.innerHTML, /Conectado/);
+
+      peerHandlers.error({ type: 'peer-unavailable' });
+      assert.match(detailsEl.innerHTML, /Desconectado/);
+      assert.match(detailsEl.innerHTML, /Sala não encontrada/);
+
+      closeBtn.dispatch('click');
+      assert.equal(diagModalEl.classList.contains('hidden'), true);
+
+      ctrl.cleanup();
+    } finally {
+      globalThis.window = prevWindow;
+      globalThis.document = prevDocument;
+    }
   });
 });

@@ -107,6 +107,15 @@
     <header class="phone-bar">
       <button id="btn-phone-back" class="btn-subtle" type="button">← Voltar</button>
       <span id="phone-player-status" class="phone-name">Era Uma Vez...</span>
+      <button
+        id="phone-status-dot"
+        class="status-dot is-disconnected"
+        type="button"
+        title="Diagnóstico da conexão"
+        aria-label="Status da conexão: Desconectado"
+        aria-expanded="false"
+        aria-controls="modal-phone-diag"
+      ></button>
     </header>
 
     <div id="phone-connect-panel" class="phone-panel">
@@ -135,6 +144,18 @@
 
     <div id="phone-play-panel" class="phone-panel hidden">
       <div id="phone-controls-body"></div>
+    </div>
+
+    <div id="modal-phone-diag" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="phone-diag-title">
+      <div class="story-card modal-card diag-card">
+        <div class="diag-header">
+          <h2 id="phone-diag-title">Diagnóstico da conexão</h2>
+          <span id="phone-diag-badge" class="diag-badge is-disconnected">Desconectado</span>
+        </div>
+        <dl id="phone-diag-list" class="diag-list"></dl>
+        <div id="phone-diag-error" class="diag-error hidden"></div>
+        <button id="btn-close-phone-diag" class="btn-ink full-btn" type="button">Fechar</button>
+      </div>
     </div>
   </section>
 

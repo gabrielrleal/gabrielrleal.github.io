@@ -51,7 +51,7 @@
     <header class="phone-header">
       <button id="btn-phone-leave" class="btn btn-ghost btn-sm" type="button">Sair</button>
       <span class="phone-title">🎤 Rima Torta</span>
-      <span id="phone-status-dot" class="status-dot" title="Status da conexão"></span>
+      <button id="phone-status-dot" class="status-dot" type="button" title="Diagnóstico de conexão" aria-label="Diagnóstico de conexão"></button>
     </header>
 
     <main id="phone-stage" class="phone-stage">
@@ -69,6 +69,14 @@
         <li><strong>4. Recital &amp; Voto:</strong> A TV revela o poema e todos votam no melhor verso!</li>
       </ul>
       <button id="btn-close-tutorial" class="btn btn-primary" type="button">Entendi!</button>
+    </div>
+  </div>
+  <!-- MODAL DIAGNÓSTICO DE CONEXÃO -->
+  <div id="modal-connection-diag" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-diag-title">
+    <div class="card modal-card diag-card">
+      <h3 id="modal-diag-title">🔌 Diagnóstico de conexão</h3>
+      <dl id="diag-details" class="diag-list"></dl>
+      <button id="btn-close-diag" class="btn btn-primary" type="button">Fechar</button>
     </div>
   </div>
 </body>

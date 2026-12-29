@@ -156,6 +156,12 @@ button:focus-visible,input:focus-visible,#screen-landing button:focus,#screen-tv
 .champion-sub{margin:0;color:#4a3a2c;font-weight:700;font-size:.96rem}
 .phone-shell{position:relative;z-index:10;min-height:100vh;min-height:100dvh;max-width:440px;margin:0 auto;padding:12px 14px 16px;display:flex;flex-direction:column}
 .phone-topbar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+.phone-top-r{display:flex;align-items:center;gap:8px}
+.status-dot{position:relative;width:16px;height:16px;padding:0;border-radius:50%;border:2px solid rgba(244,236,216,.5);background:#7c8296;cursor:pointer;flex-shrink:0}
+.status-dot::after{content:'';position:absolute;inset:-12px}
+.status-dot.is-connecting{background:#f2cf66;border-color:#fff1c2}
+.status-dot.is-connected{background:#52c96c;border-color:#c9f5c6}
+.status-dot.is-error{background:#e04f54;border-color:#ffb3b6}
 .phone-panel{flex:1;display:flex;flex-direction:column;gap:10px}
 .field-group{display:flex;flex-direction:column;gap:6px}
 .field-label{font-size:.76rem;text-transform:uppercase;letter-spacing:.12em;color:var(--gold-bright);font-weight:700}

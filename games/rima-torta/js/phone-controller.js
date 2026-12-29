@@ -9,13 +9,42 @@ function friendlyPeerError(err) {
   return 'Não foi possível conectar à sala. Tente novamente.';
 }
 
-export function createPhoneController({ stageEl, statusDotEl, onExit }) {
+export function describeIceServers(servers = ICE_SERVERS) {
+  let hasStun = false;
+  let hasTurn = false;
+  for (const server of servers || []) {
+    const urls = Array.isArray(server?.urls) ? server.urls : [server?.urls];
+    for (const url of urls) {
+      if (typeof url !== 'string') continue;
+      if (url.startsWith('stun:')) hasStun = true;
+      if (url.startsWith('turn:') || url.startsWith('turns:')) hasTurn = true;
+    }
+  }
+  if (hasStun && hasTurn) return 'STUN + TURN';
+  if (hasStun) return 'STUN';
+  if (hasTurn) return 'TURN';
+  return 'Nenhum';
+}
+
+function formatConnectionError(err, fallbackMsg) {
+  const errType = typeof err?.type === 'string' && err.type ? err.type : '';
+  return errType ? `${fallbackMsg} [${errType}]` : fallbackMsg;
+}
+
+export function createPhoneController({
+  stageEl,
+  statusDotEl,
+  diagModalEl = typeof document !== 'undefined' ? document.getElementById('modal-connection-diag') : null,
+  onExit,
+}) {
   let peer = null;
   let conn = null;
   let roomCode = '';
   let playerName = '';
   let serverState = null;
   let errorMsg = '';
+  let lastError = '';
+  let connectionStatus = 'disconnected';
   let pendingVoteSlot = null;
   let editingSlot = null;
   let draftText = '';
@@ -31,8 +60,88 @@ export function createPhoneController({ stageEl, statusDotEl, onExit }) {
     }
   }
 
+  function getDiagnosticInfo() {
+    const status =
+      connectionStatus === 'connected'
+        ? 'Conectado'
+        : connectionStatus === 'connecting'
+          ? 'Conectando'
+          : 'Desconectado';
+    const currentRoom =
+      roomCode ||
+      stageEl?.querySelector('#input-room')?.value?.trim().toUpperCase() ||
+      '—';
+    return {
+      status,
+      roomCode: currentRoom,
+      iceServers: describeIceServers(ICE_SERVERS),
+      lastError: lastError || null,
+    };
+  }
+
+  function renderDiagnostic() {
+    if (!diagModalEl) return;
+    const detailsEl = diagModalEl.querySelector('#diag-details');
+    if (!detailsEl) return;
+    const info = getDiagnosticInfo();
+    detailsEl.innerHTML = `
+      <div class="diag-row">
+        <dt>Status</dt>
+        <dd>${escapeHtml(info.status)}</dd>
+      </div>
+      <div class="diag-row">
+        <dt>Código da sala</dt>
+        <dd>${escapeHtml(info.roomCode)}</dd>
+      </div>
+      <div class="diag-row">
+        <dt>Servidores ICE</dt>
+        <dd>${escapeHtml(info.iceServers)}</dd>
+      </div>
+      <div class="diag-row${info.lastError ? ' diag-error-row' : ''}">
+        <dt>Último erro</dt>
+        <dd>${escapeHtml(info.lastError || 'Nenhum')}</dd>
+      </div>
+    `;
+  }
+
+  function openDiagnostic() {
+    if (!diagModalEl) return;
+    renderDiagnostic();
+    diagModalEl.classList.remove('hidden');
+  }
+
+  function closeDiagnostic() {
+    diagModalEl?.classList.add('hidden');
+  }
+
+  const onStatusDotClick = () => openDiagnostic();
+  const onDiagBackdropClick = (e) => {
+    if (e.target === diagModalEl) closeDiagnostic();
+  };
+  const diagCloseBtn = diagModalEl?.querySelector('#btn-close-diag');
+  const onDiagCloseClick = () => closeDiagnostic();
+
+  statusDotEl?.addEventListener('click', onStatusDotClick);
+  diagModalEl?.addEventListener('click', onDiagBackdropClick);
+  diagCloseBtn?.addEventListener('click', onDiagCloseClick);
+
   function setStatus(status) {
-    statusDotEl.className = `status-dot ${status}`;
+    if (status === 'connected') {
+      connectionStatus = 'connected';
+      if (statusDotEl) statusDotEl.className = 'status-dot connected';
+    } else if (status === 'connecting') {
+      connectionStatus = 'connecting';
+      if (statusDotEl) statusDotEl.className = 'status-dot connecting';
+    } else if (status === 'error') {
+      connectionStatus = 'disconnected';
+      if (statusDotEl) statusDotEl.className = 'status-dot error';
+    } else {
+      connectionStatus = 'disconnected';
+      if (statusDotEl) statusDotEl.className = 'status-dot';
+    }
+    if (diagModalEl && !diagModalEl.classList.contains('hidden')) {
+      renderDiagnostic();
+    }
   }
 
   function connect(code, name) {
@@ -42,12 +151,15 @@ export function createPhoneController({ stageEl, statusDotEl, onExit }) {
     roomCode = code.trim().toUpperCase();
     playerName = name.trim();
     errorMsg = '';
-    setStatus('');
+    lastError = '';
+    setStatus('connecting');
     render();
 
     if (typeof window.Peer !== 'function') {
       isConnecting = false;
       errorMsg = 'Biblioteca de rede indisponível.';
+      lastError = errorMsg;
+      setStatus('error');
       renderJoinForm();
       return;
     }
@@ -63,8 +175,9 @@ export function createPhoneController({ stageEl, statusDotEl, onExit }) {
     connectTimeoutId = setTimeout(() => {
       if (token !== connectToken) return;
       isConnecting = false;
-      setStatus('error');
       errorMsg = 'Tempo esgotado ao conectar. Tente novamente.';
+      lastError = errorMsg;
+      setStatus('error');
       if (peer) {
         try {
           peer.destroy();
@@ -84,6 +197,7 @@ export function createPhoneController({ stageEl, statusDotEl, onExit }) {
       conn = peer.connect(`arcana-rima-${roomCode}`, { reliable: true });
       conn.on('open', () => {
         if (token !== connectToken) return;
+        lastError = '';
         setStatus('connected');
         conn.send({ type: MSG_TYPES.JOIN, name: playerName });
       });
@@ -93,6 +207,7 @@ export function createPhoneController({ stageEl, statusDotEl, onExit }) {
           clearConnectTimeout();
           isConnecting = false;
           errorMsg = data.error || 'Erro na sala.';
+          lastError = errorMsg;
           render();
           return;
         }
@@ -100,6 +215,10 @@ export function createPhoneController({ stageEl, statusDotEl, onExit }) {
           clearConnectTimeout();
           isConnecting = false;
           errorMsg = '';
+          lastError = '';
+          if (connectionStatus !== 'connected') {
+            setStatus('connected');
+          }
           serverState = data;
           if (data.phase !== PHASES.VOTE) pendingVoteSlot = null;
           if (data.phase !== PHASES.VERSES) {
@@ -121,16 +240,18 @@ export function createPhoneController({ stageEl, statusDotEl, onExit }) {
         if (token !== connectToken) return;
         clearConnectTimeout();
         isConnecting = false;
-        setStatus('error');
         errorMsg = 'Conexão com a TV foi encerrada.';
+        lastError = errorMsg;
+        setStatus('error');
         render();
       });
       conn.on('error', (err) => {
         if (token !== connectToken) return;
         clearConnectTimeout();
         isConnecting = false;
-        setStatus('error');
         errorMsg = friendlyPeerError(err);
+        lastError = formatConnectionError(err, errorMsg);
+        setStatus('error');
         render();
       });
     });
@@ -146,8 +267,9 @@ export function createPhoneController({ stageEl, statusDotEl, onExit }) {
       if (token !== connectToken) return;
       clearConnectTimeout();
       isConnecting = false;
-      setStatus('error');
       errorMsg = friendlyPeerError(err);
+      lastError = formatConnectionError(err, errorMsg);
+      setStatus('error');
       if (err?.type === 'peer-unavailable') {
         serverState = null;
       }
@@ -521,6 +643,9 @@ export function createPhoneController({ stageEl, statusDotEl, onExit }) {
   }
 
   function start(prefillRoom = '') {
+    roomCode = (prefillRoom || '').trim().toUpperCase();
+    lastError = '';
+    setStatus('');
     renderJoinForm(prefillRoom);
   }
 
@@ -528,6 +653,10 @@ export function createPhoneController({ stageEl, statusDotEl, onExit }) {
     connectToken++;
     clearConnectTimeout();
     isConnecting = false;
+    closeDiagnostic();
+    statusDotEl?.removeEventListener('click', onStatusDotClick);
+    diagModalEl?.removeEventListener('click', onDiagBackdropClick);
+    diagCloseBtn?.removeEventListener('click', onDiagCloseClick);
     if (conn && conn.open) {
       try {
         conn.send({ type: MSG_TYPES.LEAVE });
@@ -545,8 +674,9 @@ export function createPhoneController({ stageEl, statusDotEl, onExit }) {
       peer = null;
     }
     serverState = null;
+    setStatus('');
     if (onExit) onExit();
   }
 
-  return { start, cleanup };
+  return { start, cleanup, getDiagnosticInfo };
 }

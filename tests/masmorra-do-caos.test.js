@@ -1,7 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 
 import { CLIMAX_CHAPTER, StoryState } from '../games/masmorra-do-caos/game-state.js';
+import {
+  buildConnectionDiagnostics,
+  Phone,
+  summarizeIceServers
+} from '../games/masmorra-do-caos/js/phone-controller.js';
 import {
   buildStateDelta,
   sanitizeName,
@@ -268,4 +275,108 @@ test('story-director: Dado do Destino (d20) gera Falha Crítica (1-5), Sucesso (
   assert.equal(critOut.rollTier, 'crit');
   assert.ok(critOut.roll >= 16);
   assert.ok(critOut.ending.includes('CRÍTICO'));
+});
+
+test('phone-controller: status dot e diagnóstico da conexão (Status, Sala, ICE STUN+TURN, último erro)', () => {
+  const html = fs.readFileSync(
+    path.resolve('games/masmorra-do-caos/index.html'),
+    'utf8'
+  );
+  assert.ok(html.includes('id="screen-phone"'));
+  assert.ok(html.includes('id="phone-status-dot"'));
+  assert.ok(html.includes('id="modal-phone-diag"'));
+
+  const iceLabel = summarizeIceServers([
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'turn:openrelay.metered.ca:80' },
+    { urls: 'turns:openrelay.metered.ca:443?transport=tcp' }
+  ]);
+  assert.equal(iceLabel, 'STUN (1) + TURN (2)');
+
+  const diag = buildConnectionDiagnostics({
+    status: 'error',
+    roomCode: 'ab12',
+    iceConnectionState: 'failed',
+    lastError: 'Sala não encontrada.'
+  });
+  assert.equal(diag.status, 'error');
+  assert.equal(diag.statusLabel, 'Erro de conexão');
+  assert.equal(diag.room, 'AB12');
+  assert.equal(diag.ice, 'STUN (2) + TURN (3) (failed)');
+  assert.equal(diag.lastError, 'Sala não encontrada.');
+
+  // Simula DOM mínimo para validar atualização da bolinha e modal de diagnóstico
+  const makeEl = (id, initialClasses = []) => {
+    const classes = new Set(initialClasses);
+    const attrs = new Map();
+    return {
+      id,
+      innerHTML: '',
+      textContent: '',
+      value: '',
+      focused: false,
+      classList: {
+        add: (...names) => names.forEach(n => classes.add(n)),
+        remove: (...names) => names.forEach(n => classes.delete(n)),
+        contains: name => classes.has(name)
+      },
+      setAttribute: (k, v) => attrs.set(k, String(v)),
+      getAttribute: k => attrs.get(k) ?? null,
+      focus() {
+        this.focused = true;
+      }
+    };
+  };
+
+  const els = {
+    'phone-status-dot': makeEl('phone-status-dot', ['status-dot', 'is-disconnected']),
+    'phone-room-input': Object.assign(makeEl('phone-room-input'), { value: 'wxyz' }),
+    'modal-phone-diag': makeEl('modal-phone-diag', ['modal', 'hidden']),
+    'phone-diag-badge': makeEl('phone-diag-badge', ['diag-badge']),
+    'phone-diag-list': makeEl('phone-diag-list'),
+    'phone-diag-error': makeEl('phone-diag-error', ['diag-error', 'hidden']),
+    'btn-close-phone-diag': makeEl('btn-close-phone-diag')
+  };
+
+  const prevDoc = globalThis.document;
+  globalThis.document = {
+    getElementById: id => els[id] || null
+  };
+
+  try {
+    Phone.roomCode = '';
+    Phone.conn = null;
+    Phone.setConnectionStatus('connecting', '');
+    assert.equal(els['phone-status-dot'].classList.contains('is-connecting'), true);
+
+    Phone.roomCode = 'ABCD';
+    Phone.setConnectionStatus('connected', '');
+    assert.equal(els['phone-status-dot'].classList.contains('is-connected'), true);
+    assert.equal(els['phone-status-dot'].classList.contains('is-connecting'), false);
+
+    Phone.toggleDiagnostics();
+    assert.equal(els['modal-phone-diag'].classList.contains('hidden'), false);
+    assert.equal(els['phone-status-dot'].getAttribute('aria-expanded'), 'true');
+    assert.ok(els['phone-diag-list'].innerHTML.includes('Conectado'));
+    assert.ok(els['phone-diag-list'].innerHTML.includes('ABCD'));
+    assert.ok(els['phone-diag-list'].innerHTML.includes('STUN (2) + TURN (3)'));
+    assert.equal(els['phone-diag-error'].classList.contains('hidden'), true);
+
+    Phone.setConnectionStatus('error', 'Tempo esgotado.');
+    assert.equal(els['phone-status-dot'].classList.contains('is-error'), true);
+    assert.equal(els['phone-diag-badge'].textContent, 'Erro de conexão');
+    assert.equal(els['phone-diag-error'].classList.contains('hidden'), false);
+    assert.ok(els['phone-diag-error'].innerHTML.includes('Tempo esgotado.'));
+
+    Phone.closeDiagnostics();
+    assert.equal(els['modal-phone-diag'].classList.contains('hidden'), true);
+    assert.equal(els['phone-status-dot'].getAttribute('aria-expanded'), 'false');
+    assert.equal(els['phone-status-dot'].focused, true);
+  } finally {
+    Phone.roomCode = '';
+    Phone.conn = null;
+    Phone.setConnectionStatus('disconnected', '');
+    if (prevDoc === undefined) delete globalThis.document;
+    else globalThis.document = prevDoc;
+  }
 });
