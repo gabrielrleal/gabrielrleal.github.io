@@ -27,7 +27,8 @@ import {
   buildRoundDeck,
   assignScoreboardTitles,
   ensureEndPunctuation,
-  peerErrorMessage
+  peerErrorMessage,
+  PEER_ICE_SERVERS
 } from './utils.js';
 import { parseClientMessage, MIN_PLAYERS, MAX_PLAYERS } from './protocol.js';
 import { trackEvent, TELEMETRY_EVENTS } from './telemetry.js';
@@ -137,7 +138,10 @@ export const TV = {
     }
 
     try {
-      this.peer = new Peer('kukukaya-' + this.roomCode, { debug: 1 });
+      this.peer = new Peer('kukukaya-' + this.roomCode, {
+        debug: 1,
+        config: { iceServers: PEER_ICE_SERVERS }
+      });
     } catch (e) {
       statusEl.textContent = 'Erro ao iniciar a conexão P2P. Recarregue a página.';
       return;

@@ -1264,3 +1264,51 @@ test('UX de Prompts (Carta 15s / Jo-Ken-Pô 14s + subtítulo) e Reconexão Autom
     env.teardown();
   }
 });
+
+test('TV.initPeer e Phone.connectToHost configuram iceServers (Google STUN e OpenRelay TURN)', async () => {
+  const env = setupRinhaDom();
+  const peerCalls = [];
+  const OrigFakePeer = env.FakePeer;
+  env.fakeWin.Peer = class SpyPeer extends OrigFakePeer {
+    constructor(...args) {
+      super(args[0]);
+      peerCalls.push(args);
+    }
+  };
+
+  const { TV } = await importEsm('games/rinha-de-milhoes/js/tv-host.js');
+  const { Phone } = await importEsm('games/rinha-de-milhoes/js/phone-controller.js');
+  const { clearRenderCaches } = await importEsm('games/rinha-de-milhoes/js/rooster-render.js');
+
+  clearRenderCaches();
+  try {
+    TV.roomCode = 'ICET';
+    await TV.initPeer();
+    assert.equal(peerCalls.length, 1);
+    assert.equal(peerCalls[0][0], 'rinha-milhoes-ICET');
+    const tvIce = peerCalls[0][1]?.config?.iceServers;
+    assert.ok(Array.isArray(tvIce));
+
+    await Phone.connectToHost('ICET', 'Galo Ice');
+    assert.equal(peerCalls.length, 2);
+    const phoneOpts = typeof peerCalls[1][0] === 'object' ? peerCalls[1][0] : peerCalls[1][1];
+    const phoneIce = phoneOpts?.config?.iceServers;
+    assert.ok(Array.isArray(phoneIce));
+
+    for (const iceServers of [tvIce, phoneIce]) {
+      assert.deepEqual(iceServers, [
+        { urls: 'stun:stun.l.google.com:19302' },
+        { urls: 'stun:stun1.l.google.com:19302' },
+        { urls: 'turn:openrelay.metered.ca:80', username: 'openrelayproject', credential: 'openrelayproject' },
+        { urls: 'turn:openrelay.metered.ca:443', username: 'openrelayproject', credential: 'openrelayproject' },
+        { urls: 'turns:openrelay.metered.ca:443?transport=tcp', username: 'openrelayproject', credential: 'openrelayproject' }
+      ]);
+    }
+
+    Phone.leaveRoom();
+    TV.cleanup();
+  } finally {
+    clearRenderCaches();
+    env.teardown();
+  }
+});

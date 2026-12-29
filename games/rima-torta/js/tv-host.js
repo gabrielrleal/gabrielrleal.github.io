@@ -33,7 +33,7 @@ import {
   pickRandomContextCard,
   pickRandomRhymePairs,
 } from './data.js';
-import { MSG_TYPES, escapeHtml, validateClientMessage } from './protocol.js';
+import { ICE_SERVERS, MSG_TYPES, escapeHtml, validateClientMessage } from './protocol.js';
 
 export function createTvHost({ stageEl, roomCodeEl }) {
   let state = createInitialState();
@@ -845,7 +845,9 @@ export function createTvHost({ stageEl, roomCodeEl }) {
       }
     }
 
-    peer = new window.Peer(`arcana-rima-${roomCode}`);
+    peer = new window.Peer(`arcana-rima-${roomCode}`, {
+      config: { iceServers: ICE_SERVERS },
+    });
     peer.on('error', (err) => {
       if (err?.type === 'unavailable-id' && attempt < 3) {
         roomCode = generateRoomCode();

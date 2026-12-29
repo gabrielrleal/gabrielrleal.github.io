@@ -17,7 +17,7 @@ import {
   drawRooster,
   renderRoosterThumb
 } from './rooster-render.js';
-import { loadScriptOnce, showToast } from './utils.js';
+import { PEER_ICE_SERVERS, loadScriptOnce, showToast } from './utils.js';
 
 const PEER_PREFIX = 'rinha-milhoes-';
 const STAGE_PX = 220;
@@ -385,7 +385,7 @@ export const Phone = {
     }, 12000);
 
     try {
-      const peer = new window.Peer();
+      const peer = new window.Peer(undefined, { config: { iceServers: PEER_ICE_SERVERS } });
       this.peer = peer;
 
       peer.on('open', () => {
