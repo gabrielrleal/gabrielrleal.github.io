@@ -183,8 +183,24 @@ window.addEventListener('DOMContentLoaded', () => {
     Phone.joinRoom();
   });
   document.getElementById('btn-phone-back').addEventListener('click', () => {
+    document.getElementById('phone-conn-diag')?.classList.add('hidden');
+    document.getElementById('phone-status-dot')?.setAttribute('aria-expanded', 'false');
     document.getElementById('screen-phone').classList.add('hidden');
     document.getElementById('screen-landing').classList.remove('hidden');
+  });
+  document.getElementById('phone-status-dot')?.addEventListener('click', async () => {
+    const Phone = await loadPhone();
+    Phone.toggleConnectionDiagnostics();
+  });
+  document.getElementById('btn-close-phone-diag')?.addEventListener('click', async () => {
+    const Phone = await loadPhone();
+    Phone.closeConnectionDiagnostics();
+    document.getElementById('phone-status-dot')?.focus();
+  });
+  document.getElementById('phone-conn-diag')?.addEventListener('click', async event => {
+    if (event.target !== event.currentTarget) return;
+    const Phone = await loadPhone();
+    Phone.closeConnectionDiagnostics();
   });
   document.getElementById('btn-phone-leave').addEventListener('click', async () => {
     const Phone = await loadPhone();
@@ -342,6 +358,13 @@ window.addEventListener('DOMContentLoaded', () => {
     }
 
     if (event.key !== 'Escape' && event.key !== 'BrowserBack' && event.key !== 'XF86Back') return;
+    const phoneDiag = document.getElementById('phone-conn-diag');
+    if (phoneDiag && !phoneDiag.classList.contains('hidden')) {
+      phoneDiag.classList.add('hidden');
+      document.getElementById('phone-status-dot')?.setAttribute('aria-expanded', 'false');
+      document.getElementById('phone-status-dot')?.focus();
+      return;
+    }
     if (exitModalOpen) {
       modalExit.classList.add('hidden');
       document.getElementById('btn-back-central')?.focus();

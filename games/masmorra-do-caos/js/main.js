@@ -91,6 +91,11 @@ function setupRemoteNavigation() {
         resumeFromExitModal();
         return;
       }
+      const diagModal = document.getElementById('modal-phone-diag');
+      if (diagModal && !diagModal.classList.contains('hidden')) {
+        loadedPhone?.closeDiagnostics?.();
+        return;
+      }
       e.preventDefault();
       requestCloseToCentral();
       return;
@@ -207,6 +212,19 @@ window.addEventListener('DOMContentLoaded', () => {
     Phone.joinRoom();
   });
   document.getElementById('btn-phone-back')?.addEventListener('click', closeToCentral);
+  document.getElementById('phone-status-dot')?.addEventListener('click', async () => {
+    const Phone = await loadPhone();
+    Phone.toggleDiagnostics();
+  });
+  document.getElementById('btn-close-phone-diag')?.addEventListener('click', async () => {
+    const Phone = await loadPhone();
+    Phone.closeDiagnostics();
+  });
+  document.getElementById('modal-phone-diag')?.addEventListener('click', async e => {
+    if (e.target?.id !== 'modal-phone-diag') return;
+    const Phone = await loadPhone();
+    Phone.closeDiagnostics();
+  });
 
   document.getElementById('phone-selfie-input')?.addEventListener('change', async e => {
     const file = e.target.files?.[0];

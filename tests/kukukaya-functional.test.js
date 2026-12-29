@@ -1319,3 +1319,111 @@ test('TV.initPeer e Phone.joinRoom configuram iceServers (Google STUN e OpenRela
     env.restore();
   }
 });
+
+test('Celular: bolinha #phone-status-dot e diagnóstico de conexão (Status, Sala, ICE STUN+TURN, último erro)', async () => {
+  const html = fs.readFileSync(path.join(ROOT, 'games/kukukaya/index.html'), 'utf8');
+  const mainJs = fs.readFileSync(path.join(ROOT, 'games/kukukaya/js/main.js'), 'utf8');
+  for (const id of ['phone-status-dot', 'phone-conn-diag', 'phone-diag-status', 'phone-diag-room', 'phone-diag-ice', 'phone-diag-error', 'btn-close-phone-diag']) {
+    assert.ok(html.includes(`id="${id}"`), `index.html deve conter #${id}`);
+  }
+  assert.match(mainJs, /phone-status-dot[\s\S]*toggleConnectionDiagnostics/);
+  assert.match(mainJs, /btn-close-phone-diag[\s\S]*closeConnectionDiagnostics/);
+
+  const env = installFakeBrowserEnv();
+  const prevPeer = globalThis.Peer;
+  const { Phone } = await import('../games/kukukaya/js/phone-controller.js');
+  const prevPeerInst = Phone.peer;
+  const prevConn = Phone.conn;
+  const prevRoomCode = Phone.roomCode;
+  const prevPlayerIdx = Phone.playerIdx;
+  const prevAttemptId = Phone.connAttemptId;
+
+  try {
+    let peerListeners = {};
+    let connListeners = {};
+    globalThis.Peer = function FakeDiagPeer() {
+      peerListeners = {};
+      return {
+        destroyed: false,
+        on(ev, fn) { peerListeners[ev] = fn; },
+        connect() {
+          connListeners = {};
+          return {
+            open: true,
+            on(ev, fn) { connListeners[ev] = fn; },
+            send() {},
+            close() {}
+          };
+        },
+        reconnect() {},
+        destroy() {}
+      };
+    };
+
+    const dot = env.getOrCreate('phone-status-dot', 'button');
+    const diagModal = env.getOrCreate('phone-conn-diag');
+
+    // 1) Estado inicial desconectado (cinza) + abrir/fechar diagnóstico
+    Phone.openPhoneMode('ABCD');
+    assert.equal(dot.classList.contains('status-dot-disconnected'), true);
+    assert.equal(dot.getAttribute('data-status'), 'disconnected');
+    assert.equal(diagModal.classList.contains('hidden'), true);
+
+    Phone.toggleConnectionDiagnostics();
+    assert.equal(diagModal.classList.contains('hidden'), false);
+    assert.equal(dot.getAttribute('aria-expanded'), 'true');
+    assert.equal(env.getOrCreate('phone-diag-status').textContent, 'Desconectado');
+    assert.equal(env.getOrCreate('phone-diag-room').textContent, 'ABCD');
+    assert.match(env.getOrCreate('phone-diag-ice').textContent, /STUN \+ TURN/);
+    assert.equal(env.getOrCreate('phone-diag-error').textContent, 'Nenhum');
+
+    Phone.toggleConnectionDiagnostics();
+    assert.equal(diagModal.classList.contains('hidden'), true);
+    assert.equal(dot.getAttribute('aria-expanded'), 'false');
+
+    // 2) Conectando (amarelo) ao iniciar joinRoom
+    env.getOrCreate('input-room-code', 'input').value = 'ABCD';
+    env.getOrCreate('input-player-name', 'input').value = 'Ana';
+    Phone.joinRoom();
+    assert.equal(dot.classList.contains('status-dot-connecting'), true);
+    assert.equal(dot.getAttribute('data-status'), 'connecting');
+
+    // 3) Conectado (verde) ao abrir canal e entrar na sala
+    peerListeners.open();
+    connListeners.open();
+    assert.equal(dot.classList.contains('status-dot-connected'), true);
+    assert.equal(dot.getAttribute('data-status'), 'connected');
+    Phone.handleHostMessage({ type: 'joined', playerIdx: 0, name: 'Ana', roomCode: 'ABCD' });
+    assert.equal(dot.classList.contains('status-dot-connected'), true);
+
+    Phone.openConnectionDiagnostics();
+    assert.equal(env.getOrCreate('phone-diag-status').textContent, 'Conectado');
+    assert.equal(env.getOrCreate('phone-diag-room').textContent, 'ABCD');
+    assert.equal(env.getOrCreate('phone-diag-error').textContent, 'Nenhum');
+
+    // 4) Erro / queda de conexão (vermelho) e diagnóstico exibe o último erro
+    peerListeners.error({ type: 'network' });
+    assert.equal(dot.classList.contains('status-dot-error'), true);
+    assert.equal(dot.getAttribute('data-status'), 'error');
+    assert.equal(env.getOrCreate('phone-diag-status').textContent, 'Erro / Desconectado');
+    assert.match(env.getOrCreate('phone-diag-error').textContent, /Wi-Fi|conexão/i);
+
+    // 5) Sair da sala volta para desconectado (cinza) e limpa último erro
+    Phone.leaveRoom();
+    assert.equal(dot.classList.contains('status-dot-disconnected'), true);
+    assert.equal(dot.getAttribute('data-status'), 'disconnected');
+    assert.equal(diagModal.classList.contains('hidden'), true);
+    assert.equal(Phone.getConnectionDiagnostics().lastError, 'Nenhum');
+  } finally {
+    clearTimeout(Phone.connTimeout);
+    Phone.connAttemptId = prevAttemptId + 1;
+    Phone.peer = prevPeerInst;
+    Phone.conn = prevConn;
+    Phone.roomCode = prevRoomCode;
+    Phone.playerIdx = prevPlayerIdx;
+    Phone.leaving = false;
+    if (prevPeer === undefined) delete globalThis.Peer;
+    else globalThis.Peer = prevPeer;
+    env.restore();
+  }
+});

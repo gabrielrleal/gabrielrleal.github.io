@@ -450,10 +450,31 @@ textarea:focus-visible {
 }
 
 .status-dot {
+  position: relative;
   width: 12px;
   height: 12px;
+  padding: 0;
+  border: none;
   border-radius: 50%;
   background: var(--muted);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.status-dot::after {
+  content: '';
+  position: absolute;
+  inset: -14px;
+}
+
+.status-dot:focus,
+.status-dot:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 4px;
+}
+
+.status-dot.connecting {
+  background: var(--accent);
 }
 
 .status-dot.connected {
@@ -655,3 +676,49 @@ textarea:focus-visible {
 }
 .modal-backdrop.hidden { display: none; }
 .modal-card { max-width: 520px; width: 100%; }
+
+.diag-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.diag-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.diag-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+
+.diag-row dt {
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.diag-row dd {
+  font-weight: 700;
+  text-align: right;
+  word-break: break-word;
+}
+
+.diag-row.diag-error-row {
+  flex-direction: column;
+  align-items: flex-start;
+  background: rgba(255, 77, 109, 0.16);
+  border: 1px solid var(--danger);
+}
+
+.diag-row.diag-error-row dd {
+  text-align: left;
+  color: #ffd6de;
+}
