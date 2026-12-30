@@ -291,9 +291,14 @@ test('config & phone-controller: STUN confiáveis, status dot, etapas de conexã
     { urls: 'stun:stun.l.google.com:19302' },
     { urls: 'stun:stun1.l.google.com:19302' },
     { urls: 'stun:stun2.l.google.com:19302' },
-    { urls: 'stun:global.stun.twilio.com:3478' }
+    { urls: 'stun:global.stun.twilio.com:3478' },
+    {
+      urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'],
+      username: 'peerjs',
+      credential: 'peerjsp'
+    }
   ]);
-  assert.equal(summarizeIceServers(GAME_CONFIG.iceServers), 'STUN (4)');
+  assert.equal(summarizeIceServers(GAME_CONFIG.iceServers), 'STUN (4) + TURN (2)');
 
   const diag = buildConnectionDiagnostics({
     status: 'error',
@@ -309,7 +314,7 @@ test('config & phone-controller: STUN confiáveis, status dot, etapas de conexã
   assert.equal(diag.peerId, 'peer-phone-1');
   assert.equal(diag.room, 'AB12');
   assert.equal(diag.iceState, 'failed');
-  assert.equal(diag.ice, 'STUN (4) (failed)');
+  assert.equal(diag.ice, 'STUN (4) + TURN (2) (failed)');
   assert.equal(diag.lastError, 'Sala não encontrada.');
 
   // Simula DOM mínimo para validar atualização da bolinha, etapas e modal de diagnóstico

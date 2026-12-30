@@ -11,6 +11,7 @@ function assertReliableStun(iceServers, label) {
   const urls = iceServers.map((s) => (Array.isArray(s.urls) ? s.urls.join(',') : s.urls)).join(',');
   assert.ok(urls.includes('stun:stun.l.google.com:19302'), `${label}: deve incluir STUN do Google`);
   assert.ok(urls.includes('stun:global.stun.twilio.com:3478'), `${label}: deve incluir STUN da Twilio`);
+  assert.ok(urls.includes('turn:eu-0.turn.peerjs.com:3478'), `${label}: deve incluir TURN nativo do PeerJS`);
   assert.ok(!urls.includes('openrelay.metered.ca'), `${label}: não deve usar openrelay.metered.ca (401 descontinuado)`);
 }
 
