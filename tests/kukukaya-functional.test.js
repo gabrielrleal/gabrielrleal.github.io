@@ -1302,7 +1302,12 @@ test('TV.initPeer e Phone.joinRoom configuram iceServers apenas com STUN confiá
         { urls: 'stun:stun.l.google.com:19302' },
         { urls: 'stun:stun1.l.google.com:19302' },
         { urls: 'stun:stun2.l.google.com:19302' },
-        { urls: 'stun:global.stun.twilio.com:3478' }
+        { urls: 'stun:global.stun.twilio.com:3478' },
+        {
+          urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'],
+          username: 'peerjs',
+          credential: 'peerjsp'
+        }
       ]);
     }
   } finally {
@@ -1397,7 +1402,7 @@ test('Celular: bolinha #phone-status-dot e diagnóstico de conexão (Status, Eta
     assert.equal(env.getOrCreate('phone-diag-stage').textContent, 'Aguardando');
     assert.equal(env.getOrCreate('phone-diag-room').textContent, 'ABCD');
     assert.equal(env.getOrCreate('phone-diag-peer-id').textContent, '—');
-    assert.equal(env.getOrCreate('phone-diag-ice').textContent, 'STUN (4)');
+    assert.equal(env.getOrCreate('phone-diag-ice').textContent, 'STUN + TURN (4 STUN, 2 TURN)');
     assert.equal(env.getOrCreate('phone-diag-ice-state').textContent, '—');
     assert.equal(env.getOrCreate('phone-diag-error').textContent, 'Nenhum');
 

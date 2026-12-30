@@ -295,7 +295,7 @@ describe('Rima Torta — Diagnóstico de conexão no celular', () => {
   }
 
   it('resume servidores ICE corretamente', () => {
-    assert.equal(describeIceServers(ICE_SERVERS), 'STUN');
+    assert.equal(describeIceServers(ICE_SERVERS), 'STUN + TURN');
     assert.equal(
       describeIceServers([{ urls: 'stun:stun.example.com' }, { urls: 'turn:turn.example.com' }]),
       'STUN + TURN'

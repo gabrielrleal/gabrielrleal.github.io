@@ -1300,7 +1300,8 @@ test('TV.initPeer e Phone.connectToHost configuram iceServers (Google STUN e Twi
         { urls: 'stun:stun.l.google.com:19302' },
         { urls: 'stun:stun1.l.google.com:19302' },
         { urls: 'stun:stun2.l.google.com:19302' },
-        { urls: 'stun:global.stun.twilio.com:3478' }
+        { urls: 'stun:global.stun.twilio.com:3478' },
+        { urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'], username: 'peerjs', credential: 'peerjsp' }
       ]);
     }
 
@@ -1339,7 +1340,7 @@ test('Phone: #phone-status-dot reflete estados de conexão, etapas, ICE e diagn�
     assert.ok(initialText.includes('Etapa: Aguardando'));
     assert.ok(initialText.includes('Peer ID: —'));
     assert.ok(initialText.includes('Estado ICE: —'));
-    assert.ok(initialText.includes('STUN (4 STUN, 0 TURN)'));
+    assert.ok(initialText.includes('STUN+TURN (4 STUN, 1 TURN)'));
     assert.ok(!initialText.includes('Último erro'));
 
     // Segundo clique fecha o diagnóstico
@@ -1369,7 +1370,7 @@ test('Phone: #phone-status-dot reflete estados de conexão, etapas, ICE e diagn�
     assert.ok(connectedText.includes(TV.roomCode));
     assert.ok(connectedText.includes(`Peer ID: ${Phone.peer.id}`));
     assert.ok(connectedText.includes('Estado ICE: —'));
-    assert.ok(connectedText.includes('STUN (4 STUN, 0 TURN)'));
+    assert.ok(connectedText.includes('STUN+TURN (4 STUN, 1 TURN)'));
 
     // Queda com erro atualiza ao vivo para reconectando e registra último erro
     Phone.conn.emit('error', { type: 'network' });
