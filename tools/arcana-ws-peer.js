@@ -10,7 +10,7 @@
 
   // Substitua pela URL do seu Cloudflare Worker após o deploy, ex.:
   // 'wss://arcana-ws-relay.<seu-subdominio>.workers.dev'
-  const DEFAULT_WS_URL = '';
+  const DEFAULT_WS_URL = 'wss://gabrielrleal-github-io.gabrielxleal.workers.dev';
 
   function resolveWsUrl() {
     try {
