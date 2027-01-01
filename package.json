@@ -3,6 +3,7 @@
   "private": true,
   "scripts": {
     "check": "node scripts/ci-check.js",
+    "relay": "node scripts/ws-relay-local.js",
     "test": "node --test tests/*.test.js",
     "test:coverage": "node --test --experimental-test-coverage --test-coverage-exclude=tests/** --test-coverage-exclude=scripts/** --test-coverage-lines=65 tests/*.test.js",
     "ci": "npm run check && npm run test:coverage"
